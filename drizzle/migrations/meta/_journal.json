@@ -1,5 +1,27 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797348719007,
+      "tag": "0000_heritage_family_data",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797348727057,
+      "tag": "0001_merge_family_role_creation_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797348745385,
+      "tag": "0002_secure_family_role_policies",
+      "breakpoints": true
+    }
+  ]
 }

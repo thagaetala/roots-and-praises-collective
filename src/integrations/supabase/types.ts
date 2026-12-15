@@ -14,13 +14,597 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      albums: {
+        Row: {
+          created_at: string
+          created_by: string
+          description: string
+          family_id: string
+          id: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          description?: string
+          family_id: string
+          id?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          description?: string
+          family_id?: string
+          id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "albums_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "albums_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      clan_profiles: {
+        Row: {
+          clan_description: string
+          clan_name: string
+          created_at: string
+          ethnic_group: string
+          family_id: string
+          id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          clan_description?: string
+          clan_name?: string
+          created_at?: string
+          ethnic_group?: string
+          family_id: string
+          id?: string
+          updated_at?: string
+        }
+        Update: {
+          clan_description?: string
+          clan_name?: string
+          created_at?: string
+          ethnic_group?: string
+          family_id?: string
+          id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "clan_profiles_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      families: {
+        Row: {
+          cover_image_url: string | null
+          created_at: string
+          created_by: string
+          description: string
+          id: string
+          motto: string
+          surname: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cover_image_url?: string | null
+          created_at?: string
+          created_by: string
+          description?: string
+          id?: string
+          motto?: string
+          surname?: string
+          updated_at?: string
+        }
+        Update: {
+          cover_image_url?: string | null
+          created_at?: string
+          created_by?: string
+          description?: string
+          id?: string
+          motto?: string
+          surname?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "families_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      family_roles: {
+        Row: {
+          created_at: string
+          family_id: string
+          id: string
+          role: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          family_id: string
+          id?: string
+          role: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          family_id?: string
+          id?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "family_roles_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "family_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      media: {
+        Row: {
+          album_id: string | null
+          caption: string
+          contributor_id: string
+          created_at: string
+          description: string
+          family_id: string
+          id: string
+          media_type: string
+          person_id: string | null
+          recording_date: string | null
+          storage_path: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          album_id?: string | null
+          caption?: string
+          contributor_id: string
+          created_at?: string
+          description?: string
+          family_id: string
+          id?: string
+          media_type: string
+          person_id?: string | null
+          recording_date?: string | null
+          storage_path: string
+          title?: string
+        }
+        Update: {
+          album_id?: string | null
+          caption?: string
+          contributor_id?: string
+          created_at?: string
+          description?: string
+          family_id?: string
+          id?: string
+          media_type?: string
+          person_id?: string | null
+          recording_date?: string | null
+          storage_path?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "media_album_id_fkey"
+            columns: ["album_id"]
+            isOneToOne: false
+            referencedRelation: "albums"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "media_contributor_id_fkey"
+            columns: ["contributor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "media_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "media_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      oral_histories: {
+        Row: {
+          contributor_id: string
+          created_at: string
+          description: string
+          family_id: string
+          id: string
+          media_id: string | null
+          person_id: string | null
+          recording_date: string | null
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          contributor_id: string
+          created_at?: string
+          description?: string
+          family_id: string
+          id?: string
+          media_id?: string | null
+          person_id?: string | null
+          recording_date?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          contributor_id?: string
+          created_at?: string
+          description?: string
+          family_id?: string
+          id?: string
+          media_id?: string | null
+          person_id?: string | null
+          recording_date?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oral_histories_contributor_id_fkey"
+            columns: ["contributor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oral_histories_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oral_histories_media_id_fkey"
+            columns: ["media_id"]
+            isOneToOne: false
+            referencedRelation: "media"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oral_histories_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      persons: {
+        Row: {
+          biography: string
+          birth_date: string | null
+          clan_description: string
+          clan_name: string
+          created_at: string
+          death_date: string | null
+          ethnic_group: string
+          family_id: string
+          full_name: string
+          gender: string
+          home_village: string
+          id: string
+          praise_name: string
+          profile_photo_url: string | null
+          province: string
+          surname: string
+          town_city: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          biography?: string
+          birth_date?: string | null
+          clan_description?: string
+          clan_name?: string
+          created_at?: string
+          death_date?: string | null
+          ethnic_group?: string
+          family_id: string
+          full_name: string
+          gender?: string
+          home_village?: string
+          id?: string
+          praise_name?: string
+          profile_photo_url?: string | null
+          province?: string
+          surname?: string
+          town_city?: string
+          updated_at?: string
+        }
+        Update: {
+          biography?: string
+          birth_date?: string | null
+          clan_description?: string
+          clan_name?: string
+          created_at?: string
+          death_date?: string | null
+          ethnic_group?: string
+          family_id?: string
+          full_name?: string
+          gender?: string
+          home_village?: string
+          id?: string
+          praise_name?: string
+          profile_photo_url?: string | null
+          province?: string
+          surname?: string
+          town_city?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "persons_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      praise_poetry: {
+        Row: {
+          content: string
+          created_at: string
+          created_by: string
+          family_id: string
+          id: string
+          person_id: string | null
+          poetry_type: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          content?: string
+          created_at?: string
+          created_by: string
+          family_id: string
+          id?: string
+          person_id?: string | null
+          poetry_type?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          created_by?: string
+          family_id?: string
+          id?: string
+          person_id?: string | null
+          poetry_type?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "praise_poetry_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "praise_poetry_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "praise_poetry_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string
+          display_name: string
+          id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string
+          display_name?: string
+          id: string
+          updated_at?: string
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string
+          display_name?: string
+          id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      relationships: {
+        Row: {
+          created_at: string
+          family_id: string
+          id: string
+          person_id: string
+          related_person_id: string
+          relationship_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          family_id: string
+          id?: string
+          person_id: string
+          related_person_id: string
+          relationship_type: string
+        }
+        Update: {
+          created_at?: string
+          family_id?: string
+          id?: string
+          person_id?: string
+          related_person_id?: string
+          relationship_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "relationships_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "relationships_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "relationships_related_person_id_fkey"
+            columns: ["related_person_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      timeline_events: {
+        Row: {
+          created_at: string
+          created_by: string
+          description: string
+          event_date: string | null
+          event_type: string
+          family_id: string
+          id: string
+          location: string
+          person_id: string | null
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          description?: string
+          event_date?: string | null
+          event_type?: string
+          family_id: string
+          id?: string
+          location?: string
+          person_id?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          description?: string
+          event_date?: string | null
+          event_type?: string
+          family_id?: string
+          id?: string
+          location?: string
+          person_id?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timeline_events_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timeline_events_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timeline_events_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_family_access: {
+        Args: { minimum_role?: string; target_family_id: string }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never
