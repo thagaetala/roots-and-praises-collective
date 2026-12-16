@@ -22,6 +22,20 @@
       "when": 1797348745385,
       "tag": "0002_secure_family_role_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797380136924,
+      "tag": "0003_complete_family_owner_and_storage_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797380151246,
+      "tag": "0004_protect_family_creator_ownership",
+      "breakpoints": true
     }
   ]
 }

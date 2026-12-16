@@ -605,6 +605,7 @@ export type Database = {
         Args: { minimum_role?: string; target_family_id: string }
         Returns: boolean
       }
+      storage_path_family_id: { Args: { path: string }; Returns: string }
     }
     Enums: {
       [_ in never]: never
