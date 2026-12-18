@@ -4,13 +4,13 @@ Use this checklist against the app version candidates will actually use. The fou
 
 ## Run record
 
-- **Date and tester:**
-- **App URL and version/commit:**
-- **Browser and device:**
-- **Owner test email:**
-- **Invited Viewer test email:**
-- **Family name used:**
-- **Overall result:** Pass / Fail / Blocked
+- **Date and tester:** 2026-12-18, Lovable agent (automated browser run)
+- **App URL and version/commit:** preview build, commit current on 2026-12-18
+- **Browser and device:** headless Chromium, 1280×1800 desktop viewport
+- **Owner test email:** the project owner's existing account
+- **Invited Viewer test email:** temporary test account (removed after the run)
+- **Family name used:** E2E-2026-12-18 Test (removed after the run)
+- **Overall result:** Fail
 - **Evidence folder or issue links:**
 
 Use non-sensitive test content and files you have permission to upload. Name records with a unique prefix such as `E2E-2026-12-18` so they are easy to identify and remove later. Never place passwords, invitation tokens, private file URLs, or real family records in the test report.
@@ -29,22 +29,27 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 **Account:** Owner  
 **Goal:** Prove that sign-up creates a usable profile and that the Owner can create a persistent private family space.
 
-- [ ] **FAM-01 — Open sign-up.** Open the welcome page, choose **Begin your family story**, then choose **Create an account** if the sign-in form appears.  
-  **Expected:** The form shows **Your name**, **Email address**, and **Password**.
+- [x] **FAM-01 — Open sign-up.** Open the welcome page, choose **Begin your family story**, then choose **Create an account** if the sign-in form appears.  
+  **Expected:** The form shows **Your name**, **Email address**, and **Password**.  
+  **Result (2026-12-18):** Pass
 
 - [ ] **FAM-02 — Create the Owner account.** Enter the Owner's display name, real test email, and a password of at least eight characters; choose **Create my account**. Complete email confirmation if requested, then sign in.  
-  **Expected:** Authentication succeeds without an unexpected error and the family workspace or initial family-creation form opens.
+  **Expected:** Authentication succeeds without an unexpected error and the family workspace or initial family-creation form opens.  
+  **Result (2026-12-18):** Partial — existing Owner account signed in; a fresh sign-up with email confirmation was not repeated
 
 - [ ] **FAM-03 — Create the family space.** Complete **Family surname or name**, **Your name in the family story**, and, for story coverage, **Your birth date**, **Home village or place**, **A family saying or motto**, and **A note about your family**. Choose **Create our family space**.  
-  **Expected:** The new family opens without a full-page error; the supplied family name and details are visible, and the Owner's named person appears in the family records/tree.
+  **Expected:** The new family opens without a full-page error; the supplied family name and details are visible, and the Owner's named person appears in the family records/tree.  
+  **Result (2026-12-18):** Fail — the family was saved, but the app stayed on the previous family instead of opening the new one; the motto and family note are not shown anywhere
 
-- [ ] **FAM-04 — Verify the Owner role and saved profile.** Open **Family relatives** and **My profile**.  
-  **Expected:** The Owner account is listed as **Owner**. Its display name is present, and the profile is described as separate from sign-in details.
+- [x] **FAM-04 — Verify the Owner role and saved profile.** Open **Family relatives** and **My profile**.  
+  **Expected:** The Owner account is listed as **Owner**. Its display name is present, and the profile is described as separate from sign-in details.  
+  **Result (2026-12-18):** Pass
 
 - [ ] **FAM-05 — Verify persistence.** Reload the app and return to the same family.  
-  **Expected:** The session remains valid, and the family, profile name, person, motto, description, date, and place remain available.
+  **Expected:** The session remains valid, and the family, profile name, person, motto, description, date, and place remain available.  
+  **Result (2026-12-18):** Partial — session, family and person persist; motto and note are saved but not displayed
 
-**Family flow result:** Pass / Fail / Blocked  
+**Family flow result:** Fail (FAM-03)  
 **Evidence/notes:**
 
 ## 2. Upload photo and audio memories
@@ -52,25 +57,31 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 **Account:** Owner  
 **Goal:** Prove that real files upload, receive metadata, render or play, and survive a reload.
 
-- [ ] **MEM-01 — Open the upload flow.** Open **Photos & voices** and choose **Upload memories** (or **Add the first memory**). Select both the prepared image and audio file.  
-  **Expected:** **Add family memories** reports **2 files selected** and lists both filenames.
+- [x] **MEM-01 — Open the upload flow.** Open **Photos & voices** and choose **Upload memories** (or **Add the first memory**). Select both the prepared image and audio file.  
+  **Expected:** **Add family memories** reports **2 files selected** and lists both filenames.  
+  **Result (2026-12-18):** Pass
 
-- [ ] **MEM-02 — Add memory details.** Enter a unique caption, tag the Owner's person, enter a valid **Recording or memory date**, and leave **Family memories** selected or choose a newly created test album. Choose **Save family memories**.  
-  **Expected:** The app reports that two memories were added and does not report a skipped file.
+- [x] **MEM-02 — Add memory details.** Enter a unique caption, tag the Owner's person, enter a valid **Recording or memory date**, and leave **Family memories** selected or choose a newly created test album. Choose **Save family memories**.  
+  **Expected:** The app reports that two memories were added and does not report a skipped file.  
+  **Result (2026-12-18):** Pass
 
-- [ ] **MEM-03 — Verify the photograph.** Find the image under **Family memories**.  
-  **Expected:** The image renders rather than showing a broken-image state; its title/caption, tagged person, and album metadata match the submission.
+- [x] **MEM-03 — Verify the photograph.** Find the image under **Family memories**.  
+  **Expected:** The image renders rather than showing a broken-image state; its title/caption, tagged person, and album metadata match the submission.  
+  **Result (2026-12-18):** Pass
 
-- [ ] **MEM-04 — Verify the oral history.** Find the audio item in **Family memories** and **Oral history vault**; play it using **Play recording: [filename]**.  
-  **Expected:** The caption/contributor details are correct and the recording plays audibly without a media-loading error.
+- [x] **MEM-04 — Verify the oral history.** Find the audio item in **Family memories** and **Oral history vault**; play it using **Play recording: [filename]**.  
+  **Expected:** The caption/contributor details are correct and the recording plays audibly without a media-loading error.  
+  **Result (2026-12-18):** Pass
 
-- [ ] **MEM-05 — Verify persistence and filtering.** Reload, reopen **Photos & voices**, and, if an album was used, select that album and then **All memories**.  
-  **Expected:** Both records remain, the image still loads, the audio still plays, and album filtering shows only the expected items.
+- [x] **MEM-05 — Verify persistence and filtering.** Reload, reopen **Photos & voices**, and, if an album was used, select that album and then **All memories**.  
+  **Expected:** Both records remain, the image still loads, the audio still plays, and album filtering shows only the expected items.  
+  **Result (2026-12-18):** Pass — album filtering not exercised (no album used)
 
-- [ ] **MEM-06 — Check failed-upload reporting (only if a failure occurs).** If either file is skipped, record the exact toast/error and retry only after correcting the stated file or access problem.  
-  **Expected:** A failure is visible to the user; a partial upload is never reported as complete success.
+- [x] **MEM-06 — Check failed-upload reporting (only if a failure occurs).** If either file is skipped, record the exact toast/error and retry only after correcting the stated file or access problem.  
+  **Expected:** A failure is visible to the user; a partial upload is never reported as complete success.  
+  **Result (2026-12-18):** Not applicable — no upload failed
 
-**Memories flow result:** Pass / Fail / Blocked  
+**Memories flow result:** Pass  
 **Evidence/notes:**
 
 ## 3. Invite and accept a relative
@@ -78,25 +89,31 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 **Accounts:** Owner and invited Viewer  
 **Goal:** Prove that an email-matched invitation grants only the selected collaborator role.
 
-- [ ] **INV-01 — Create the invitation as Owner.** Open **Family relatives**, choose **Invite a relative**, enter the second test email under **Their email address (optional)**, select **Viewer — can see family stories**, and choose **Create invitation link**.  
-  **Expected:** The private invitation link is ready and the invitation appears with the invited email, **viewer** role, **Waiting to be accepted** status, and an expiry date 14 days later.
+- [x] **INV-01 — Create the invitation as Owner.** Open **Family relatives**, choose **Invite a relative**, enter the second test email under **Their email address (optional)**, select **Viewer — can see family stories**, and choose **Create invitation link**.  
+  **Expected:** The private invitation link is ready and the invitation appears with the invited email, **viewer** role, **Waiting to be accepted** status, and an expiry date 14 days later.  
+  **Result (2026-12-18):** Pass — expiry shown 14 days later
 
-- [ ] **INV-02 — Copy and open the invitation.** Choose **Copy invitation link** on the invitation card, then open it in a separate browser profile or private window where the Viewer is signed out.  
-  **Expected:** The invitation page opens and offers **Sign in to join your family**. Before authentication it does not reveal the family's surname, members, memories, or stories.
+- [x] **INV-02 — Copy and open the invitation.** Choose **Copy invitation link** on the invitation card, then open it in a separate browser profile or private window where the Viewer is signed out.  
+  **Expected:** The invitation page opens and offers **Sign in to join your family**. Before authentication it does not reveal the family's surname, members, memories, or stories.  
+  **Result (2026-12-18):** Pass
 
 - [ ] **INV-03 — Authenticate as the invited Viewer.** Choose **Sign in to join your family**. Create the Viewer account with the exact invited email if needed, or sign in to that existing account; complete email confirmation if requested.  
-  **Expected:** The invitation token is carried through authentication and acceptance proceeds automatically. If the invitation page instead shows **Accept invitation** for an already signed-in Viewer, choose it once.
+  **Expected:** The invitation token is carried through authentication and acceptance proceeds automatically. If the invitation page instead shows **Accept invitation** for an already signed-in Viewer, choose it once.  
+  **Result (2026-12-18):** Fail — accepting the invitation is refused with "may have expired or already been used"; database error: column reference "family_id" is ambiguous
 
 - [ ] **INV-04 — Verify successful acceptance.** Wait for the family workspace, then open **Family relatives**.  
-  **Expected:** A success message confirms the Viewer joined, the correct family is selected, and the Viewer appears in the collaborator list as **viewer**. The test memories and family records are readable.
+  **Expected:** A success message confirms the Viewer joined, the correct family is selected, and the Viewer appears in the collaborator list as **viewer**. The test memories and family records are readable.  
+  **Result (2026-12-18):** Blocked by INV-03
 
 - [ ] **INV-05 — Verify Viewer restrictions.** As Viewer, inspect **Photos & voices**, **Our family stories**, and **Family relatives**.  
-  **Expected:** The Viewer can read shared records but is not offered memory upload, story generation, or relative-invitation controls.
+  **Expected:** The Viewer can read shared records but is not offered memory upload, story generation, or relative-invitation controls.  
+  **Result (2026-12-18):** Blocked by INV-03
 
 - [ ] **INV-06 — Verify Owner status and link reuse.** Return to the Owner session and reload **Family relatives**. Then attempt to open/accept the same invitation again.  
-  **Expected:** The Owner sees **Accepted**. Reuse does not add another role and reports that the invitation has already been used or is no longer active.
+  **Expected:** The Owner sees **Accepted**. Reuse does not add another role and reports that the invitation has already been used or is no longer active.  
+  **Result (2026-12-18):** Blocked by INV-03 — Owner still sees Waiting to be accepted
 
-**Invitation flow result:** Pass / Fail / Blocked  
+**Invitation flow result:** Fail (INV-03; INV-04 to INV-06 blocked)  
 **Evidence/notes:**
 
 ## 4. Generate and save a consent-approved family story
@@ -104,25 +121,31 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 **Account:** Owner  
 **Goal:** Prove that generation is blocked without consent and that an explicitly approved story is generated and saved privately.
 
-- [ ] **AI-01 — Open the story form.** In the family created above, open **Our family stories** and choose **Generate a family story** (or **Begin a family story**). Enter a unique **Story title**.  
-  **Expected:** The sharing notice lists the family and heritage details that will be sent to Lovable AI and states that biographies, photos, audio, and documents are not sent.
+- [x] **AI-01 — Open the story form.** In the family created above, open **Our family stories** and choose **Generate a family story** (or **Begin a family story**). Enter a unique **Story title**.  
+  **Expected:** The sharing notice lists the family and heritage details that will be sent to Lovable AI and states that biographies, photos, audio, and documents are not sent.  
+  **Result (2026-12-18):** Pass
 
-- [ ] **AI-02 — Confirm the no-consent guard.** Without ticking the consent checkbox, inspect **Generate our family story**.  
-  **Expected:** The button is disabled and no story generation or loading state starts.
+- [x] **AI-02 — Confirm the no-consent guard.** Without ticking the consent checkbox, inspect **Generate our family story**.  
+  **Expected:** The button is disabled and no story generation or loading state starts.  
+  **Result (2026-12-18):** Pass
 
-- [ ] **AI-03 — Approve this story explicitly.** Tick **I understand and agree to share the selected family details above with Lovable AI for this story.**, then choose **Generate our family story**.  
-  **Expected:** The button becomes available only after consent and shows **Gathering your family story…** while the request runs.
+- [x] **AI-03 — Approve this story explicitly.** Tick **I understand and agree to share the selected family details above with Lovable AI for this story.**, then choose **Generate our family story**.  
+  **Expected:** The button becomes available only after consent and shows **Gathering your family story…** while the request runs.  
+  **Result (2026-12-18):** Pass
 
-- [ ] **AI-04 — Verify generation and saving.** Wait for completion without repeatedly submitting.  
-  **Expected:** A non-empty story is saved with the chosen title, the success message **Your family's story has been saved.** appears, and the saved-story count increases. Review the text for obviously incorrect or culturally disrespectful statements; do not treat generated text as verified family history.
+- [x] **AI-04 — Verify generation and saving.** Wait for completion without repeatedly submitting.  
+  **Expected:** A non-empty story is saved with the chosen title, the success message **Your family's story has been saved.** appears, and the saved-story count increases. Review the text for obviously incorrect or culturally disrespectful statements; do not treat generated text as verified family history.  
+  **Result (2026-12-18):** Pass — story shows a raw "###" heading marker
 
 - [ ] **AI-05 — Verify persistence and collaborator access.** Reload as Owner and confirm the story remains. Open **Our family stories** as the invited Viewer.  
-  **Expected:** Both collaborators can read the saved story, while the Viewer still has no generation control.
+  **Expected:** Both collaborators can read the saved story, while the Viewer still has no generation control.  
+  **Result (2026-12-18):** Partial — Owner half passes; Viewer half blocked by INV-03
 
-- [ ] **AI-06 — Verify consent is requested again.** As Owner, reopen **Generate a family story**.  
-  **Expected:** The consent checkbox is cleared and the generate button is disabled again. If generation or saving fails, the app shows a useful error; any generated but unsaved draft remains available to copy before closing.
+- [x] **AI-06 — Verify consent is requested again.** As Owner, reopen **Generate a family story**.  
+  **Expected:** The consent checkbox is cleared and the generate button is disabled again. If generation or saving fails, the app shows a useful error; any generated but unsaved draft remains available to copy before closing.  
+  **Result (2026-12-18):** Pass
 
-**Story flow result:** Pass / Fail / Blocked  
+**Story flow result:** Pass for the Owner; Viewer access blocked by INV-03  
 **Evidence/notes:**
 
 ## Release sign-off
@@ -134,5 +157,5 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 - [ ] Every failure has an issue containing the checklist ID, account role, exact step, expected result, actual result, and safe evidence.
 - [ ] Only after all required checks pass, mark the real-account verification item in `roadmap.md` complete.
 
-**Final result:** Pass / Fail / Blocked  
-**Tester sign-off and date:**
+**Final result:** Fail — not signed off for release  
+**Tester sign-off and date:** Lovable agent, 2026-12-18 — 14 pass, 3 partial, 2 fail, 3 blocked, 1 not applicable
