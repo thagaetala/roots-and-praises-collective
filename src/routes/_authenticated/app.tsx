@@ -38,12 +38,12 @@ function AppRoute() {
     [navigate],
   );
   const changeFamily = useCallback(
-    (family: string) => {
+    (family: string, section?: string) => {
       void navigate({
         to: ".",
         search: (previous) => {
           const { album: _album, personSearch: _personSearch, ...rest } = previous;
-          return { ...rest, family };
+          return { ...rest, family, ...(section ? { section } : {}) };
         },
       });
     },

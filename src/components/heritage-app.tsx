@@ -151,7 +151,7 @@ export function HeritageApp({
   personSearch?: string;
   inviteToken?: string;
   onSectionChange: (section: string) => void;
-  onFamilyChange: (familyId: string) => void;
+  onFamilyChange: (familyId: string, section?: string) => void;
   onAlbumChange: (albumId: string) => void;
   onPersonSearchChange: (search: string) => void;
   onInviteHandled: () => void;
@@ -211,8 +211,8 @@ export function HeritageApp({
   }, [refreshFamilyList]);
 
   useEffect(() => {
-    if (requestedFamilyId && requestedFamilyId !== familyId) setFamilyId(requestedFamilyId);
-  }, [familyId, requestedFamilyId]);
+    if (requestedFamilyId) setFamilyId(requestedFamilyId);
+  }, [requestedFamilyId]);
 
   const loadWorkspace = useCallback(async () => {
     if (!familyId) {
@@ -403,15 +403,7 @@ export function HeritageApp({
     toast.success(message);
   };
 
-  const createFamily = (newFamilyId: string) => {
-    setFamilyId(newFamilyId);
-    onFamilyChange(newFamilyId);
-    void refreshFamilyList();
-    onSectionChange("overview");
-    toast.success("Your family space is ready. This is a lovely place to begin.");
-  };
-
-  const createAdditionalFamily = async (newFamilyId: string) => {
+  const createFamily = async (newFamilyId: string) => {
     setDialog(null);
     const { data: newFamily, error } = await supabase
       .from("families")
@@ -425,12 +417,14 @@ export function HeritageApp({
       return;
     }
     setFamilies((previous) =>
-      previous.some((item) => item.id === newFamilyId) ? previous : [...previous, newFamily],
+      previous.some((item) => item.id === newFamilyId)
+        ? previous.map((item) => (item.id === newFamilyId ? newFamily : item))
+        : [...previous, newFamily],
     );
+    setData(null);
     setFamilyId(newFamilyId);
-    onFamilyChange(newFamilyId);
-    onSectionChange("overview");
-    toast.success("Your second family space is ready.");
+    onFamilyChange(newFamilyId, "overview");
+    toast.success("Your family space is ready. This is a lovely place to begin.");
   };
 
   const createInvite = async (token: string) => {
@@ -525,7 +519,7 @@ export function HeritageApp({
               <NewFamilyForm
                 userId={userId}
                 profileName={profile?.display_name ?? ""}
-                onCreated={createFamily}
+                onCreated={(newFamilyId) => void createFamily(newFamilyId)}
               />
             </section>
           </div>
@@ -1573,7 +1567,7 @@ export function HeritageApp({
               <NewFamilyForm
                 userId={userId}
                 profileName={profile?.display_name ?? ""}
-                onCreated={(newFamilyId) => void createAdditionalFamily(newFamilyId)}
+                onCreated={(newFamilyId) => void createFamily(newFamilyId)}
               />
             )}
           </DialogContent>
@@ -1613,43 +1607,52 @@ function OverviewSection({
       <div className="relative overflow-hidden rounded-[2rem] bg-primary px-6 py-8 text-primary-foreground sm:px-9 sm:py-10">
         <div className="absolute -right-10 -top-32 size-72 rounded-full border border-primary-foreground/10" />
         <div className="absolute -right-2 -top-20 size-52 rounded-full border border-primary-foreground/10" />
-        <div className="relative grid gap-6 sm:grid-cols-[minmax(0,1fr)_230px] sm:items-end">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary-foreground/65">
-              A little more of your family, each day
-            </p>
-            <h2 className="heritage-display mt-3 text-4xl leading-tight sm:text-5xl">
-              Welcome home, {firstName}.
-            </h2>
-            <p className="mt-3 max-w-2xl leading-7 text-primary-foreground/75">
-              Every name, every remembered word, every photograph begins to make a bigger story.
-              Your family's space is ready when you are.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {canEdit && (
-              <Button variant="secondary" className="rounded-xl" onClick={onAddPerson}>
-                <Plus /> Add someone
-              </Button>
-            )}
-            {permissionsFor(data.role).canManageCollaborators && (
-              <Button
-                className="rounded-xl border border-primary-foreground/25 bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground/20"
-                onClick={onInvite}
-              >
-                <MailPlus /> Invite family
-              </Button>
-            )}
+        <div
+          className={`relative grid gap-6 ${data.coverUrl ? "sm:grid-cols-[minmax(0,1fr)_minmax(230px,300px)]" : ""}`}
+        >
+          <div className="flex flex-col justify-between gap-6">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary-foreground/65">
+                {data.family.surname ? `${data.family.surname} family` : "Your family space"}
+              </p>
+              <h2 className="heritage-display mt-3 text-4xl leading-tight sm:text-5xl">
+                Welcome home, {firstName}.
+              </h2>
+              {data.family.motto && (
+                <p className="mt-4 max-w-2xl text-lg font-medium leading-7 text-primary-foreground">
+                  “{data.family.motto}”
+                </p>
+              )}
+              <p className="mt-3 max-w-2xl whitespace-pre-line leading-7 text-primary-foreground/75">
+                {data.family.description ||
+                  "Every name, every remembered word, every photograph begins to make a bigger story. Your family's space is ready when you are."}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {canEdit && (
+                <Button variant="secondary" className="rounded-xl" onClick={onAddPerson}>
+                  <Plus /> Add someone
+                </Button>
+              )}
+              {permissionsFor(data.role).canManageCollaborators && (
+                <Button
+                  className="rounded-xl border border-primary-foreground/25 bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground/20"
+                  onClick={onInvite}
+                >
+                  <MailPlus /> Invite family
+                </Button>
+              )}
+            </div>
           </div>
           {data.coverUrl && (
-            <div className="overflow-hidden rounded-2xl border border-primary-foreground/15">
+            <div className="overflow-hidden rounded-2xl border border-primary-foreground/15 sm:min-h-64">
               <img
                 src={data.coverUrl}
                 alt={`Cover photograph for the ${data.family.surname} family`}
                 width={640}
                 height={420}
                 fetchPriority="high"
-                className="h-40 w-full object-cover sm:h-44"
+                className="h-48 w-full object-cover sm:h-full sm:min-h-64"
               />
             </div>
           )}
