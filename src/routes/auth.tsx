@@ -96,16 +96,23 @@ function AuthPage() {
       const intendedPath = search.invite ? `/app?invite=${encodeURIComponent(search.invite)}` : "/app";
       window.sessionStorage.setItem("heritage-next", intendedPath);
     }
-    const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
-    if (result.error) {
+    try {
+      const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
+      if (result.error) {
+        setError("Google sign-in isn't available right now. Please try email instead.");
+        setBusy(false);
+        toast.error("We couldn't start Google sign-in.");
+        return;
+      }
+      if (!result.redirected) {
+        await queryClient.invalidateQueries();
+        destination();
+        setBusy(false);
+      }
+    } catch {
       setError("Google sign-in isn't available right now. Please try email instead.");
       setBusy(false);
       toast.error("We couldn't start Google sign-in.");
-      return;
-    }
-    if (!result.redirected) {
-      await queryClient.invalidateQueries();
-      destination();
     }
   };
 

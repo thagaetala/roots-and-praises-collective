@@ -13,6 +13,7 @@ type Clan = Database["public"]["Tables"]["clan_profiles"]["Row"];
 type Family = Database["public"]["Tables"]["families"]["Row"];
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type PersonDraft = Database["public"]["Tables"]["persons"]["Insert"];
+type UploadResult = { added: number; skipped: number };
 
 const controlClass = "min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring";
 const ethnicGroups = [
@@ -40,6 +41,7 @@ export function NewFamilyForm({ userId, profileName, onCreated }: { userId: stri
   const [fullName, setFullName] = useState(profileName);
   const [birthDate, setBirthDate] = useState("");
   const [homeVillage, setHomeVillage] = useState("");
+  const [coverFile, setCoverFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
@@ -58,9 +60,19 @@ export function NewFamilyForm({ userId, profileName, onCreated }: { userId: stri
         home_village: homeVillage.trim(),
       });
       if (personError) throw personError;
-      return family.id;
+      let coverSaved = false;
+      if (coverFile && coverFile.size <= 100 * 1024 * 1024 && coverFile.type.startsWith("image/")) {
+        const safeName = coverFile.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-110);
+        const storagePath = `${family.id}/${crypto.randomUUID()}-${safeName}`;
+        const { error: uploadError } = await supabase.storage.from("heritage-media").upload(storagePath, coverFile, { contentType: coverFile.type, upsert: false });
+        if (!uploadError) {
+          const { error: coverError } = await supabase.from("families").update({ cover_image_url: storagePath }).eq("id", family.id);
+          coverSaved = !coverError;
+        }
+      }
+      return { familyId: family.id, coverSaved };
     },
-    onSuccess: onCreated,
+    onSuccess: (result) => onCreated(result.familyId),
     onError: (reason) => setError(reason instanceof Error ? reason.message : "We couldn't create your family yet."),
   });
 
@@ -75,6 +87,7 @@ export function NewFamilyForm({ userId, profileName, onCreated }: { userId: stri
       </div>
       <Field label="A family saying or motto" htmlFor="family-motto"><Input id="family-motto" value={motto} onChange={(event) => setMotto(event.target.value)} placeholder="Words you want to pass on" className="h-12 rounded-xl" /></Field>
       <Field label="A note about your family" htmlFor="family-description"><Textarea id="family-description" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Start anywhere. You can add more later." className="min-h-24 rounded-xl" /></Field>
+      <Field label="A family cover photograph (optional)" htmlFor="family-cover" hint="JPG, PNG or WebP · up to 100 MB. You can add this later, too."><Input id="family-cover" type="file" accept="image/*" onChange={(event) => setCoverFile(event.currentTarget.files?.[0] ?? null)} className="h-auto rounded-xl py-2.5 file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-secondary-foreground" /></Field>
       <FormError message={error} />
       <SubmitButton busy={mutation.isPending}>Create our family space</SubmitButton>
     </form>
@@ -335,6 +348,89 @@ export function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: (
       <Field label="Profile photo link (optional)" htmlFor="profile-avatar"><Input id="profile-avatar" type="url" value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} placeholder="https://…" className="h-12 rounded-xl" /></Field>
       <p className="text-xs leading-5 text-muted-foreground">Only people in families you share can see your name and photo.</p>
       <FormError message={error} /><SubmitButton busy={mutation.isPending}>Save my profile</SubmitButton>
+    </form>
+  );
+}
+
+export function MemoryUploadForm({
+  familyId,
+  userId,
+  people,
+  albums,
+  files,
+  onSaved,
+}: {
+  familyId: string;
+  userId: string;
+  people: Person[];
+  albums: Database["public"]["Tables"]["albums"]["Row"][];
+  files: File[];
+  onSaved: (result: UploadResult) => void;
+}) {
+  const [caption, setCaption] = useState("");
+  const [personId, setPersonId] = useState("none");
+  const [albumId, setAlbumId] = useState("none");
+  const [recordingDate, setRecordingDate] = useState("");
+  const [error, setError] = useState("");
+  const mutation = useMutation({
+    mutationFn: async () => {
+      let added = 0;
+      let skipped = 0;
+      for (const file of files) {
+        if (file.size > 100 * 1024 * 1024) { skipped += 1; continue; }
+        const mime = file.type.toLowerCase();
+        const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+        const kind = mime.startsWith("image/") ? "photo" : mime.startsWith("audio/") || ["mp3", "wav", "m4a", "aac", "ogg", "webm"].includes(extension) ? "audio" : "document";
+        const contentType = mime || (extension === "pdf" ? "application/pdf" : extension === "doc" ? "application/msword" : extension === "docx" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/octet-stream");
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-110);
+        const storagePath = `${familyId}/${crypto.randomUUID()}-${safeName}`;
+        const { error: uploadError } = await supabase.storage.from("heritage-media").upload(storagePath, file, { contentType, upsert: false });
+        if (uploadError) { skipped += 1; continue; }
+        const { data: mediaRow, error: mediaError } = await supabase.from("media").insert({
+          family_id: familyId,
+          album_id: albumId === "none" ? null : albumId,
+          person_id: personId === "none" ? null : personId,
+          title: file.name.replace(/\.[^.]+$/, ""),
+          description: caption.trim(),
+          media_type: kind,
+          storage_path: storagePath,
+          caption: caption.trim(),
+          recording_date: recordingDate || null,
+          contributor_id: userId,
+        }).select("id").single();
+        if (mediaError || !mediaRow) { skipped += 1; continue; }
+        if (kind === "audio") {
+          const { error: historyError } = await supabase.from("oral_histories").insert({
+            family_id: familyId,
+            media_id: mediaRow.id,
+            person_id: personId === "none" ? null : personId,
+            title: file.name.replace(/\.[^.]+$/, ""),
+            description: caption.trim(),
+            contributor_id: userId,
+            recording_date: recordingDate || null,
+          });
+          if (historyError) skipped += 1;
+        }
+        added += 1;
+      }
+      return { added, skipped };
+    },
+    onSuccess: onSaved,
+    onError: () => setError("We couldn't add these memories yet. Check your connection and try again."),
+  });
+  const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setError(""); mutation.mutate(); };
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div className="rounded-xl bg-secondary/60 p-4"><p className="text-sm font-semibold">{files.length} {files.length === 1 ? "file" : "files"} selected</p><p className="mt-1 break-words text-xs text-muted-foreground">{files.map((file) => file.name).join(" · ")}</p></div>
+      <Field label="Caption or memory note" htmlFor="memory-caption"><Textarea id="memory-caption" autoFocus value={caption} onChange={(event) => setCaption(event.target.value)} placeholder="Who is in this picture? What should be remembered?" className="min-h-24 rounded-xl" /></Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Tag a family member" htmlFor="memory-person"><select id="memory-person" value={personId} onChange={(event) => setPersonId(event.target.value)} className={controlClass}><option value="none">No person selected</option>{people.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}</select></Field>
+        <Field label="Recording or memory date" htmlFor="memory-date"><Input id="memory-date" type="date" value={recordingDate} onChange={(event) => setRecordingDate(event.target.value)} className="h-12 rounded-xl" /></Field>
+      </div>
+      <Field label="Add to an album" htmlFor="memory-album"><select id="memory-album" value={albumId} onChange={(event) => setAlbumId(event.target.value)} className={controlClass}><option value="none">Family memories</option>{albums.map((album) => <option key={album.id} value={album.id}>{album.title}</option>)}</select></Field>
+      <p className="text-xs leading-5 text-muted-foreground">Private file storage · up to 100 MB per item.</p>
+      <FormError message={error} />
+      <SubmitButton busy={mutation.isPending}>Save family memories</SubmitButton>
     </form>
   );
 }

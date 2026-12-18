@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createFileRoute } from "@tanstack/react-router";
+import { useCallback } from "react";
 import { HeritageApp } from "@/components/heritage-app";
 
 export const Route = createFileRoute("/_authenticated/app")({
@@ -7,6 +8,8 @@ export const Route = createFileRoute("/_authenticated/app")({
     family: z.string().uuid().optional(),
     section: z.string().optional(),
     invite: z.string().uuid().optional(),
+    album: z.string().uuid().optional(),
+    personSearch: z.string().optional(),
   }),
   head: () => ({
     meta: [
@@ -25,16 +28,44 @@ function AppRoute() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const { signedInUserId } = Route.useRouteContext();
+  const changeSection = useCallback((section: string) => {
+    void navigate({ to: ".", search: (previous) => ({ ...previous, section }) });
+  }, [navigate]);
+  const changeFamily = useCallback((family: string) => {
+    void navigate({ to: ".", search: (previous) => {
+      const { album: _album, personSearch: _personSearch, ...rest } = previous;
+      return { ...rest, family };
+    } });
+  }, [navigate]);
+  const changeAlbum = useCallback((album: string) => {
+    void navigate({ to: ".", search: (previous) => {
+      const { album: _oldAlbum, ...rest } = previous;
+      return album ? { ...rest, album } : rest;
+    } });
+  }, [navigate]);
+  const changePersonSearch = useCallback((personSearch: string) => {
+    void navigate({ to: ".", search: (previous) => {
+      const { personSearch: _oldPersonSearch, ...rest } = previous;
+      return personSearch ? { ...rest, personSearch } : rest;
+    } });
+  }, [navigate]);
+  const clearInvite = useCallback(() => {
+    void navigate({ to: ".", search: (previous) => { const { invite: _invite, ...rest } = previous; return rest; } });
+  }, [navigate]);
 
   return (
     <HeritageApp
       userId={signedInUserId}
       familyId={search.family}
       section={search.section}
+      albumId={search.album}
+      personSearch={search.personSearch}
       inviteToken={search.invite}
-      onSectionChange={(section) => void navigate({ to: ".", search: (previous) => ({ ...previous, section }) })}
-      onFamilyChange={(family) => void navigate({ to: ".", search: (previous) => ({ ...previous, family }) })}
-      onInviteHandled={() => void navigate({ to: ".", search: (previous) => { const { invite: _invite, ...rest } = previous; return rest; } })}
+      onSectionChange={changeSection}
+      onFamilyChange={changeFamily}
+      onAlbumChange={changeAlbum}
+      onPersonSearchChange={changePersonSearch}
+      onInviteHandled={clearInvite}
     />
   );
 }

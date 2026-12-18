@@ -88,7 +88,7 @@ function arrangeGenerations(people: Person[], relationships: Relationship[]) {
       id: relationship.id,
       source,
       target,
-      label: isSpouse ? "spouse" : undefined,
+      ...(isSpouse ? { label: "spouse" } : {}),
       type: "smoothstep" as const,
       animated: false,
       style: { stroke: isSpouse ? "var(--color-accent-foreground)" : "var(--color-primary)", strokeWidth: 2, ...(isSpouse ? { strokeDasharray: "5 5" } : {}) },
@@ -127,7 +127,7 @@ export function FamilyTree({
         zoomOnScroll
         zoomOnPinch
         panOnScroll={false}
-        nodesDraggable={editable}
+        nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
         proOptions={{ hideAttribution: true }}
