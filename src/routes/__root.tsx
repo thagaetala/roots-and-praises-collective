@@ -81,10 +81,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Heritage Roots" },
-      { name: "description", content: "Keep your family's stories close, for generations to come." },
+      {
+        name: "description",
+        content: "Keep your family's stories close, for generations to come.",
+      },
       { name: "author", content: "Heritage Roots" },
       { property: "og:title", content: "Heritage Roots" },
-      { property: "og:description", content: "Keep your family's stories close, for generations to come." },
+      {
+        property: "og:description",
+        content: "Keep your family's stories close, for generations to come.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

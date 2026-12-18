@@ -4,11 +4,35 @@ import { buildTimeline, getGenerationDepth } from "@/lib/heritage-data";
 describe("family heritage chronology", () => {
   it("builds birth, remembrance, and dated family memories in newest-first order", () => {
     const people = [
-      { id: "person-1", full_name: "Dineo Mokoena", birth_date: "1942-06-02", death_date: "2018-03-11", home_village: "Ga-Matlala", town_city: "Polokwane", province: "Limpopo" },
+      {
+        id: "person-1",
+        full_name: "Dineo Mokoena",
+        birth_date: "1942-06-02",
+        death_date: "2018-03-11",
+        home_village: "Ga-Matlala",
+        town_city: "Polokwane",
+        province: "Limpopo",
+      },
     ];
     const events = [
-      { id: "event-1", title: "The family settled in Pretoria", description: "A new home.", event_date: "1982-01-05", event_type: "relocation", location: "Pretoria", person_id: null },
-      { id: "event-undated", title: "A story without a year", description: "Not dated.", event_date: null, event_type: "milestone", location: "", person_id: null },
+      {
+        id: "event-1",
+        title: "The family settled in Pretoria",
+        description: "A new home.",
+        event_date: "1982-01-05",
+        event_type: "relocation",
+        location: "Pretoria",
+        person_id: null,
+      },
+      {
+        id: "event-undated",
+        title: "A story without a year",
+        description: "Not dated.",
+        event_date: null,
+        event_type: "milestone",
+        location: "",
+        person_id: null,
+      },
     ];
 
     expect(buildTimeline({ people, events }).map((item) => [item.year, item.title])).toEqual([

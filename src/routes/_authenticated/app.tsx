@@ -14,7 +14,10 @@ export const Route = createFileRoute("/_authenticated/app")({
   head: () => ({
     meta: [
       { title: "Your family space · Heritage Roots" },
-      { name: "description", content: "Keep your family's heritage together in a private family space." },
+      {
+        name: "description",
+        content: "Keep your family's heritage together in a private family space.",
+      },
       { property: "og:title", content: "Your family space · Heritage Roots" },
       { property: "og:description", content: "Your family's stories, gathered together." },
       { property: "og:type", content: "website" },
@@ -28,39 +31,66 @@ function AppRoute() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const { signedInUserId } = Route.useRouteContext();
-  const changeSection = useCallback((section: string) => {
-    void navigate({ to: ".", search: (previous) => ({ ...previous, section }) });
-  }, [navigate]);
-  const changeFamily = useCallback((family: string) => {
-    void navigate({ to: ".", search: (previous) => {
-      const { album: _album, personSearch: _personSearch, ...rest } = previous;
-      return { ...rest, family };
-    } });
-  }, [navigate]);
-  const changeAlbum = useCallback((album: string) => {
-    void navigate({ to: ".", search: (previous) => {
-      const { album: _oldAlbum, ...rest } = previous;
-      return album ? { ...rest, album } : rest;
-    } });
-  }, [navigate]);
-  const changePersonSearch = useCallback((personSearch: string) => {
-    void navigate({ to: ".", search: (previous) => {
-      const { personSearch: _oldPersonSearch, ...rest } = previous;
-      return personSearch ? { ...rest, personSearch } : rest;
-    } });
-  }, [navigate]);
+  const changeSection = useCallback(
+    (section: string) => {
+      void navigate({ to: ".", search: (previous) => ({ ...previous, section }) });
+    },
+    [navigate],
+  );
+  const changeFamily = useCallback(
+    (family: string) => {
+      void navigate({
+        to: ".",
+        search: (previous) => {
+          const { album: _album, personSearch: _personSearch, ...rest } = previous;
+          return { ...rest, family };
+        },
+      });
+    },
+    [navigate],
+  );
+  const changeAlbum = useCallback(
+    (album: string) => {
+      void navigate({
+        to: ".",
+        search: (previous) => {
+          const { album: _oldAlbum, ...rest } = previous;
+          return album ? { ...rest, album } : rest;
+        },
+      });
+    },
+    [navigate],
+  );
+  const changePersonSearch = useCallback(
+    (personSearch: string) => {
+      void navigate({
+        to: ".",
+        search: (previous) => {
+          const { personSearch: _oldPersonSearch, ...rest } = previous;
+          return personSearch ? { ...rest, personSearch } : rest;
+        },
+      });
+    },
+    [navigate],
+  );
   const clearInvite = useCallback(() => {
-    void navigate({ to: ".", search: (previous) => { const { invite: _invite, ...rest } = previous; return rest; } });
+    void navigate({
+      to: ".",
+      search: (previous) => {
+        const { invite: _invite, ...rest } = previous;
+        return rest;
+      },
+    });
   }, [navigate]);
 
   return (
     <HeritageApp
       userId={signedInUserId}
-      familyId={search.family}
-      section={search.section}
-      albumId={search.album}
-      personSearch={search.personSearch}
-      inviteToken={search.invite}
+      {...(search.family ? { familyId: search.family } : {})}
+      {...(search.section ? { section: search.section } : {})}
+      {...(search.album ? { albumId: search.album } : {})}
+      {...(search.personSearch ? { personSearch: search.personSearch } : {})}
+      {...(search.invite ? { inviteToken: search.invite } : {})}
       onSectionChange={changeSection}
       onFamilyChange={changeFamily}
       onAlbumChange={changeAlbum}

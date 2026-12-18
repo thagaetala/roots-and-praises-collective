@@ -166,7 +166,11 @@
 
 @layer utilities {
   .heritage-paper {
-    background-image: radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--foreground) 7%, transparent) 1px, transparent 0);
+    background-image: radial-gradient(
+      circle at 1px 1px,
+      color-mix(in oklab, var(--foreground) 7%, transparent) 1px,
+      transparent 0
+    );
     background-size: 22px 22px;
   }
 

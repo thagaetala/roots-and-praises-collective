@@ -5,7 +5,9 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export const generateFamilyStory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ familyId: z.string().uuid(), shareConfirmed: z.literal(true) }).parse(input))
+  .inputValidator((input) =>
+    z.object({ familyId: z.string().uuid(), shareConfirmed: z.literal(true) }).parse(input),
+  )
   .handler(async ({ data, context }) => {
     const { data: canEdit, error: roleError } = await context.supabase.rpc("has_family_access", {
       target_family_id: data.familyId,
@@ -18,12 +20,15 @@ export const generateFamilyStory = createServerFn({ method: "POST" })
       .select("surname, motto, description")
       .eq("id", data.familyId)
       .maybeSingle();
-    if (familyError || !family) throw new Error("This family space is not available to your account.");
+    if (familyError || !family)
+      throw new Error("This family space is not available to your account.");
 
     const [peopleResult, clanResult, poetryResult] = await Promise.all([
       context.supabase
         .from("persons")
-        .select("full_name, surname, birth_date, death_date, home_village, town_city, province, clan_name, clan_description, praise_name, ethnic_group")
+        .select(
+          "full_name, surname, birth_date, death_date, home_village, town_city, province, clan_name, clan_description, praise_name, ethnic_group",
+        )
         .eq("family_id", data.familyId)
         .order("birth_date", { ascending: true })
         .limit(80),
@@ -64,12 +69,12 @@ export const generateFamilyStory = createServerFn({ method: "POST" })
         model: "openai/gpt-6-astra",
         input: [{ role: "user", content: input }],
       });
+      let completed = false;
       for await (const event of stream) {
         if (event.type === "response.output_text.delta") story += event.delta;
-        if (event.type === "response.failed" || event.type === "response.incomplete") {
-          return { story: story.trim(), complete: false };
-        }
+        if (event.type === "response.completed") completed = true;
       }
+      if (!completed) return { story: story.trim(), complete: false };
       if (!story.trim()) throw new Error("The story service returned no text.");
       return { story: story.trim(), complete: true };
     } catch (error) {
@@ -81,9 +86,13 @@ export const generateFamilyStory = createServerFn({ method: "POST" })
           outcome: error.outcome,
         });
         if (story.trim()) return { story: story.trim(), complete: false };
-        throw new Error("Family story generation is temporarily unavailable. Your family records have not been changed; please try again later.");
+        throw new Error(
+          "Family story generation is temporarily unavailable. Your family records have not been changed; please try again later.",
+        );
       }
       if (story.trim()) return { story: story.trim(), complete: false };
-      throw new Error("We couldn't finish this story. Your family records have not been changed; please try again.");
+      throw new Error(
+        "We couldn't finish this story. Your family records have not been changed; please try again.",
+      );
     }
   });
