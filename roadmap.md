@@ -1,9 +1,9 @@
 # Heritage Roots roadmap
 
 - [x] Create saved profiles, family records, collaborator roles, and private data access rules.
-- [ ] Build email/Google sign-in and the user-facing profile and family-sharing flows.
-- [ ] Add guided family creation, member relationships, and the interactive tree.
-- [ ] Add clan profiles and praise poetry.
-- [ ] Add secure photo, audio, and document uploads with albums and playback.
-- [ ] Add the family timeline, AI story generation, and shareable relative invitations.
+- [x] Add secure story archive and expiring relative invitations.
+- [ ] Build email/Google sign-in, password recovery, profile settings, and family workspace.
+- [ ] Complete guided onboarding, editable family tree, clan identity, and praise poetry.
+- [ ] Complete private photo/audio/document memories, albums, and family timeline.
+- [ ] Add consent-gated AI story generation and secure invitation acceptance.
 - [ ] Verify permissions, sign-in flow, browser experience, tests, and current build checks.

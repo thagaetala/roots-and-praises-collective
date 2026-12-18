@@ -1,0 +1,1 @@
+CREATE INDEX family_invites_created_by_idx ON public.family_invites (created_by);

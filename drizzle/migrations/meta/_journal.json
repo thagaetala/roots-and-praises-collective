@@ -36,6 +36,34 @@
       "when": 1797380151246,
       "tag": "0004_protect_family_creator_ownership",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797583048504,
+      "tag": "0005_family_stories_and_relative_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797583060791,
+      "tag": "0006_index_family_invite_creator",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797583219134,
+      "tag": "0007_match_invites_to_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797583322961,
+      "tag": "0008_share_collaborator_profile_names",
+      "breakpoints": true
     }
   ]
 }
