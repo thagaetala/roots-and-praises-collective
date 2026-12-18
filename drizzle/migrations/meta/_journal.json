@@ -64,6 +64,13 @@
       "when": 1797583322961,
       "tag": "0008_share_collaborator_profile_names",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797589680856,
+      "tag": "0009_let_creator_read_new_family",
+      "breakpoints": true
     }
   ]
 }
