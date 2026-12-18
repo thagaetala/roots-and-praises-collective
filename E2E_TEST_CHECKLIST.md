@@ -6,7 +6,7 @@ Use this checklist against the app version candidates will actually use. The fou
 
 - **Date and tester:** 2026-12-18, Lovable agent (automated browser run)
 - **App URL and version/commit:** preview build, commit current on 2026-12-18
-- **Browser and device:** headless Chromium, 1280×1800 desktop viewport
+- **Browser and device:** headless Chromium, 1280×1800 desktop viewport; invitation steps re-run at 1280×1800 and 320×693 (phone)
 - **Owner test email:** the project owner's existing account
 - **Invited Viewer test email:** temporary test account (removed after the run)
 - **Family name used:** E2E-2026-12-18 Test (removed after the run)
@@ -97,23 +97,27 @@ Use non-sensitive test content and files you have permission to upload. Name rec
   **Expected:** The invitation page opens and offers **Sign in to join your family**. Before authentication it does not reveal the family's surname, members, memories, or stories.  
   **Result (2026-12-18):** Pass
 
-- [ ] **INV-03 — Authenticate as the invited Viewer.** Choose **Sign in to join your family**. Create the Viewer account with the exact invited email if needed, or sign in to that existing account; complete email confirmation if requested.  
+- [x] **INV-03 — Authenticate as the invited Viewer.** Choose **Sign in to join your family**. Create the Viewer account with the exact invited email if needed, or sign in to that existing account; complete email confirmation if requested.  
   **Expected:** The invitation token is carried through authentication and acceptance proceeds automatically. If the invitation page instead shows **Accept invitation** for an already signed-in Viewer, choose it once.  
-  **Result (2026-12-18):** Fail — accepting the invitation is refused with "may have expired or already been used"; database error: column reference "family_id" is ambiguous
+  **Result (2026-12-18):** Fail — accepting was refused; database error: column reference "family_id" is ambiguous  
+  **Re-run after fix (2026-12-18):** Pass on desktop (1280px) and phone (320px) — accepted with **Accept invitation**, and separately through the after-sign-in link on phone. A brand-new sign-up with email confirmation through the link was not exercised.
 
-- [ ] **INV-04 — Verify successful acceptance.** Wait for the family workspace, then open **Family relatives**.  
+- [x] **INV-04 — Verify successful acceptance.** Wait for the family workspace, then open **Family relatives**.  
   **Expected:** A success message confirms the Viewer joined, the correct family is selected, and the Viewer appears in the collaborator list as **viewer**. The test memories and family records are readable.  
-  **Result (2026-12-18):** Blocked by INV-03
+  **Result (2026-12-18):** Blocked by INV-03  
+  **Re-run after fix (2026-12-18):** Pass on desktop and phone — success message shown, the joined family opened, Viewer listed as **viewer** beside the Owner, tree record readable.
 
-- [ ] **INV-05 — Verify Viewer restrictions.** As Viewer, inspect **Photos & voices**, **Our family stories**, and **Family relatives**.  
+- [x] **INV-05 — Verify Viewer restrictions.** As Viewer, inspect **Photos & voices**, **Our family stories**, and **Family relatives**.  
   **Expected:** The Viewer can read shared records but is not offered memory upload, story generation, or relative-invitation controls.  
-  **Result (2026-12-18):** Blocked by INV-03
+  **Result (2026-12-18):** Blocked by INV-03  
+  **Re-run after fix (2026-12-18):** Pass on desktop and phone — photo rendered, recording played, story readable; no upload, add, generate or invite controls. Direct attempts to add a person, delete the story, create an invitation or self-promote to Owner were all refused.
 
-- [ ] **INV-06 — Verify Owner status and link reuse.** Return to the Owner session and reload **Family relatives**. Then attempt to open/accept the same invitation again.  
+- [x] **INV-06 — Verify Owner status and link reuse.** Return to the Owner session and reload **Family relatives**. Then attempt to open/accept the same invitation again.  
   **Expected:** The Owner sees **Accepted**. Reuse does not add another role and reports that the invitation has already been used or is no longer active.  
-  **Result (2026-12-18):** Blocked by INV-03 — Owner still sees Waiting to be accepted
+  **Result (2026-12-18):** Blocked by INV-03 — Owner still sees Waiting to be accepted  
+  **Re-run after fix (2026-12-18):** Pass on desktop and phone — Owner sees **Accepted** and two collaborators; reusing the link is refused and adds no role. Note: the Owner's **Family relatives** page scrolls sideways by 77px at 320px width.
 
-**Invitation flow result:** Fail (INV-03; INV-04 to INV-06 blocked)  
+**Invitation flow result:** Pass after fix (re-run 2026-12-18, desktop and phone)  
 **Evidence/notes:**
 
 ## 4. Generate and save a consent-approved family story
@@ -137,15 +141,16 @@ Use non-sensitive test content and files you have permission to upload. Name rec
   **Expected:** A non-empty story is saved with the chosen title, the success message **Your family's story has been saved.** appears, and the saved-story count increases. Review the text for obviously incorrect or culturally disrespectful statements; do not treat generated text as verified family history.  
   **Result (2026-12-18):** Pass — story shows a raw "###" heading marker
 
-- [ ] **AI-05 — Verify persistence and collaborator access.** Reload as Owner and confirm the story remains. Open **Our family stories** as the invited Viewer.  
+- [x] **AI-05 — Verify persistence and collaborator access.** Reload as Owner and confirm the story remains. Open **Our family stories** as the invited Viewer.  
   **Expected:** Both collaborators can read the saved story, while the Viewer still has no generation control.  
-  **Result (2026-12-18):** Partial — Owner half passes; Viewer half blocked by INV-03
+  **Result (2026-12-18):** Partial — Owner half passes; Viewer half blocked by INV-03  
+  **Re-run after fix (2026-12-18):** Pass on desktop and phone — Owner and Viewer both read the saved story; Viewer has no generation control. The re-run used a pre-saved test story, not a new AI generation.
 
 - [x] **AI-06 — Verify consent is requested again.** As Owner, reopen **Generate a family story**.  
   **Expected:** The consent checkbox is cleared and the generate button is disabled again. If generation or saving fails, the app shows a useful error; any generated but unsaved draft remains available to copy before closing.  
   **Result (2026-12-18):** Pass
 
-**Story flow result:** Pass for the Owner; Viewer access blocked by INV-03  
+**Story flow result:** Pass (Viewer access confirmed in the 2026-12-18 re-run)  
 **Evidence/notes:**
 
 ## Release sign-off
@@ -158,4 +163,4 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 - [ ] Only after all required checks pass, mark the real-account verification item in `roadmap.md` complete.
 
 **Final result:** Fail — not signed off for release  
-**Tester sign-off and date:** Lovable agent, 2026-12-18 — 14 pass, 3 partial, 2 fail, 3 blocked, 1 not applicable
+**Tester sign-off and date:** Lovable agent, 2026-12-18 — after the invitation fix and re-run: 19 pass, 2 partial (FAM-02, FAM-05), 1 fail (FAM-03), 0 blocked, 1 not applicable

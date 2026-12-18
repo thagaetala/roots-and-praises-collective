@@ -71,6 +71,13 @@
       "when": 1797589680856,
       "tag": "0009_let_creator_read_new_family",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797631578157,
+      "tag": "0010_fix_accept_family_invite_ambiguity",
+      "breakpoints": true
     }
   ]
 }
