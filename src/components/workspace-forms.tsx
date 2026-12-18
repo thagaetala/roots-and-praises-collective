@@ -12,7 +12,7 @@ type Person = Database["public"]["Tables"]["persons"]["Row"];
 type Clan = Database["public"]["Tables"]["clan_profiles"]["Row"];
 type Family = Database["public"]["Tables"]["families"]["Row"];
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
-type PersonDraft = Omit<Database["public"]["Tables"]["persons"]["Insert"], "family_id">;
+type PersonDraft = Database["public"]["Tables"]["persons"]["Insert"];
 
 const controlClass = "min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring";
 const ethnicGroups = [
@@ -38,7 +38,6 @@ export function NewFamilyForm({ userId, profileName, onCreated }: { userId: stri
   const [motto, setMotto] = useState("");
   const [description, setDescription] = useState("");
   const [fullName, setFullName] = useState(profileName);
-  const [gender, setGender] = useState("unspecified");
   const [birthDate, setBirthDate] = useState("");
   const [homeVillage, setHomeVillage] = useState("");
   const [error, setError] = useState("");
@@ -76,7 +75,6 @@ export function NewFamilyForm({ userId, profileName, onCreated }: { userId: stri
       </div>
       <Field label="A family saying or motto" htmlFor="family-motto"><Input id="family-motto" value={motto} onChange={(event) => setMotto(event.target.value)} placeholder="Words you want to pass on" className="h-12 rounded-xl" /></Field>
       <Field label="A note about your family" htmlFor="family-description"><Textarea id="family-description" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Start anywhere. You can add more later." className="min-h-24 rounded-xl" /></Field>
-      <input type="hidden" value={gender} />
       <FormError message={error} />
       <SubmitButton busy={mutation.isPending}>Create our family space</SubmitButton>
     </form>
