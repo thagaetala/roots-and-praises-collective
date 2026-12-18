@@ -7,4 +7,4 @@
 - [x] Complete private photo/audio/document memories, captions, tags, albums, and family timeline.
 - [x] Add per-story consent-gated AI generation and secure invitation acceptance.
 - [x] Verify public pages, mobile layouts, signed-out access protection, unit tests, and build checks.
-- [ ] Exercise sign-up through family creation, collaborator access, uploads, invitations, and AI generation with the first real family account.
+- [ ] Complete the [real-account end-to-end checklist](E2E_TEST_CHECKLIST.md) for family creation, uploads, invitations, and consent-approved AI generation.

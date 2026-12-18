@@ -21,6 +21,10 @@ npm i
 npm run dev
 ```
 
+## Real-account verification
+
+Use the [end-to-end test checklist](E2E_TEST_CHECKLIST.md) to verify family creation, photo/audio uploads, invitation acceptance, and consent-approved AI story generation with real test accounts.
+
 ## Built with
 
 - TanStack Start
