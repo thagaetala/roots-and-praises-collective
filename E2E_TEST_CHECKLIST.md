@@ -10,7 +10,7 @@ Use this checklist against the app version candidates will actually use. The fou
 - **Owner test email:** the project owner's existing account
 - **Invited Viewer test email:** temporary test account (removed after the run)
 - **Family name used:** E2E-2026-12-18 Test (removed after the run)
-- **Overall result:** Fail
+- **Overall result:** Partial — no failed or blocked checks; fresh email-confirmed sign-up remains unverified
 - **Evidence folder or issue links:**
 
 Use non-sensitive test content and files you have permission to upload. Name records with a unique prefix such as `E2E-2026-12-18` so they are easy to identify and remove later. Never place passwords, invitation tokens, private file URLs, or real family records in the test report.
@@ -37,19 +37,21 @@ Use non-sensitive test content and files you have permission to upload. Name rec
   **Expected:** Authentication succeeds without an unexpected error and the family workspace or initial family-creation form opens.  
   **Result (2026-12-18):** Partial — existing Owner account signed in; a fresh sign-up with email confirmation was not repeated
 
-- [ ] **FAM-03 — Create the family space.** Complete **Family surname or name**, **Your name in the family story**, and, for story coverage, **Your birth date**, **Home village or place**, **A family saying or motto**, and **A note about your family**. Choose **Create our family space**.  
+- [x] **FAM-03 — Create the family space.** Complete **Family surname or name**, **Your name in the family story**, and, for story coverage, **Your birth date**, **Home village or place**, **A family saying or motto**, and **A note about your family**. Choose **Create our family space**.
   **Expected:** The new family opens without a full-page error; the supplied family name and details are visible, and the Owner's named person appears in the family records/tree.  
   **Result (2026-12-18):** Fail — the family was saved, but the app stayed on the previous family instead of opening the new one; the motto and family note are not shown anywhere
+  **Re-run after fix (2026-12-18):** Pass at 1280×1800 and 320×693 — created real families through the form with temporary Owner accounts. First-family and additional-family creation passed on both sizes, including the new phone entry point. The saved surname, motto, note and uploaded cover appear on the new family's home, and the Owner's person appears in its tree. No sideways page overflow or browser errors.
 
 - [x] **FAM-04 — Verify the Owner role and saved profile.** Open **Family relatives** and **My profile**.  
   **Expected:** The Owner account is listed as **Owner**. Its display name is present, and the profile is described as separate from sign-in details.  
   **Result (2026-12-18):** Pass
 
-- [ ] **FAM-05 — Verify persistence.** Reload the app and return to the same family.  
+- [x] **FAM-05 — Verify persistence.** Reload the app and return to the same family.
   **Expected:** The session remains valid, and the family, profile name, person, motto, description, date, and place remain available.  
   **Result (2026-12-18):** Partial — session, family and person persist; motto and note are saved but not displayed
+  **Re-run after fix (2026-12-18):** Pass at 1280×1800 and 320×693 — the same selected family, motto, note, loaded cover and Owner's person remain available after a full reload. All test families and covers were removed after verification.
 
-**Family flow result:** Fail (FAM-03)  
+**Family flow result:** Partial — FAM-03 and FAM-05 passed; fresh email-confirmed sign-up in FAM-02 remains unverified
 **Evidence/notes:**
 
 ## 2. Upload photo and audio memories
@@ -162,5 +164,5 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 - [ ] Every failure has an issue containing the checklist ID, account role, exact step, expected result, actual result, and safe evidence.
 - [ ] Only after all required checks pass, mark the real-account verification item in `roadmap.md` complete.
 
-**Final result:** Fail — not signed off for release  
-**Tester sign-off and date:** Lovable agent, 2026-12-18 — after the invitation fix and re-run: 19 pass, 2 partial (FAM-02, FAM-05), 1 fail (FAM-03), 0 blocked, 1 not applicable
+**Final result:** Partial — not signed off for release; fresh email-confirmed sign-up remains unverified
+**Tester sign-off and date:** Lovable agent, 2026-12-18 — after invitation and family-opening fixes: 21 pass, 1 partial (FAM-02), 0 fail, 0 blocked, 1 not applicable

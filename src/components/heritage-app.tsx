@@ -383,8 +383,7 @@ export function HeritageApp({
         const joinedId = result[0].family_id;
         await refreshFamilyList();
         setFamilyId(joinedId);
-        onFamilyChange(joinedId);
-        onSectionChange("overview");
+        onFamilyChange(joinedId, "overview");
         toast.success("You’re now part of your family space.");
       } catch {
         onInviteHandled();
@@ -771,6 +770,14 @@ export function HeritageApp({
               </button>
             ))}
           </nav>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mt-2 lg:hidden"
+            onClick={() => setDialog("new-family")}
+          >
+            <Plus className="size-3.5" /> Add another family
+          </Button>
         </header>
 
         <main className="mx-auto max-w-[1320px] px-4 pb-20 pt-6 sm:px-7 sm:pt-8 lg:px-10 lg:pb-12 lg:pt-10">

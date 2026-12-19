@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { buildTimeline, getGenerationDepth } from "@/lib/heritage-data";
+import { buildTimeline, changeFamilySearch, getGenerationDepth } from "@/lib/heritage-data";
+
+describe("family navigation", () => {
+  it("opens a newly created family and its home together without old family filters", () => {
+    expect(
+      changeFamilySearch(
+        { family: "old-family", section: "tree", album: "old-album", personSearch: "old-person" },
+        "new-family",
+        "overview",
+      ),
+    ).toEqual({ family: "new-family", section: "overview" });
+  });
+
+  it("keeps the current section when choosing another existing family", () => {
+    expect(changeFamilySearch({ family: "old-family", section: "memories" }, "new-family")).toEqual(
+      {
+        family: "new-family",
+        section: "memories",
+      },
+    );
+  });
+});
 
 describe("family heritage chronology", () => {
   it("builds birth, remembrance, and dated family memories in newest-first order", () => {

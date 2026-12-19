@@ -1,5 +1,18 @@
 import type { Database } from "@/integrations/supabase/types";
 
+type FamilySearch = {
+  family?: string | undefined;
+  section?: string | undefined;
+  album?: string | undefined;
+  personSearch?: string | undefined;
+  invite?: string | undefined;
+};
+
+export function changeFamilySearch(previous: FamilySearch, family: string, section?: string) {
+  const { album: _album, personSearch: _personSearch, ...rest } = previous;
+  return { ...rest, family, ...(section ? { section } : {}) };
+}
+
 type PersonRecord = Pick<
   Database["public"]["Tables"]["persons"]["Row"],
   "id" | "full_name" | "birth_date" | "death_date" | "home_village" | "town_city" | "province"

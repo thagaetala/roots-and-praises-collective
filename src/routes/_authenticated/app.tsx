@@ -2,6 +2,7 @@ import { z } from "zod";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { HeritageApp } from "@/components/heritage-app";
+import { changeFamilySearch } from "@/lib/heritage-data";
 
 export const Route = createFileRoute("/_authenticated/app")({
   validateSearch: z.object({
@@ -41,10 +42,7 @@ function AppRoute() {
     (family: string, section?: string) => {
       void navigate({
         to: ".",
-        search: (previous) => {
-          const { album: _album, personSearch: _personSearch, ...rest } = previous;
-          return { ...rest, family, ...(section ? { section } : {}) };
-        },
+        search: (previous) => changeFamilySearch(previous, family, section),
       });
     },
     [navigate],
