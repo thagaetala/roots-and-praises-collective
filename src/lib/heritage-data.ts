@@ -5,12 +5,19 @@ type FamilySearch = {
   section?: string | undefined;
   album?: string | undefined;
   personSearch?: string | undefined;
+  person?: string | undefined;
   invite?: string | undefined;
 };
 
 export function changeFamilySearch(previous: FamilySearch, family: string, section?: string) {
-  const { album: _album, personSearch: _personSearch, ...rest } = previous;
+  const { album: _album, personSearch: _personSearch, person: _person, ...rest } = previous;
   return { ...rest, family, ...(section ? { section } : {}) };
+}
+
+/** Opens one person's profile, or closes it with an empty id; optionally moves to a section. */
+export function changePersonSearch(previous: FamilySearch, person: string, section?: string) {
+  const { person: _person, ...rest } = previous;
+  return { ...rest, ...(person ? { person } : {}), ...(section ? { section } : {}) };
 }
 
 type PersonRecord = Pick<
@@ -110,4 +117,217 @@ export function getGenerationDepth(people: { id: string }[], relationships: Rela
     if (!changed) break;
   }
   return Math.max(0, ...levels.values());
+}
+
+const monthNames = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function dateParts(date: string | null | undefined) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date ?? "");
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return { year, month, day };
+}
+
+/** Formats a saved calendar date as "19 Sep 1977" without shifting it between time zones. */
+export function formatHeritageDate(date: string | null | undefined) {
+  const parts = dateParts(date);
+  if (!parts) return "";
+  return `${parts.day} ${monthNames[parts.month - 1] ?? ""} ${parts.year}`;
+}
+
+/** The line shown for a person's life: both dates, only a birth, only a death, or nothing. */
+export function describeLifeDates(
+  birthDate: string | null | undefined,
+  deathDate: string | null | undefined,
+) {
+  const born = formatHeritageDate(birthDate);
+  const died = formatHeritageDate(deathDate);
+  if (born && died) return `${born} — ${died}`;
+  if (born) return `Born ${born}`;
+  if (died) return `Died ${died}`;
+  return "";
+}
+
+/** Whole years between two saved dates, or null when either is missing or out of order. */
+export function yearsBetween(from: string | null | undefined, to: string | null | undefined) {
+  const start = dateParts(from);
+  const end = dateParts(to);
+  if (!start || !end) return null;
+  let years = end.year - start.year;
+  if (end.month < start.month || (end.month === start.month && end.day < start.day)) years -= 1;
+  return years >= 0 ? years : null;
+}
+
+export type Relatives<T> = { parents: T[]; partners: T[]; children: T[]; siblings: T[] };
+
+/**
+ * Everyone directly connected to one person. A connection saved from either side counts,
+ * and people who share a parent are siblings even when nobody saved that link.
+ */
+export function getRelatives<T extends { id: string }>(
+  personId: string,
+  people: T[],
+  relationships: RelationshipRecord[],
+): Relatives<T> {
+  const parentIds = new Set<string>();
+  const childIds = new Set<string>();
+  const partnerIds = new Set<string>();
+  const siblingIds = new Set<string>();
+  const parentLinks: (readonly [string, string])[] = [];
+  for (const relation of relationships) {
+    const { person_id: first, related_person_id: second, relationship_type: type } = relation;
+    if (first === second) continue;
+    if (type === "parent") parentLinks.push([first, second]);
+    if (type === "child") parentLinks.push([second, first]);
+    if (first !== personId && second !== personId) continue;
+    const other = first === personId ? second : first;
+    if (type === "spouse") partnerIds.add(other);
+    if (type === "sibling") siblingIds.add(other);
+  }
+  for (const [parent, child] of parentLinks) {
+    if (child === personId) parentIds.add(parent);
+    if (parent === personId) childIds.add(child);
+  }
+  for (const [parent, child] of parentLinks) {
+    if (parentIds.has(parent) && child !== personId) siblingIds.add(child);
+  }
+  const pick = (ids: Set<string>) => people.filter((person) => ids.has(person.id));
+  return {
+    parents: pick(parentIds),
+    partners: pick(partnerIds),
+    children: pick(childIds),
+    siblings: pick(siblingIds),
+  };
+}
+
+export const TREE_COLUMN_WIDTH = 260;
+export const TREE_ROW_HEIGHT = 250;
+
+/**
+ * Places every person on the tree: children sit one row below their parents, partners and
+ * siblings share a row, and partners stand next to each other.
+ */
+export function arrangeFamilyTree(people: { id: string }[], relationships: RelationshipRecord[]) {
+  const known = new Set(people.map((person) => person.id));
+  const parentLinks: (readonly [string, string])[] = [];
+  const peerLinks: (readonly [string, string])[] = [];
+  const partnerLinks: (readonly [string, string])[] = [];
+  for (const relation of relationships) {
+    const { person_id: first, related_person_id: second, relationship_type: type } = relation;
+    if (first === second || !known.has(first) || !known.has(second)) continue;
+    if (type === "parent") parentLinks.push([first, second]);
+    else if (type === "child") parentLinks.push([second, first]);
+    else if (type === "spouse") {
+      peerLinks.push([first, second]);
+      partnerLinks.push([first, second]);
+    } else if (type === "sibling") peerLinks.push([first, second]);
+  }
+
+  const levels = new Map(people.map((person) => [person.id, 0]));
+  const deepest = Math.max(people.length - 1, 0);
+  for (let pass = 0; pass < people.length * 2; pass += 1) {
+    let changed = false;
+    for (const [parent, child] of parentLinks) {
+      const wanted = Math.min((levels.get(parent) ?? 0) + 1, deepest);
+      if ((levels.get(child) ?? 0) < wanted) {
+        levels.set(child, wanted);
+        changed = true;
+      }
+    }
+    for (const [first, second] of peerLinks) {
+      const shared = Math.max(levels.get(first) ?? 0, levels.get(second) ?? 0);
+      if (levels.get(first) !== shared || levels.get(second) !== shared) {
+        levels.set(first, shared);
+        levels.set(second, shared);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+
+  const positions = new Map<string, { x: number; y: number }>();
+  const rows = new Map<number, string[]>();
+  for (const person of people) {
+    const level = levels.get(person.id) ?? 0;
+    rows.set(level, [...(rows.get(level) ?? []), person.id]);
+  }
+  for (const level of [...rows.keys()].sort((a, b) => a - b)) {
+    const row = rows.get(level) ?? [];
+    const anchor = new Map<string, number>();
+    for (const id of row) {
+      const parentXs = parentLinks.flatMap(([parent, child]) => {
+        const spot = child === id ? positions.get(parent) : undefined;
+        return spot ? [spot.x] : [];
+      });
+      if (parentXs.length)
+        anchor.set(id, parentXs.reduce((sum, x) => sum + x, 0) / parentXs.length);
+    }
+    // Partners in the same row travel together as one group.
+    const groupOf = new Map(row.map((id) => [id, id]));
+    const find = (id: string): string => {
+      const parent = groupOf.get(id) ?? id;
+      if (parent === id) return id;
+      const root = find(parent);
+      groupOf.set(id, root);
+      return root;
+    };
+    for (const [first, second] of partnerLinks) {
+      if (groupOf.has(first) && groupOf.has(second)) groupOf.set(find(first), find(second));
+    }
+    const groups = new Map<string, string[]>();
+    for (const id of row) {
+      const root = find(id);
+      groups.set(root, [...(groups.get(root) ?? []), id]);
+    }
+    const ordered = [...groups.values()]
+      .map((members, index) => {
+        const anchors = members.flatMap((id) => {
+          const value = anchor.get(id);
+          return value === undefined ? [] : [value];
+        });
+        return {
+          index,
+          wanted: anchors.length ? Math.min(...anchors) : undefined,
+          members: [...members].sort(
+            (a, b) =>
+              (anchor.get(a) ?? Number.POSITIVE_INFINITY) -
+              (anchor.get(b) ?? Number.POSITIVE_INFINITY),
+          ),
+        };
+      })
+      .sort(
+        (a, b) =>
+          (a.wanted ?? Number.POSITIVE_INFINITY) - (b.wanted ?? Number.POSITIVE_INFINITY) ||
+          a.index - b.index,
+      );
+    let nextFree = Number.NEGATIVE_INFINITY;
+    for (const group of ordered) {
+      const width = (group.members.length - 1) * TREE_COLUMN_WIDTH;
+      const centred = group.wanted === undefined ? 0 : group.wanted - width / 2;
+      let x = Math.max(nextFree === Number.NEGATIVE_INFINITY ? centred : nextFree, centred);
+      if (group.wanted === undefined && nextFree === Number.NEGATIVE_INFINITY) x = 0;
+      for (const id of group.members) {
+        positions.set(id, { x, y: level * TREE_ROW_HEIGHT });
+        x += TREE_COLUMN_WIDTH;
+      }
+      nextFree = x;
+    }
+  }
+  return { levels, positions };
 }

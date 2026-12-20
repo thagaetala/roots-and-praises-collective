@@ -2,7 +2,7 @@ import { z } from "zod";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { HeritageApp } from "@/components/heritage-app";
-import { changeFamilySearch } from "@/lib/heritage-data";
+import { changeFamilySearch, changePersonSearch as openPersonSearch } from "@/lib/heritage-data";
 
 export const Route = createFileRoute("/_authenticated/app")({
   validateSearch: z.object({
@@ -11,6 +11,7 @@ export const Route = createFileRoute("/_authenticated/app")({
     invite: z.string().uuid().optional(),
     album: z.string().uuid().optional(),
     personSearch: z.string().optional(),
+    person: z.string().uuid().optional(),
   }),
   head: () => ({
     meta: [
@@ -34,7 +35,13 @@ function AppRoute() {
   const { signedInUserId } = Route.useRouteContext();
   const changeSection = useCallback(
     (section: string) => {
-      void navigate({ to: ".", search: (previous) => ({ ...previous, section }) });
+      void navigate({
+        to: ".",
+        search: (previous) => {
+          const { person: _person, ...rest } = previous;
+          return { ...rest, section };
+        },
+      });
     },
     [navigate],
   );
@@ -71,6 +78,15 @@ function AppRoute() {
     },
     [navigate],
   );
+  const changePerson = useCallback(
+    (person: string, section?: string) => {
+      void navigate({
+        to: ".",
+        search: (previous) => openPersonSearch(previous, person, section),
+      });
+    },
+    [navigate],
+  );
   const clearInvite = useCallback(() => {
     void navigate({
       to: ".",
@@ -88,11 +104,13 @@ function AppRoute() {
       {...(search.section ? { section: search.section } : {})}
       {...(search.album ? { albumId: search.album } : {})}
       {...(search.personSearch ? { personSearch: search.personSearch } : {})}
+      {...(search.person ? { personId: search.person } : {})}
       {...(search.invite ? { inviteToken: search.invite } : {})}
       onSectionChange={changeSection}
       onFamilyChange={changeFamily}
       onAlbumChange={changeAlbum}
       onPersonSearchChange={changePersonSearch}
+      onPersonChange={changePerson}
       onInviteHandled={clearInvite}
     />
   );

@@ -50,7 +50,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { permissionsFor, type FamilyRole } from "@/lib/heritage-permissions";
-import { buildTimeline, getGenerationDepth } from "@/lib/heritage-data";
+import { buildTimeline, getGenerationDepth, getRelatives } from "@/lib/heritage-data";
 import {
   AlbumForm,
   ClanForm,
@@ -65,6 +65,7 @@ import {
   TimelineForm,
 } from "@/components/workspace-forms";
 import { StoryForm } from "@/components/story-form";
+import { PersonProfile } from "@/components/person-profile";
 
 const FamilyTreeIsland = lazy(() =>
   import("@/components/family-tree").then((module) => ({ default: module.FamilyTree })),
@@ -90,6 +91,7 @@ type WorkspaceData = {
   coverUrl: string | null;
   role: FamilyRole;
   people: Person[];
+  personPhotos: Record<string, string>;
   roles: FamilyRoleRow[];
   relationships: Relationship[];
   clan: Clan | null;
@@ -137,11 +139,13 @@ export function HeritageApp({
   section: requestedSection,
   albumId,
   personSearch,
+  personId,
   inviteToken,
   onSectionChange,
   onFamilyChange,
   onAlbumChange,
   onPersonSearchChange,
+  onPersonChange,
   onInviteHandled,
 }: {
   userId: string;
@@ -149,11 +153,13 @@ export function HeritageApp({
   section?: string;
   albumId?: string;
   personSearch?: string;
+  personId?: string;
   inviteToken?: string;
   onSectionChange: (section: string) => void;
   onFamilyChange: (familyId: string, section?: string) => void;
   onAlbumChange: (albumId: string) => void;
   onPersonSearchChange: (search: string) => void;
+  onPersonChange: (personId: string, section?: string) => void;
   onInviteHandled: () => void;
 }) {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -164,6 +170,7 @@ export function HeritageApp({
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [dialog, setDialog] = useState<DialogMode>(null);
   const [editingPerson, setEditingPerson] = useState<Person | undefined>();
+  const [connectFrom, setConnectFrom] = useState("");
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [acceptingInvite, setAcceptingInvite] = useState(Boolean(inviteToken));
   const [inviteAttempted, setInviteAttempted] = useState(false);
@@ -317,6 +324,17 @@ export function HeritageApp({
           return { ...item, signedUrl: link?.signedUrl ?? null };
         }),
       );
+      const photoPaths = (people.data ?? []).flatMap((person) =>
+        person.profile_photo_url ? [person.profile_photo_url] : [],
+      );
+      const { data: photoLinks } = photoPaths.length
+        ? await supabase.storage.from("heritage-media").createSignedUrls(photoPaths, 3600)
+        : { data: [] };
+      const personPhotos: Record<string, string> = {};
+      for (const person of people.data ?? []) {
+        const link = photoLinks?.find((item) => item.path === person.profile_photo_url);
+        if (person.profile_photo_url && link?.signedUrl) personPhotos[person.id] = link.signedUrl;
+      }
       const memberRole = roles.data?.find((member) => member.user_id === userId)?.role;
       const role: FamilyRole =
         memberRole === "owner" || memberRole === "editor" ? memberRole : "viewer";
@@ -336,6 +354,7 @@ export function HeritageApp({
         coverUrl: coverLink?.signedUrl ?? null,
         role,
         people: people.data ?? [],
+        personPhotos,
         roles: roles.data ?? [],
         relationships: relationships.data ?? [],
         clan: clans.data?.[0] ?? null,
@@ -560,6 +579,8 @@ export function HeritageApp({
       count: data?.roles.filter((member) => member.role === "viewer").length ?? 0,
     },
   ];
+  const openPerson =
+    currentSection === "tree" ? data?.people.find((person) => person.id === personId) : undefined;
   const generationDepth = getGenerationDepth(data?.people ?? [], data?.relationships ?? []);
   const checkItems = [
     { title: "Name your family", done: Boolean(family?.surname), section: "overview" },
@@ -823,7 +844,10 @@ export function HeritageApp({
                   <Button
                     variant="outline"
                     className="h-11 rounded-xl"
-                    onClick={() => setDialog("relationship")}
+                    onClick={() => {
+                      setConnectFrom("");
+                      setDialog("relationship");
+                    }}
                     disabled={data.people.length < 2}
                   >
                     <Plus /> Add connection
@@ -864,7 +888,10 @@ export function HeritageApp({
                     <FamilyTreeIsland
                       people={filteredPeople}
                       relationships={visibleRelations}
+                      photoUrls={data.personPhotos}
+                      {...(openPerson ? { selectedPersonId: openPerson.id } : {})}
                       editable={permissions.canEdit}
+                      onOpenPerson={(person) => onPersonChange(person.id)}
                       onEditPerson={(person) => {
                         setEditingPerson(person);
                         setDialog("person");
@@ -892,7 +919,8 @@ export function HeritageApp({
                 />
               )}
               <p className="mt-3 text-center text-xs text-muted-foreground">
-                Parent connections build generations · spouse connections stay alongside one another
+                Tap a person to see their photo, dates and family · drag to move around, pinch to
+                zoom
               </p>
             </section>
           )}
@@ -1466,6 +1494,27 @@ export function HeritageApp({
         </main>
       </div>
 
+      {data && openPerson && (
+        <PersonProfile
+          person={openPerson}
+          relatives={getRelatives(openPerson.id, data.people, data.relationships)}
+          photoUrls={data.personPhotos}
+          canEdit={permissions.canEdit}
+          onOpenPerson={(id) => onPersonChange(id)}
+          onOpenTimeline={() => onPersonChange("", "timeline")}
+          onClose={() => onPersonChange("")}
+          onEdit={() => {
+            setEditingPerson(openPerson);
+            setDialog("person");
+          }}
+          onAddConnection={() => {
+            setConnectFrom(openPerson.id);
+            setDialog("relationship");
+          }}
+          onPhotoSaved={finishEdit("Photo saved.")}
+        />
+      )}
+
       {data && (
         <Dialog
           open={dialog !== null}
@@ -1493,7 +1542,9 @@ export function HeritageApp({
             )}
             {dialog === "relationship" && (
               <RelationshipForm
+                key={connectFrom || "new-connection"}
                 familyId={familyId}
+                {...(connectFrom ? { initialFirst: connectFrom } : {})}
                 people={data.people}
                 onSaved={finishEdit("Family connection saved.")}
               />

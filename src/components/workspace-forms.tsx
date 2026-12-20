@@ -424,13 +424,15 @@ export function PersonForm({
 export function RelationshipForm({
   familyId,
   people,
+  initialFirst,
   onSaved,
 }: {
   familyId: string;
   people: Person[];
+  initialFirst?: string;
   onSaved: () => void;
 }) {
-  const [first, setFirst] = useState("");
+  const [first, setFirst] = useState(initialFirst ?? "");
   const [second, setSecond] = useState("");
   const [relationship, setRelationship] = useState("parent");
   const [error, setError] = useState("");

@@ -2,18 +2,23 @@ import {
   Background,
   Controls,
   MiniMap,
-  Panel,
   ReactFlow,
   Handle,
   Position,
+  useNodesInitialized,
+  useReactFlow,
   type Edge,
   type Node,
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { CalendarDays, MapPin, PencilLine, UserRound } from "lucide-react";
+import { useEffect } from "react";
+import { CalendarDays, MapPin, PencilLine, UsersRound } from "lucide-react";
 import type { Database } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
+import { PersonPortrait } from "@/components/person-portrait";
+import { arrangeFamilyTree, describeLifeDates, getRelatives } from "@/lib/heritage-data";
+import { cn } from "@/lib/utils";
 
 type Person = Database["public"]["Tables"]["persons"]["Row"];
 type Relationship = Database["public"]["Tables"]["relationships"]["Row"];
@@ -21,172 +26,216 @@ type Relationship = Database["public"]["Tables"]["relationships"]["Row"];
 type MemberNode = Node<
   {
     person: Person;
+    photoUrl: string | null;
+    connections: string;
+    selected: boolean;
     editable: boolean;
+    onOpen: (person: Person) => void;
     onEdit: (person: Person) => void;
   },
   "member"
 >;
 
+const handleClass = "!size-2 !border-2 !border-card !bg-primary";
+const sideHandleClass = "!size-1.5 !border-0 !bg-transparent";
+
+function count(total: number, one: string, many: string) {
+  return total ? [`${total} ${total === 1 ? one : many}`] : [];
+}
+
 function MemberCard({ data }: NodeProps<MemberNode>) {
   const person = data.person;
-  const lifespan = [person.birth_date?.slice(0, 4), person.death_date?.slice(0, 4)]
-    .filter(Boolean)
-    .join(" — ");
+  const lifeDates = describeLifeDates(person.birth_date, person.death_date);
   const place = [person.home_village, person.town_city].filter(Boolean).join(", ");
   return (
-    <article className="w-[210px] rounded-2xl border border-border bg-card p-4 shadow-lg shadow-primary/5">
-      <Handle
-        type="target"
-        position={Position.Top}
-        className="!size-2 !border-2 !border-card !bg-primary"
-      />
-      <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground">
-          <UserRound className="size-[18px]" />
+    <article
+      className={cn(
+        "pointer-events-auto w-[220px] rounded-2xl border bg-card shadow-lg shadow-primary/5 transition",
+        data.selected ? "border-primary ring-2 ring-primary/30" : "border-border",
+      )}
+    >
+      <Handle id="top" type="target" position={Position.Top} className={handleClass} />
+      <Handle id="left" type="target" position={Position.Left} className={sideHandleClass} />
+      <button
+        type="button"
+        onClick={() => data.onOpen(person)}
+        aria-label={`Open ${person.full_name}'s profile`}
+        aria-pressed={data.selected}
+        className="block w-full cursor-pointer rounded-2xl p-4 text-left outline-hidden transition hover:bg-secondary/50 focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="flex items-center gap-3">
+          <PersonPortrait name={person.full_name} photoUrl={data.photoUrl} className="size-12" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold text-foreground">
+              {person.full_name}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {person.clan_name || "A branch in your story"}
+            </span>
+          </span>
         </span>
-        <div className="min-w-0 flex-1 pt-0.5">
-          <h3 className="truncate text-sm font-semibold text-foreground">{person.full_name}</h3>
-          <p className="truncate text-xs text-muted-foreground">
-            {person.clan_name || "A branch in your story"}
-          </p>
-        </div>
-      </div>
-      {lifespan && (
-        <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <CalendarDays className="size-3.5 text-primary" /> {lifespan}
-        </p>
-      )}
-      {place && (
-        <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-          <MapPin className="size-3.5 shrink-0 text-primary" /> {place}
-        </p>
-      )}
+        <span className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <CalendarDays className="size-3.5 shrink-0 text-primary" />
+          <span className="truncate">{lifeDates || "Dates not added yet"}</span>
+        </span>
+        {place && (
+          <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <MapPin className="size-3.5 shrink-0 text-primary" />
+            <span className="truncate">{place}</span>
+          </span>
+        )}
+        <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <UsersRound className="size-3.5 shrink-0 text-primary" />
+          <span className="truncate">{data.connections || "No connections yet"}</span>
+        </span>
+      </button>
       {data.editable && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="mt-3 h-8 w-full justify-start gap-2 px-2 text-xs"
-          onClick={() => data.onEdit(person)}
-        >
-          <PencilLine className="size-3.5" /> Edit this person
-        </Button>
+        <div className="px-2 pb-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-9 w-full justify-start gap-2 px-2 text-xs"
+            onClick={() => data.onEdit(person)}
+          >
+            <PencilLine className="size-3.5" /> Edit this person
+          </Button>
+        </div>
       )}
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        className="!size-2 !border-2 !border-card !bg-primary"
-      />
+      <Handle id="right" type="source" position={Position.Right} className={sideHandleClass} />
+      <Handle id="bottom" type="source" position={Position.Bottom} className={handleClass} />
     </article>
   );
 }
 
 const nodeTypes = { member: MemberCard };
+// Never shrink the cards below half size: on a phone a large family is explored by dragging.
+const fitOptions = { padding: 0.18, minZoom: 0.5 };
 
-function arrangeGenerations(people: Person[], relationships: Relationship[]) {
-  const levels = new Map(people.map((person) => [person.id, 0]));
-  const parents = relationships.flatMap((relationship) => {
-    if (relationship.relationship_type === "parent")
-      return [[relationship.person_id, relationship.related_person_id] as const];
-    if (relationship.relationship_type === "child")
-      return [[relationship.related_person_id, relationship.person_id] as const];
-    return [];
-  });
+/** Brings the whole family into view once the cards are measured, and again when the family changes. */
+function FitToFamily({ shape }: { shape: string }) {
+  const { fitView } = useReactFlow();
+  const ready = useNodesInitialized();
+  useEffect(() => {
+    if (ready) void fitView(fitOptions);
+  }, [ready, shape, fitView]);
+  return null;
+}
 
-  for (let pass = 0; pass < people.length; pass += 1) {
-    let changed = false;
-    for (const [parentId, childId] of parents) {
-      const parentLevel = levels.get(parentId);
-      const childLevel = levels.get(childId);
-      if (
-        parentLevel !== undefined &&
-        childLevel !== undefined &&
-        childLevel <= parentLevel &&
-        parentLevel < people.length - 1
-      ) {
-        levels.set(childId, parentLevel + 1);
-        changed = true;
-      }
+function buildEdges(
+  people: Person[],
+  relationships: Relationship[],
+  positions: Map<string, { x: number; y: number }>,
+) {
+  const drawn = new Set<string>();
+  return relationships.flatMap((relationship): Edge[] => {
+    const type = relationship.relationship_type;
+    const first = relationship.person_id;
+    const second = relationship.related_person_id;
+    if (first === second || !positions.has(first) || !positions.has(second)) return [];
+    if (type === "parent" || type === "child") {
+      const source = type === "child" ? second : first;
+      const target = type === "child" ? first : second;
+      const key = `parent:${source}:${target}`;
+      if (drawn.has(key)) return [];
+      drawn.add(key);
+      return [
+        {
+          id: relationship.id,
+          source,
+          target,
+          sourceHandle: "bottom",
+          targetHandle: "top",
+          type: "smoothstep",
+          style: { stroke: "var(--color-primary)", strokeWidth: 2 },
+        },
+      ];
     }
-    if (!changed) break;
-  }
-
-  const grouped = new Map<number, Person[]>();
-  for (const person of people) {
-    const level = levels.get(person.id) ?? 0;
-    const group = grouped.get(level) ?? [];
-    group.push(person);
-    grouped.set(level, group);
-  }
-
-  const nodes: MemberNode[] = [];
-  for (const [level, group] of grouped) {
-    group.forEach((person, index) => {
-      nodes.push({
-        id: person.id,
-        type: "member",
-        position: { x: index * 250 + (level % 2) * 55, y: level * 210 },
-        data: { person, editable: false, onEdit: () => undefined },
-      });
-    });
-  }
-
-  const edges: Edge[] = relationships.flatMap((relationship) => {
-    const source =
-      relationship.relationship_type === "child"
-        ? relationship.related_person_id
-        : relationship.person_id;
-    const target =
-      relationship.relationship_type === "child"
-        ? relationship.person_id
-        : relationship.related_person_id;
-    const isSpouse = relationship.relationship_type === "spouse";
-    const isParentLink =
-      relationship.relationship_type === "parent" || relationship.relationship_type === "child";
-    if (!isParentLink && !isSpouse) return [];
+    if (type !== "spouse" && type !== "sibling") return [];
+    const key = `${type}:${[first, second].sort().join(":")}`;
+    if (drawn.has(key)) return [];
+    drawn.add(key);
+    if (type === "sibling") {
+      // Brothers and sisters already hang from the same parents; only draw the line without one.
+      const sharesParent = getRelatives(first, people, relationships).parents.some((parent) =>
+        getRelatives(second, people, relationships).parents.some((other) => other.id === parent.id),
+      );
+      if (sharesParent) return [];
+    }
+    const leftFirst = (positions.get(first)?.x ?? 0) <= (positions.get(second)?.x ?? 0);
     return [
       {
         id: relationship.id,
-        source,
-        target,
-        ...(isSpouse ? { label: "spouse" } : {}),
-        type: "smoothstep" as const,
-        animated: false,
+        source: leftFirst ? first : second,
+        target: leftFirst ? second : first,
+        sourceHandle: "right",
+        targetHandle: "left",
+        type: "straight",
+        label: type === "spouse" ? "partners" : "siblings",
+        labelStyle: { fontSize: 10, fill: "var(--color-muted-foreground)" },
+        labelBgStyle: { fill: "var(--color-background)" },
         style: {
-          stroke: isSpouse ? "var(--color-accent-foreground)" : "var(--color-primary)",
+          stroke: "var(--color-accent-foreground)",
           strokeWidth: 2,
-          ...(isSpouse ? { strokeDasharray: "5 5" } : {}),
+          strokeDasharray: type === "spouse" ? "5 5" : "2 5",
         },
       },
     ];
   });
-  return { nodes, edges };
 }
 
 export function FamilyTree({
   people,
   relationships,
+  photoUrls,
+  selectedPersonId,
   editable,
+  onOpenPerson,
   onEditPerson,
 }: {
   people: Person[];
   relationships: Relationship[];
+  photoUrls: Record<string, string>;
+  selectedPersonId?: string;
   editable: boolean;
+  onOpenPerson: (person: Person) => void;
   onEditPerson: (person: Person) => void;
 }) {
-  const { nodes: arrangedNodes, edges } = arrangeGenerations(people, relationships);
-  const nodes = arrangedNodes.map((node) => ({
-    ...node,
-    data: { person: node.data.person, editable, onEdit: onEditPerson },
-  }));
+  const { positions } = arrangeFamilyTree(people, relationships);
+  const nodes: MemberNode[] = people.map((person) => {
+    const relatives = getRelatives(person.id, people, relationships);
+    return {
+      id: person.id,
+      type: "member",
+      position: positions.get(person.id) ?? { x: 0, y: 0 },
+      initialWidth: 220,
+      initialHeight: editable ? 215 : 170,
+      data: {
+        person,
+        photoUrl: photoUrls[person.id] ?? null,
+        connections: [
+          ...count(relatives.parents.length, "parent", "parents"),
+          ...count(relatives.partners.length, "partner", "partners"),
+          ...count(relatives.children.length, "child", "children"),
+          ...count(relatives.siblings.length, "sibling", "siblings"),
+        ].join(" · "),
+        selected: person.id === selectedPersonId,
+        editable,
+        onOpen: onOpenPerson,
+        onEdit: onEditPerson,
+      },
+    };
+  });
+  const edges = buildEdges(people, relationships, positions);
+  const shape = `${people.map((person) => person.id).join(",")}|${edges.length}|${editable}`;
 
   return (
-    <div className="relative h-[500px] overflow-hidden rounded-2xl border border-border bg-background sm:h-[620px]">
+    <div className="relative h-[540px] overflow-hidden rounded-2xl border border-border bg-background sm:h-[660px]">
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
         fitView
-        fitViewOptions={{ padding: 0.18 }}
+        fitViewOptions={fitOptions}
         minZoom={0.18}
         maxZoom={1.6}
         zoomOnScroll
@@ -197,6 +246,7 @@ export function FamilyTree({
         elementsSelectable={false}
         proOptions={{ hideAttribution: true }}
       >
+        <FitToFamily shape={shape} />
         <Background color="var(--color-border)" gap={24} size={1} />
         <Controls showInteractive={false} position="bottom-right" />
         <MiniMap
@@ -205,12 +255,6 @@ export function FamilyTree({
           position="bottom-left"
           className="!hidden !border !border-border !bg-card sm:!block"
         />
-        <Panel
-          position="top-left"
-          className="!m-3 rounded-lg border border-border bg-card/90 px-3 py-2 text-xs text-muted-foreground shadow-sm backdrop-blur"
-        >
-          Pinch to zoom · drag to explore
-        </Panel>
       </ReactFlow>
     </div>
   );
