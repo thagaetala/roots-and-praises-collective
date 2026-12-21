@@ -219,7 +219,6 @@ function buildEdges(
           sourceHandle: "bottom",
           targetHandle: "top",
           type: "smoothstep",
-          pathOptions: { borderRadius: 14 },
           style: { stroke: "var(--color-primary)", strokeWidth: 2.5 },
         },
       ];

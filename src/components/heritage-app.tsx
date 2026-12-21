@@ -717,7 +717,7 @@ export function HeritageApp({
       <div className="min-w-0">
         <header className="sticky top-0 z-30 border-b border-border/75 bg-background/95 px-4 py-3 backdrop-blur-md sm:px-7 lg:px-10">
           <div className="mx-auto grid max-w-[1320px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-            <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 lg:block">
+            <div className="flex min-w-0 items-center gap-3 overflow-hidden">
               <Link to="/" className="shrink-0 lg:hidden" aria-label="Heritage Roots home">
                 <BrandMark className="size-9" />
               </Link>
