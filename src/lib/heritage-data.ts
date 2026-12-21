@@ -216,8 +216,8 @@ export function getRelatives<T extends { id: string }>(
   };
 }
 
-export const TREE_COLUMN_WIDTH = 260;
-export const TREE_ROW_HEIGHT = 250;
+export const TREE_COLUMN_WIDTH = 300;
+export const TREE_ROW_HEIGHT = 320;
 
 /**
  * Places every person on the tree: children sit one row below their parents, partners and

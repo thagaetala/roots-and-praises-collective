@@ -35,6 +35,7 @@ import {
   Sparkles,
   TreePine,
   UsersRound,
+  Menu,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
@@ -66,6 +67,7 @@ import {
 } from "@/components/workspace-forms";
 import { StoryForm } from "@/components/story-form";
 import { PersonProfile } from "@/components/person-profile";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 
 const FamilyTreeIsland = lazy(() =>
   import("@/components/family-tree").then((module) => ({ default: module.FamilyTree })),
@@ -116,6 +118,14 @@ const sections = [
   { id: "profile", label: "My profile", icon: CircleUserRound },
 ] as const;
 type SectionId = (typeof sections)[number]["id"];
+// On a phone the five everyday sections stay one tap away; the rest sit behind "More".
+const phoneTabs: Record<string, string> = {
+  overview: "Home",
+  tree: "Tree",
+  heritage: "Clan",
+  memories: "Memories",
+  timeline: "Timeline",
+};
 type DialogMode =
   | "person"
   | "relationship"
@@ -171,6 +181,7 @@ export function HeritageApp({
   const [dialog, setDialog] = useState<DialogMode>(null);
   const [editingPerson, setEditingPerson] = useState<Person | undefined>();
   const [connectFrom, setConnectFrom] = useState("");
+  const [moreOpen, setMoreOpen] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [acceptingInvite, setAcceptingInvite] = useState(Boolean(inviteToken));
   const [inviteAttempted, setInviteAttempted] = useState(false);
@@ -705,9 +716,9 @@ export function HeritageApp({
 
       <div className="min-w-0">
         <header className="sticky top-0 z-30 border-b border-border/75 bg-background/95 px-4 py-3 backdrop-blur-md sm:px-7 lg:px-10">
-          <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <Link to="/" className="lg:hidden" aria-label="Heritage Roots home">
+          <div className="mx-auto grid max-w-[1320px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 lg:block">
+              <Link to="/" className="shrink-0 lg:hidden" aria-label="Heritage Roots home">
                 <BrandMark className="size-9" />
               </Link>
               <div className="min-w-0">
@@ -719,7 +730,7 @@ export function HeritageApp({
                       setFamilyId(event.target.value);
                       onFamilyChange(event.target.value);
                     }}
-                    className="max-w-[150px] truncate rounded-lg bg-transparent py-1 text-sm font-semibold outline-none sm:max-w-[220px] sm:text-base"
+                    className="block min-h-10 w-full max-w-[260px] cursor-pointer truncate rounded-lg bg-transparent py-1 text-base font-semibold outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {families.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -732,15 +743,18 @@ export function HeritageApp({
                     <p className="hidden text-xs text-muted-foreground sm:block">
                       YOUR FAMILY SPACE
                     </p>
-                    <h1 className="truncate text-sm font-semibold sm:mt-0.5 sm:text-base">
+                    <h1
+                      className="truncate text-base font-semibold sm:mt-0.5"
+                      title={family?.surname ? `${family.surname} family` : "Our family"}
+                    >
                       {family?.surname ? `${family.surname} family` : "Our family"}
                     </h1>
                   </>
                 )}
               </div>
             </div>
-            <div className="flex items-center gap-2 sm:gap-4">
-              <span className="hidden items-center gap-2 text-xs text-muted-foreground sm:inline-flex">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+              <span className="hidden items-center gap-2 text-xs text-muted-foreground md:inline-flex">
                 <span className="size-2 rounded-full bg-primary" /> Private to your relatives
               </span>
               {permissions.canManageCollaborators && (
@@ -774,34 +788,9 @@ export function HeritageApp({
               </button>
             </div>
           </div>
-          <nav
-            className="mt-3 flex gap-2 overflow-x-auto pb-0.5 lg:hidden"
-            aria-label="Family space sections"
-          >
-            {sections.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => onSectionChange(id)}
-                aria-current={currentSection === id ? "page" : undefined}
-                className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl px-3 text-xs font-medium ${currentSection === id ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground"}`}
-              >
-                <Icon className="size-3.5" />
-                {label}
-              </button>
-            ))}
-          </nav>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mt-2 lg:hidden"
-            onClick={() => setDialog("new-family")}
-          >
-            <Plus className="size-3.5" /> Add another family
-          </Button>
         </header>
 
-        <main className="mx-auto max-w-[1320px] px-4 pb-20 pt-6 sm:px-7 sm:pt-8 lg:px-10 lg:pb-12 lg:pt-10">
+        <main className="mx-auto max-w-[1320px] px-4 pb-28 pt-6 sm:px-7 sm:pt-8 lg:px-10 lg:pb-12 lg:pt-10">
           {workspaceLoading && (
             <div className="mb-5 flex items-center gap-2 text-sm text-muted-foreground">
               <LoaderCircle className="size-4 animate-spin" /> Gathering your family records…
@@ -1492,6 +1481,98 @@ export function HeritageApp({
             />
           )}
         </main>
+
+        <nav
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+          aria-label="Family space sections"
+        >
+          {sections
+            .filter(({ id }) => phoneTabs[id])
+            .map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSectionChange(id)}
+                aria-label={label}
+                aria-current={currentSection === id ? "page" : undefined}
+                className={`flex min-h-14 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-0.5 text-[10px] font-medium outline-hidden transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring min-[360px]:text-[11px] ${currentSection === id ? "text-primary" : "text-muted-foreground"}`}
+              >
+                <span
+                  className={`grid h-7 w-11 place-items-center rounded-full ${currentSection === id ? "bg-primary text-primary-foreground" : ""}`}
+                >
+                  <Icon className="size-[18px]" />
+                </span>
+                <span className="max-w-full truncate">{phoneTabs[id]}</span>
+              </button>
+            ))}
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            aria-label="More sections"
+            aria-haspopup="dialog"
+            aria-expanded={moreOpen}
+            className={`flex min-h-14 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-0.5 text-[10px] font-medium outline-hidden transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring min-[360px]:text-[11px] ${phoneTabs[currentSection] ? "text-muted-foreground" : "text-primary"}`}
+          >
+            <span
+              className={`grid h-7 w-11 place-items-center rounded-full ${phoneTabs[currentSection] ? "" : "bg-primary text-primary-foreground"}`}
+            >
+              <Menu className="size-[18px]" />
+            </span>
+            <span className="max-w-full truncate">More</span>
+          </button>
+        </nav>
+
+        <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+          <SheetContent
+            side="bottom"
+            className="max-h-[85svh] overflow-y-auto rounded-t-3xl px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-6 lg:hidden"
+          >
+            <SheetTitle className="heritage-display text-xl">More for your family</SheetTitle>
+            <SheetDescription className="sr-only">
+              Other sections of your family space
+            </SheetDescription>
+            <div className="mt-4 grid gap-1">
+              {sections
+                .filter(({ id }) => !phoneTabs[id])
+                .map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      onSectionChange(id);
+                    }}
+                    aria-current={currentSection === id ? "page" : undefined}
+                    className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-sm outline-hidden transition focus-visible:ring-2 focus-visible:ring-ring ${currentSection === id ? "bg-primary font-semibold text-primary-foreground" : "text-foreground hover:bg-secondary"}`}
+                  >
+                    <Icon className="size-[18px] shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{label}</span>
+                  </button>
+                ))}
+              <div className="my-2 border-t border-border" />
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setDialog("new-family");
+                }}
+                className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-sm text-foreground outline-hidden transition hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Plus className="size-[18px] shrink-0" /> Add another family
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  void handleSignOut();
+                }}
+                className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-sm text-foreground outline-hidden transition hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <LogOut className="size-[18px] shrink-0" /> Sign out
+              </button>
+            </div>
+          </SheetContent>
+        </Sheet>
       </div>
 
       {data && openPerson && (
