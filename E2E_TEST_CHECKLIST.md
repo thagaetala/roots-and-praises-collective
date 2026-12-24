@@ -101,35 +101,53 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 
 - [x] **INV-01 — Create the invitation as Owner.** Open **Family relatives**, choose **Invite a relative**, enter the second test email under **Their email address (optional)**, select **Viewer — can see family stories**, and choose **Create invitation link**.  
   **Expected:** The private invitation link is ready and the invitation appears with the invited email, **viewer** role, **Waiting to be accepted** status, and an expiry date 14 days later.  
-  **Result (2026-12-18):** Pass — expiry shown 14 days later
+  **Result (2026-12-18):** Pass — expiry shown 14 days later  
+  **Re-run after collaborator controls (2026-12-24):** Pass at 320×693 and 1280×1800 — created as **Editor** this time; email, role, waiting status and 14-day expiry shown.
 
 - [x] **INV-02 — Copy and open the invitation.** Choose **Copy invitation link** on the invitation card, then open it in a separate browser profile or private window where the Viewer is signed out.  
   **Expected:** The invitation page opens and offers **Sign in to join your family**. Before authentication it does not reveal the family's surname, members, memories, or stories.  
-  **Result (2026-12-18):** Pass
+  **Result (2026-12-18):** Pass  
+  **Re-run after collaborator controls (2026-12-24):** Pass at 320×693 and 1280×1800 — signed-out page offers sign-in and does not name the family.
 
 - [x] **INV-03 — Authenticate as the invited Viewer.** Choose **Sign in to join your family**. Create the Viewer account with the exact invited email if needed, or sign in to that existing account; complete email confirmation if requested.  
   **Expected:** The invitation token is carried through authentication and acceptance proceeds automatically. If the invitation page instead shows **Accept invitation** for an already signed-in Viewer, choose it once.  
   **Result (2026-12-18):** Fail — accepting was refused; database error: column reference "family_id" is ambiguous  
-  **Re-run after fix (2026-12-18):** Pass on desktop (1280px) and phone (320px) — accepted with **Accept invitation**, and separately through the after-sign-in link on phone. A brand-new sign-up with email confirmation through the link was not exercised.
+  **Re-run after fix (2026-12-18):** Pass on desktop (1280px) and phone (320px) — accepted with **Accept invitation**, and separately through the after-sign-in link on phone. A brand-new sign-up with email confirmation through the link was not exercised.  
+  **Re-run after collaborator controls (2026-12-24):** Pass at 320×693 and 1280×1800 — accepted with **Accept invitation** by an already signed-in account; new sign-up through the link was not exercised.
 
 - [x] **INV-04 — Verify successful acceptance.** Wait for the family workspace, then open **Family relatives**.  
   **Expected:** A success message confirms the Viewer joined, the correct family is selected, and the Viewer appears in the collaborator list as **viewer**. The test memories and family records are readable.  
   **Result (2026-12-18):** Blocked by INV-03  
   **Re-run after fix (2026-12-18):** Pass on desktop and phone — success message shown, the joined family opened, Viewer listed as **viewer** beside the Owner, tree record readable.  
-  **Re-run after layout fix (2026-12-24):** Pass at 320×693 and 1280×1800 — success message shown, joined family opened, both collaborators listed, no invitation controls for the Viewer.
+  **Re-run after layout fix (2026-12-24):** Pass at 320×693 and 1280×1800 — success message shown, joined family opened, both collaborators listed, no invitation controls for the Viewer.  
+  **Re-run after collaborator controls (2026-12-24):** Pass at 320×693 and 1280×1800 — joined family opened and both collaborators are listed, with no role, remove, revoke or invite controls for the relative.
 
 - [x] **INV-05 — Verify Viewer restrictions.** As Viewer, inspect **Photos & voices**, **Our family stories**, and **Family relatives**.  
   **Expected:** The Viewer can read shared records but is not offered memory upload, story generation, or relative-invitation controls.  
   **Result (2026-12-18):** Blocked by INV-03  
-  **Re-run after fix (2026-12-18):** Pass on desktop and phone — photo rendered, recording played, story readable; no upload, add, generate or invite controls. Direct attempts to add a person, delete the story, create an invitation or self-promote to Owner were all refused.
+  **Re-run after fix (2026-12-18):** Pass on desktop and phone — photo rendered, recording played, story readable; no upload, add, generate or invite controls. Direct attempts to add a person, delete the story, create an invitation or self-promote to Owner were all refused.  
+  **Re-run after collaborator controls (2026-12-24):** Pass at 320×693 and 1280×1800 — checked as an Editor downgraded to Viewer: story readable, no upload, generation or management controls, and direct attempts to add a person, change roles or delete invitations refused. Photo and audio were not part of this re-run.
 
 - [x] **INV-06 — Verify Owner status and link reuse.** Return to the Owner session and reload **Family relatives**. Then attempt to open/accept the same invitation again.  
   **Expected:** The Owner sees **Accepted**. Reuse does not add another role and reports that the invitation has already been used or is no longer active.  
   **Result (2026-12-18):** Blocked by INV-03 — Owner still sees Waiting to be accepted  
   **Re-run after fix (2026-12-18):** Pass on desktop and phone — Owner sees **Accepted** and two collaborators; reusing the link is refused and adds no role. Note: the Owner's **Family relatives** page scrolls sideways by 77px at 320px width.  
-  **Re-run after layout fix (2026-12-24):** Pass at 320×693 and 1280×1800 — Owner sees **Accepted** and two collaborators, reuse is refused, and no section scrolls sideways at 320, 375, 390, 768 or 1280px, with long names and email addresses.
+  **Re-run after layout fix (2026-12-24):** Pass at 320×693 and 1280×1800 — Owner sees **Accepted** and two collaborators, reuse is refused, and no section scrolls sideways at 320, 375, 390, 768 or 1280px, with long names and email addresses.  
+  **Re-run after collaborator controls (2026-12-24):** Pass at 320×693 and 1280×1800 — Owner sees **Accepted**, with no copy or revoke buttons; reuse refused and no role added.
 
-**Invitation flow result:** Pass after fix (re-run 2026-12-18, desktop and phone)  
+- [x] **INV-07 — Revoke a fresh invitation.** As Owner, create an invitation, choose **Revoke** on its card, cancel once, then confirm.  
+  **Expected:** Cancelling keeps the invitation. Confirming removes it at once, and opening its link no longer lets anyone join. An invitation accepted a moment earlier is reported as accepted, not revoked.  
+  **Result (2026-12-24):** Pass at 320×693 and 1280×1800
+
+- [x] **INV-08 — Change a collaborator's role.** As Owner, change an Editor to **Viewer** in **In this family space**, then reload.  
+  **Expected:** The role changes at once and persists; the relative becomes read-only. The Owner has no role or remove controls on their own row.  
+  **Result (2026-12-24):** Pass at 320×693 and 1280×1800 — also changed back to Editor; an Owner's direct attempt to demote or remove themselves is refused
+
+- [x] **INV-09 — Remove a collaborator.** As Owner, choose **Remove** beside a relative and confirm.  
+  **Expected:** The confirmation says their account is not deleted. They leave the list at once, can still sign in, and can no longer read the family. Records they added remain.  
+  **Result (2026-12-24):** Pass at 320×693 and 1280×1800
+
+**Invitation flow result:** Pass (INV-01 to INV-09 re-run 2026-12-24, desktop and phone)  
 **Evidence/notes:**
 
 ## 4. Generate and save a consent-approved family story

@@ -65,6 +65,7 @@ import {
   RelationshipForm,
   TimelineForm,
 } from "@/components/workspace-forms";
+import { CollaboratorControls, RevokeInviteButton } from "@/components/collaborator-controls";
 import { StoryForm } from "@/components/story-form";
 import { PersonProfile } from "@/components/person-profile";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -443,6 +444,16 @@ export function HeritageApp({
     setDialog(null);
     void loadWorkspace();
     toast.success(message);
+  };
+
+  // Show a collaborator change at once, then confirm it against the saved records.
+  const updateCollaborators = (
+    change: (
+      current: WorkspaceData,
+    ) => Pick<WorkspaceData, "roles"> | Pick<WorkspaceData, "invites">,
+  ) => {
+    setData((current) => (current ? { ...current, ...change(current) } : current));
+    void loadWorkspace();
   };
 
   const createFamily = async (newFamilyId: string) => {
@@ -1404,41 +1415,65 @@ export function HeritageApp({
                       const memberProfile = data.memberProfiles.find(
                         (item) => item.id === member.user_id,
                       );
+                      const memberName = memberProfile?.display_name || "Family relative";
                       return (
-                        <div key={member.id} className="flex items-center gap-3 py-4">
-                          <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-sm font-semibold text-secondary-foreground">
-                            {memberProfile?.avatar_url ? (
-                              <img
-                                src={memberProfile.avatar_url}
-                                alt=""
-                                width={40}
-                                height={40}
-                                className="size-full object-cover"
-                              />
-                            ) : (
-                              memberProfile?.display_name?.slice(0, 1).toUpperCase() || "R"
-                            )}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="break-words text-sm font-semibold sm:truncate">
-                              {memberProfile?.display_name || "Family relative"}
-                              {member.user_id === userId && (
-                                <span className="ml-2 text-xs font-normal text-muted-foreground">
-                                  You
-                                </span>
+                        <div key={member.id} className="py-4">
+                          <div className="flex items-center gap-3">
+                            <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-sm font-semibold text-secondary-foreground">
+                              {memberProfile?.avatar_url ? (
+                                <img
+                                  src={memberProfile.avatar_url}
+                                  alt=""
+                                  width={40}
+                                  height={40}
+                                  className="size-full object-cover"
+                                />
+                              ) : (
+                                memberProfile?.display_name?.slice(0, 1).toUpperCase() || "R"
                               )}
-                            </p>
-                            <p className="text-xs capitalize text-muted-foreground">
-                              {member.role}
-                            </p>
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="break-words text-sm font-semibold sm:truncate">
+                                {memberName}
+                                {member.user_id === userId && (
+                                  <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                    You
+                                  </span>
+                                )}
+                              </p>
+                              <p className="text-xs capitalize text-muted-foreground">
+                                {member.role}
+                              </p>
+                            </div>
+                            {member.role === "owner" ? (
+                              <Crown className="size-4 shrink-0 text-accent-foreground" />
+                            ) : member.role === "editor" ? (
+                              <PencilLine className="size-4 shrink-0 text-muted-foreground" />
+                            ) : (
+                              <ShieldCheck className="size-4 shrink-0 text-muted-foreground" />
+                            )}
                           </div>
-                          {member.role === "owner" ? (
-                            <Crown className="size-4 shrink-0 text-accent-foreground" />
-                          ) : member.role === "editor" ? (
-                            <PencilLine className="size-4 shrink-0 text-muted-foreground" />
-                          ) : (
-                            <ShieldCheck className="size-4 shrink-0 text-muted-foreground" />
-                          )}
+                          {permissions.canManageCollaborators &&
+                            member.user_id !== userId &&
+                            member.role !== "owner" && (
+                              <CollaboratorControls
+                                member={member}
+                                name={memberName}
+                                onRoleChanged={(role) =>
+                                  updateCollaborators(({ roles }) => ({
+                                    roles: roles.map((item) =>
+                                      item.id === member.id ? { ...item, role } : item,
+                                    ),
+                                  }))
+                                }
+                                onRemoved={() =>
+                                  updateCollaborators(({ roles }) => ({
+                                    roles: roles.filter((item) => item.id !== member.id),
+                                  }))
+                                }
+                                onStale={() => void loadWorkspace()}
+                              />
+                            )}
                         </div>
                       );
                     })}
@@ -1460,7 +1495,17 @@ export function HeritageApp({
                     data.invites.length ? (
                       <div className="space-y-3">
                         {data.invites.map((invite) => (
-                          <InviteCard key={invite.id} invite={invite} />
+                          <InviteCard
+                            key={invite.id}
+                            invite={invite}
+                            canManage={permissions.canManageCollaborators}
+                            onRevoked={() =>
+                              updateCollaborators(({ invites }) => ({
+                                invites: invites.filter((item) => item.id !== invite.id),
+                              }))
+                            }
+                            onStale={() => void loadWorkspace()}
+                          />
                         ))}
                       </div>
                     ) : (
@@ -2283,7 +2328,17 @@ function MemoryCard({
   );
 }
 
-function InviteCard({ invite }: { invite: FamilyInvite }) {
+function InviteCard({
+  invite,
+  canManage,
+  onRevoked,
+  onStale,
+}: {
+  invite: FamilyInvite;
+  canManage: boolean;
+  onRevoked: () => void;
+  onStale: () => void;
+}) {
   const expired = new Date(invite.expires_at).getTime() <= Date.now() && !invite.accepted_at;
   const status = invite.accepted_at ? "Accepted" : expired ? "Expired" : "Waiting to be accepted";
   const copy = async () => {
@@ -2312,14 +2367,19 @@ function InviteCard({ invite }: { invite: FamilyInvite }) {
         {status} · expires {formatDate(invite.expires_at.slice(0, 10))}
       </p>
       {!invite.accepted_at && !expired && (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => void copy()}
-          className="mt-3 h-9 rounded-lg"
-        >
-          <Copy /> Copy invitation link
-        </Button>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void copy()}
+            className="h-11 rounded-lg"
+          >
+            <Copy /> Copy invitation link
+          </Button>
+          {canManage && (
+            <RevokeInviteButton invite={invite} onRevoked={onRevoked} onStale={onStale} />
+          )}
+        </div>
       )}
     </article>
   );

@@ -10,3 +10,4 @@
 - [ ] Complete the [real-account end-to-end checklist](E2E_TEST_CHECKLIST.md) for family creation, uploads, invitations, and consent-approved AI generation.
 - [x] Make the family tree clickable: photos, full birth and death dates, and relatives open each person's profile.
 - [ ] Fill the tree with relatives — waiting for the owner to choose between sending their own relatives, a separate sample family, or adding people themselves.
+- [x] Let Owners revoke unused invitations, change collaborator roles, and remove collaborators.
