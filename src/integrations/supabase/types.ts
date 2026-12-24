@@ -713,9 +713,32 @@ export type Database = {
         Args: { target_user_id: string }
         Returns: boolean
       }
+      create_family_space: {
+        Args: {
+          p_birth_date?: string
+          p_description: string
+          p_home_village?: string
+          p_motto: string
+          p_self_name: string
+          p_surname: string
+        }
+        Returns: string
+      }
       has_family_access: {
         Args: { minimum_role?: string; target_family_id: string }
         Returns: boolean
+      }
+      save_audio_memory: {
+        Args: {
+          p_album_id?: string
+          p_caption?: string
+          p_family_id: string
+          p_person_id?: string
+          p_recording_date?: string
+          p_storage_path: string
+          p_title: string
+        }
+        Returns: string
       }
       storage_path_family_id: { Args: { path: string }; Returns: string }
     }

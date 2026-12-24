@@ -188,6 +188,7 @@ export function HeritageApp({
   const fileInput = useRef<HTMLInputElement>(null);
   const handledInvite = useRef("");
   const activeWorkspaceLoad = useRef(0);
+  const latestRequestedFamilyId = useRef(requestedFamilyId);
   const navigate = useNavigate({ from: "/app" });
   const queryClient = useQueryClient();
   const currentSection = sections.some((item) => item.id === requestedSection)
@@ -204,14 +205,22 @@ export function HeritageApp({
       throw new Error("We couldn't load your family space. Please refresh and try again.");
     setProfile(profileRow);
     const nextFamilies = familyRows ?? [];
-    setFamilies(nextFamilies);
+    // Keep the same list when nothing changed, so the open family is not loaded again.
+    setFamilies((previous) =>
+      JSON.stringify(previous) === JSON.stringify(nextFamilies) ? previous : nextFamilies,
+    );
+    const requestedId = latestRequestedFamilyId.current;
     const nextId =
-      requestedFamilyId && nextFamilies.some((family) => family.id === requestedFamilyId)
-        ? requestedFamilyId
+      requestedId && nextFamilies.some((family) => family.id === requestedId)
+        ? requestedId
         : (nextFamilies[0]?.id ?? "");
     setFamilyId(nextId);
-    if (nextId && nextId !== requestedFamilyId) onFamilyChange(nextId);
-  }, [onFamilyChange, requestedFamilyId, userId]);
+    if (nextId && nextId !== requestedId) onFamilyChange(nextId);
+  }, [onFamilyChange, userId]);
+
+  useEffect(() => {
+    latestRequestedFamilyId.current = requestedFamilyId;
+  }, [requestedFamilyId]);
 
   useEffect(() => {
     let active = true;
@@ -237,10 +246,17 @@ export function HeritageApp({
       setData(null);
       return;
     }
+    // The family list is still on its way; this runs again once it arrives.
+    if (!families.length) return;
     const requestId = activeWorkspaceLoad.current + 1;
     activeWorkspaceLoad.current = requestId;
     setWorkspaceLoading(true);
     try {
+      const selectedFamily = families.find((family) => family.id === familyId);
+      if (!selectedFamily) {
+        await refreshFamilyList();
+        return;
+      }
       const [
         people,
         roles,
@@ -321,20 +337,22 @@ export function HeritageApp({
         invites,
       ].find((result) => result.error)?.error;
       if (readError) throw readError;
+      if (requestId !== activeWorkspaceLoad.current) return;
 
       const memberIds = [...new Set((roles.data ?? []).map((member) => member.user_id))];
       const memberProfiles = memberIds.length
         ? await supabase.from("profiles").select("*").in("id", memberIds)
         : { data: [], error: null };
       if (memberProfiles.error) throw memberProfiles.error;
-      const mediaWithLinks = await Promise.all(
-        (media.data ?? []).map(async (item) => {
-          const { data: link } = await supabase.storage
-            .from("heritage-media")
-            .createSignedUrl(item.storage_path, 3600);
-          return { ...item, signedUrl: link?.signedUrl ?? null };
-        }),
-      );
+      const mediaPaths = (media.data ?? []).map((item) => item.storage_path);
+      const { data: mediaLinks } = mediaPaths.length
+        ? await supabase.storage.from("heritage-media").createSignedUrls(mediaPaths, 3600)
+        : { data: [] };
+      const mediaUrls = new Map(mediaLinks?.map((link) => [link.path, link.signedUrl]));
+      const mediaWithLinks = (media.data ?? []).map((item) => ({
+        ...item,
+        signedUrl: mediaUrls.get(item.storage_path) || null,
+      }));
       const photoPaths = (people.data ?? []).flatMap((person) =>
         person.profile_photo_url ? [person.profile_photo_url] : [],
       );
@@ -349,11 +367,6 @@ export function HeritageApp({
       const memberRole = roles.data?.find((member) => member.user_id === userId)?.role;
       const role: FamilyRole =
         memberRole === "owner" || memberRole === "editor" ? memberRole : "viewer";
-      const selectedFamily = families.find((family) => family.id === familyId);
-      if (!selectedFamily) {
-        await refreshFamilyList();
-        return;
-      }
       const { data: coverLink } = selectedFamily.cover_image_url
         ? await supabase.storage
             .from("heritage-media")
@@ -545,11 +558,7 @@ export function HeritageApp({
                   Start with what you know. There is no need to have everything ready.
                 </p>
               </div>
-              <NewFamilyForm
-                userId={userId}
-                profileName={profile?.display_name ?? ""}
-                onCreated={(newFamilyId) => void createFamily(newFamilyId)}
-              />
+              <NewFamilyForm profileName={profile?.display_name ?? ""} onCreated={createFamily} />
             </section>
           </div>
         </div>
@@ -1723,11 +1732,7 @@ export function HeritageApp({
               />
             )}
             {dialog === "new-family" && (
-              <NewFamilyForm
-                userId={userId}
-                profileName={profile?.display_name ?? ""}
-                onCreated={(newFamilyId) => void createFamily(newFamilyId)}
-              />
+              <NewFamilyForm profileName={profile?.display_name ?? ""} onCreated={createFamily} />
             )}
           </DialogContent>
         </Dialog>

@@ -78,6 +78,13 @@
       "when": 1797631578157,
       "tag": "0010_fix_accept_family_invite_ambiguity",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798111341043,
+      "tag": "0011_atomic_family_creation_and_upload_cleanup",
+      "breakpoints": true
     }
   ]
 }

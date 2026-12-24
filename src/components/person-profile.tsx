@@ -94,7 +94,7 @@ export function PersonProfile({
         await supabase.storage.from("heritage-media").remove([storagePath]);
         throw new Error("We couldn't save that photo. Please try again.");
       }
-      // Only family Owners may remove files, so an older photo may stay in private storage.
+      // Editors may only remove files they uploaded, so an older photo from someone else can stay.
       if (person.profile_photo_url)
         await supabase.storage.from("heritage-media").remove([person.profile_photo_url]);
     },

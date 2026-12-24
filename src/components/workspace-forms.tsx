@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowRight, LoaderCircle } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +15,8 @@ type Family = Database["public"]["Tables"]["families"]["Row"];
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type PersonDraft = Database["public"]["Tables"]["persons"]["Insert"];
 type UploadResult = { added: number; skipped: number };
+
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 const controlClass =
   "min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring";
@@ -78,14 +81,33 @@ function Field({
   );
 }
 
+/** Saves a new family's cover photo. Returns what went wrong, or null once it is saved. */
+async function saveCover(familyId: string, file: File): Promise<string | null> {
+  if (!file.type.startsWith("image/")) return "The file you chose is not a photo.";
+  if (file.size > MAX_UPLOAD_BYTES) return "The photo you chose is larger than 100 MB.";
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-110);
+  const storagePath = `${familyId}/${crypto.randomUUID()}-${safeName}`;
+  const { error: uploadError } = await supabase.storage
+    .from("heritage-media")
+    .upload(storagePath, file, { contentType: file.type, upsert: false });
+  if (uploadError) return "The photo could not be uploaded.";
+  const { error: coverError } = await supabase
+    .from("families")
+    .update({ cover_image_url: storagePath })
+    .eq("id", familyId);
+  if (coverError) {
+    await supabase.storage.from("heritage-media").remove([storagePath]);
+    return "The photo could not be saved.";
+  }
+  return null;
+}
+
 export function NewFamilyForm({
-  userId,
   profileName,
   onCreated,
 }: {
-  userId: string;
   profileName: string;
-  onCreated: (familyId: string) => void;
+  onCreated: (familyId: string) => Promise<void>;
 }) {
   const [surname, setSurname] = useState("");
   const [motto, setMotto] = useState("");
@@ -97,49 +119,27 @@ export function NewFamilyForm({
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
-      const { data: family, error: familyError } = await supabase
-        .from("families")
-        .insert({
-          surname: surname.trim(),
-          motto: motto.trim(),
-          description: description.trim(),
-          created_by: userId,
-        })
-        .select("id")
-        .single();
-      if (familyError) throw familyError;
-      const { error: ownerError } = await supabase
-        .from("family_roles")
-        .insert({ family_id: family.id, user_id: userId, role: "owner" });
-      if (ownerError) throw ownerError;
-      const { error: personError } = await supabase.from("persons").insert({
-        family_id: family.id,
-        full_name: fullName.trim(),
-        surname: surname.trim(),
-        birth_date: birthDate || null,
-        home_village: homeVillage.trim(),
+      const { data: familyId, error: createError } = await supabase.rpc("create_family_space", {
+        p_surname: surname.trim(),
+        p_motto: motto.trim(),
+        p_description: description.trim(),
+        p_self_name: fullName.trim(),
+        ...(birthDate ? { p_birth_date: birthDate } : {}),
+        p_home_village: homeVillage.trim(),
       });
-      if (personError) throw personError;
-      let coverSaved = false;
-      if (coverFile && coverFile.size <= 100 * 1024 * 1024 && coverFile.type.startsWith("image/")) {
-        const safeName = coverFile.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-110);
-        const storagePath = `${family.id}/${crypto.randomUUID()}-${safeName}`;
-        const { error: uploadError } = await supabase.storage
-          .from("heritage-media")
-          .upload(storagePath, coverFile, { contentType: coverFile.type, upsert: false });
-        if (!uploadError) {
-          const { error: coverError } = await supabase
-            .from("families")
-            .update({ cover_image_url: storagePath })
-            .eq("id", family.id);
-          coverSaved = !coverError;
-        }
-      }
-      return { familyId: family.id, coverSaved };
+      if (createError || !familyId) throw createError ?? new Error("No family was returned");
+      return { familyId, coverProblem: coverFile ? await saveCover(familyId, coverFile) : null };
     },
-    onSuccess: (result) => onCreated(result.familyId),
-    onError: (reason) =>
-      setError(reason instanceof Error ? reason.message : "We couldn't create your family yet."),
+    onSuccess: async ({ familyId, coverProblem }) => {
+      await onCreated(familyId);
+      // Shown last, so the welcome message does not cover it.
+      if (coverProblem)
+        toast.warning("Your family was created without its cover photo.", {
+          description: coverProblem,
+          duration: 10_000,
+        });
+    },
+    onError: () => setError("We couldn't create your family yet. Please try again."),
   });
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -1016,7 +1016,7 @@ export function MemoryUploadForm({
       let added = 0;
       let skipped = 0;
       for (const file of files) {
-        if (file.size > 100 * 1024 * 1024) {
+        if (file.size > MAX_UPLOAD_BYTES) {
           skipped += 1;
           continue;
         }
@@ -1046,37 +1046,35 @@ export function MemoryUploadForm({
           skipped += 1;
           continue;
         }
-        const { data: mediaRow, error: mediaError } = await supabase
-          .from("media")
-          .insert({
-            family_id: familyId,
-            album_id: albumId === "none" ? null : albumId,
-            person_id: personId === "none" ? null : personId,
-            title: file.name.replace(/\.[^.]+$/, ""),
-            description: caption.trim(),
-            media_type: kind,
-            storage_path: storagePath,
-            caption: caption.trim(),
-            recording_date: recordingDate || null,
-            contributor_id: userId,
-          })
-          .select("id")
-          .single();
-        if (mediaError || !mediaRow) {
+        const title = file.name.replace(/\.[^.]+$/, "");
+        // A recording and its oral history entry are saved together, so neither can exist alone.
+        const { error: saveError } =
+          kind === "audio"
+            ? await supabase.rpc("save_audio_memory", {
+                p_family_id: familyId,
+                p_storage_path: storagePath,
+                p_title: title,
+                p_caption: caption.trim(),
+                ...(personId === "none" ? {} : { p_person_id: personId }),
+                ...(albumId === "none" ? {} : { p_album_id: albumId }),
+                ...(recordingDate ? { p_recording_date: recordingDate } : {}),
+              })
+            : await supabase.from("media").insert({
+                family_id: familyId,
+                album_id: albumId === "none" ? null : albumId,
+                person_id: personId === "none" ? null : personId,
+                title,
+                description: caption.trim(),
+                media_type: kind,
+                storage_path: storagePath,
+                caption: caption.trim(),
+                recording_date: recordingDate || null,
+                contributor_id: userId,
+              });
+        if (saveError) {
+          await supabase.storage.from("heritage-media").remove([storagePath]);
           skipped += 1;
           continue;
-        }
-        if (kind === "audio") {
-          const { error: historyError } = await supabase.from("oral_histories").insert({
-            family_id: familyId,
-            media_id: mediaRow.id,
-            person_id: personId === "none" ? null : personId,
-            title: file.name.replace(/\.[^.]+$/, ""),
-            description: caption.trim(),
-            contributor_id: userId,
-            recording_date: recordingDate || null,
-          });
-          if (historyError) skipped += 1;
         }
         added += 1;
       }

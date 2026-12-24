@@ -40,7 +40,8 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 - [x] **FAM-03 — Create the family space.** Complete **Family surname or name**, **Your name in the family story**, and, for story coverage, **Your birth date**, **Home village or place**, **A family saying or motto**, and **A note about your family**. Choose **Create our family space**.
   **Expected:** The new family opens without a full-page error; the supplied family name and details are visible, and the Owner's named person appears in the family records/tree.  
   **Result (2026-12-18):** Fail — the family was saved, but the app stayed on the previous family instead of opening the new one; the motto and family note are not shown anywhere
-  **Re-run after fix (2026-12-18):** Pass at 1280×1800 and 320×693 — created real families through the form with temporary Owner accounts. First-family and additional-family creation passed on both sizes, including the new phone entry point. The saved surname, motto, note and uploaded cover appear on the new family's home, and the Owner's person appears in its tree. No sideways page overflow or browser errors.
+  **Re-run after fix (2026-12-18):** Pass at 1280×1800 and 320×693 — created real families through the form with temporary Owner accounts. First-family and additional-family creation passed on both sizes, including the new phone entry point. The saved surname, motto, note and uploaded cover appear on the new family's home, and the Owner's person appears in its tree. No sideways page overflow or browser errors.  
+  **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 and 320×693 — the family, Owner role and first person are now saved in one step. A cover that is not a photo, fails to upload or cannot be linked shows a warning and the family still opens; a refused creation saves nothing. The over-100 MB warning is covered by an automated test only.
 
 - [x] **FAM-04 — Verify the Owner role and saved profile.** Open **Family relatives** and **My profile**.  
   **Expected:** The Owner account is listed as **Owner**. Its display name is present, and the profile is described as separate from sign-in details.  
@@ -49,7 +50,8 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 - [x] **FAM-05 — Verify persistence.** Reload the app and return to the same family.
   **Expected:** The session remains valid, and the family, profile name, person, motto, description, date, and place remain available.  
   **Result (2026-12-18):** Partial — session, family and person persist; motto and note are saved but not displayed
-  **Re-run after fix (2026-12-18):** Pass at 1280×1800 and 320×693 — the same selected family, motto, note, loaded cover and Owner's person remain available after a full reload. All test families and covers were removed after verification.
+  **Re-run after fix (2026-12-18):** Pass at 1280×1800 and 320×693 — the same selected family, motto, note, loaded cover and Owner's person remain available after a full reload. All test families and covers were removed after verification.  
+  **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 and 320×693 — family, motto, note, cover and person remain after a reload.
 
 **Family flow result:** Partial — FAM-03 and FAM-05 passed; fresh email-confirmed sign-up in FAM-02 remains unverified
 **Evidence/notes:**
@@ -61,27 +63,33 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 
 - [x] **MEM-01 — Open the upload flow.** Open **Photos & voices** and choose **Upload memories** (or **Add the first memory**). Select both the prepared image and audio file.  
   **Expected:** **Add family memories** reports **2 files selected** and lists both filenames.  
-  **Result (2026-12-18):** Pass
+  **Result (2026-12-18):** Pass  
+  **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 and 320×693.
 
 - [x] **MEM-02 — Add memory details.** Enter a unique caption, tag the Owner's person, enter a valid **Recording or memory date**, and leave **Family memories** selected or choose a newly created test album. Choose **Save family memories**.  
   **Expected:** The app reports that two memories were added and does not report a skipped file.  
-  **Result (2026-12-18):** Pass
+  **Result (2026-12-18):** Pass  
+  **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 and 320×693 — two memories added, none skipped.
 
 - [x] **MEM-03 — Verify the photograph.** Find the image under **Family memories**.  
   **Expected:** The image renders rather than showing a broken-image state; its title/caption, tagged person, and album metadata match the submission.  
-  **Result (2026-12-18):** Pass
+  **Result (2026-12-18):** Pass  
+  **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 and 320×693.
 
 - [x] **MEM-04 — Verify the oral history.** Find the audio item in **Family memories** and **Oral history vault**; play it using **Play recording: [filename]**.  
   **Expected:** The caption/contributor details are correct and the recording plays audibly without a media-loading error.  
-  **Result (2026-12-18):** Pass
+  **Result (2026-12-18):** Pass  
+  **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 and 320×693 — playback started; sound itself was not listened to.
 
 - [x] **MEM-05 — Verify persistence and filtering.** Reload, reopen **Photos & voices**, and, if an album was used, select that album and then **All memories**.  
   **Expected:** Both records remain, the image still loads, the audio still plays, and album filtering shows only the expected items.  
-  **Result (2026-12-18):** Pass — album filtering not exercised (no album used)
+  **Result (2026-12-18):** Pass — album filtering not exercised (no album used)  
+  **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 and 320×693 — album filtering now exercised on desktop. Opening a family with 50 memories made one request for their links.
 
 - [x] **MEM-06 — Check failed-upload reporting (only if a failure occurs).** If either file is skipped, record the exact toast/error and retry only after correcting the stated file or access problem.  
   **Expected:** A failure is visible to the user; a partial upload is never reported as complete success.  
-  **Result (2026-12-18):** Not applicable — no upload failed
+  **Result (2026-12-18):** Not applicable — no upload failed  
+  **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 — forced the database to refuse a photo and a recording, as Owner and as Editor: both were reported as skipped, with no file or record left behind.
 
 **Memories flow result:** Pass  
 **Evidence/notes:**
