@@ -107,7 +107,8 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 - [x] **INV-04 — Verify successful acceptance.** Wait for the family workspace, then open **Family relatives**.  
   **Expected:** A success message confirms the Viewer joined, the correct family is selected, and the Viewer appears in the collaborator list as **viewer**. The test memories and family records are readable.  
   **Result (2026-12-18):** Blocked by INV-03  
-  **Re-run after fix (2026-12-18):** Pass on desktop and phone — success message shown, the joined family opened, Viewer listed as **viewer** beside the Owner, tree record readable.
+  **Re-run after fix (2026-12-18):** Pass on desktop and phone — success message shown, the joined family opened, Viewer listed as **viewer** beside the Owner, tree record readable.  
+  **Re-run after layout fix (2026-12-24):** Pass at 320×693 and 1280×1800 — success message shown, joined family opened, both collaborators listed, no invitation controls for the Viewer.
 
 - [x] **INV-05 — Verify Viewer restrictions.** As Viewer, inspect **Photos & voices**, **Our family stories**, and **Family relatives**.  
   **Expected:** The Viewer can read shared records but is not offered memory upload, story generation, or relative-invitation controls.  
@@ -117,7 +118,8 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 - [x] **INV-06 — Verify Owner status and link reuse.** Return to the Owner session and reload **Family relatives**. Then attempt to open/accept the same invitation again.  
   **Expected:** The Owner sees **Accepted**. Reuse does not add another role and reports that the invitation has already been used or is no longer active.  
   **Result (2026-12-18):** Blocked by INV-03 — Owner still sees Waiting to be accepted  
-  **Re-run after fix (2026-12-18):** Pass on desktop and phone — Owner sees **Accepted** and two collaborators; reusing the link is refused and adds no role. Note: the Owner's **Family relatives** page scrolls sideways by 77px at 320px width.
+  **Re-run after fix (2026-12-18):** Pass on desktop and phone — Owner sees **Accepted** and two collaborators; reusing the link is refused and adds no role. Note: the Owner's **Family relatives** page scrolls sideways by 77px at 320px width.  
+  **Re-run after layout fix (2026-12-24):** Pass at 320×693 and 1280×1800 — Owner sees **Accepted** and two collaborators, reuse is refused, and no section scrolls sideways at 320, 375, 390, 768 or 1280px, with long names and email addresses.
 
 **Invitation flow result:** Pass after fix (re-run 2026-12-18, desktop and phone)  
 **Evidence/notes:**

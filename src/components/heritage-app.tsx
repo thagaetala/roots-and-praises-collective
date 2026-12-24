@@ -717,37 +717,50 @@ export function HeritageApp({
       <div className="min-w-0">
         <header className="sticky top-0 z-30 border-b border-border/75 bg-background/95 px-4 py-3 backdrop-blur-md sm:px-7 lg:px-10">
           <div className="mx-auto grid max-w-[1320px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-            <div className="flex min-w-0 items-center gap-3 overflow-hidden">
+            <div className="flex min-w-0 items-center gap-2 overflow-hidden min-[360px]:gap-3">
               <Link to="/" className="shrink-0 lg:hidden" aria-label="Heritage Roots home">
                 <BrandMark className="size-9" />
               </Link>
-              <div className="min-w-0">
+              <div className="min-w-0 max-sm:flex-1">
                 {families.length > 1 ? (
-                  <select
-                    aria-label="Choose a family"
-                    value={familyId}
-                    onChange={(event) => {
-                      setFamilyId(event.target.value);
-                      onFamilyChange(event.target.value);
-                    }}
-                    className="block min-h-10 w-full max-w-[260px] cursor-pointer truncate rounded-lg bg-transparent py-1 text-base font-semibold outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {families.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.surname || "Our family"}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative rounded-lg max-sm:has-[select:focus-visible]:ring-2 max-sm:has-[select:focus-visible]:ring-inset max-sm:has-[select:focus-visible]:ring-ring">
+                    {/* A select can't wrap its text, so phones show the name here with the select on top. */}
+                    <span
+                      aria-hidden="true"
+                      className="flex min-h-11 items-center gap-0.5 py-0.5 sm:hidden"
+                    >
+                      <span className="line-clamp-2 min-w-0 break-words text-[15px] min-[360px]:text-base font-semibold leading-tight">
+                        {family?.surname || "Our family"}
+                      </span>
+                      <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                    </span>
+                    <select
+                      aria-label="Choose a family"
+                      value={familyId}
+                      onChange={(event) => {
+                        setFamilyId(event.target.value);
+                        onFamilyChange(event.target.value);
+                      }}
+                      className="absolute inset-0 block size-full cursor-pointer rounded-lg bg-transparent text-base font-semibold opacity-0 outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:static sm:h-auto sm:min-h-10 sm:max-w-[260px] sm:truncate sm:py-1 sm:opacity-100"
+                    >
+                      {families.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.surname || "Our family"}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 ) : (
                   <>
                     <p className="hidden text-xs text-muted-foreground sm:block">
                       YOUR FAMILY SPACE
                     </p>
                     <h1
-                      className="truncate text-base font-semibold sm:mt-0.5"
+                      className="line-clamp-2 break-words text-base font-semibold leading-tight sm:mt-0.5 sm:block sm:truncate sm:leading-normal"
                       title={family?.surname ? `${family.surname} family` : "Our family"}
                     >
-                      {family?.surname ? `${family.surname} family` : "Our family"}
+                      {family?.surname || "Our family"}
+                      {family?.surname && <span className="max-sm:sr-only"> family</span>}
                     </h1>
                   </>
                 )}
@@ -761,11 +774,12 @@ export function HeritageApp({
                 <Button
                   size="sm"
                   className="h-10 rounded-xl px-3 shadow-none sm:px-4"
+                  aria-label="Invite relative"
                   onClick={() => setDialog("invite")}
                 >
                   <MailPlus className="size-4" />
                   <span className="hidden sm:inline">Invite relative</span>
-                  <span className="sm:hidden">Invite</span>
+                  <span className="hidden min-[360px]:inline sm:hidden">Invite</span>
                 </Button>
               )}
               <button
@@ -854,7 +868,7 @@ export function HeritageApp({
                   </Button>
                 )}
               </PageHeading>
-              <div className="mb-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+              <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                 <div className="relative max-w-md">
                   <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
@@ -932,13 +946,15 @@ export function HeritageApp({
                 )}
               </PageHeading>
               {data.clan ? (
-                <div className="mb-8 grid gap-5 rounded-3xl border border-border bg-card p-6 sm:grid-cols-[1fr_auto] sm:items-center sm:p-8">
-                  <div>
+                <div className="mb-8 grid grid-cols-1 gap-5 rounded-3xl border border-border bg-card p-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-8">
+                  <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground">
                       Clan identity · {formatGroup(data.clan.ethnic_group)}
                     </p>
-                    <h2 className="heritage-display mt-2 text-4xl">{data.clan.clan_name}</h2>
-                    <p className="mt-3 max-w-3xl leading-7 text-muted-foreground">
+                    <h2 className="heritage-display mt-2 break-words text-4xl">
+                      {data.clan.clan_name}
+                    </h2>
+                    <p className="mt-3 max-w-3xl break-words leading-7 text-muted-foreground">
                       {data.clan.clan_description ||
                         "Your family's account of this name can live here."}
                     </p>
@@ -959,8 +975,8 @@ export function HeritageApp({
                   }
                 />
               )}
-              <div className="mb-4 flex items-center justify-between gap-3">
-                <div>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
                   <p className="text-xs font-semibold uppercase tracking-[0.13em] text-primary">
                     Words with a long memory
                   </p>
@@ -977,7 +993,7 @@ export function HeritageApp({
                 )}
               </div>
               {data.poetry.length ? (
-                <div className="grid gap-4 xl:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                   {data.poetry.map((entry) => (
                     <article
                       key={entry.id}
@@ -992,8 +1008,10 @@ export function HeritageApp({
                           ? ` · ${data.people.find((person) => person.id === entry.person_id)?.full_name ?? "Family member"}`
                           : " · Shared by our family"}
                       </p>
-                      <h3 className="heritage-display mt-3 pr-9 text-2xl">{entry.title}</h3>
-                      <div className="mt-5 whitespace-pre-wrap font-serif text-base leading-8 text-foreground/85">
+                      <h3 className="heritage-display mt-3 break-words pr-9 text-2xl">
+                        {entry.title}
+                      </h3>
+                      <div className="mt-5 whitespace-pre-wrap break-words font-serif text-base leading-8 text-foreground/85">
                         {entry.content}
                       </div>
                     </article>
@@ -1021,13 +1039,13 @@ export function HeritageApp({
                 0 && (
                 <div className="mt-9">
                   <h3 className="heritage-display mb-4 text-2xl">Names carried by our people</h3>
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {data.people
                       .filter((person) => person.clan_name || person.praise_name)
                       .map((person) => (
                         <article
                           key={person.id}
-                          className="rounded-2xl border border-border bg-card px-5 py-4"
+                          className="break-words rounded-2xl border border-border bg-card px-5 py-4"
                         >
                           <h4 className="font-semibold">{person.full_name}</h4>
                           {person.clan_name && (
@@ -1098,13 +1116,13 @@ export function HeritageApp({
                     type="button"
                     onClick={() => onAlbumChange(album.id)}
                     aria-pressed={albumId === album.id}
-                    className={`min-h-10 rounded-full px-4 text-sm font-medium ${albumId === album.id ? "bg-primary text-primary-foreground" : "border border-border bg-card text-muted-foreground"}`}
+                    className={`min-h-10 max-w-full break-words rounded-full px-4 py-1.5 text-sm font-medium ${albumId === album.id ? "bg-primary text-primary-foreground" : "border border-border bg-card text-muted-foreground"}`}
                   >
                     {album.title}
                   </button>
                 ))}
               </div>
-              <div className="grid gap-7 xl:grid-cols-[1.25fr_0.75fr]">
+              <div className="grid grid-cols-1 gap-7 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
                 <div>
                   <div className="mb-4 flex items-center justify-between">
                     <h2 className="heritage-display text-2xl">Family memories</h2>
@@ -1114,7 +1132,7 @@ export function HeritageApp({
                     </span>
                   </div>
                   {data.media.filter((item) => !albumId || item.album_id === albumId).length ? (
-                    <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
                       {data.media
                         .filter((item) => !albumId || item.album_id === albumId)
                         .map((item) => (
@@ -1168,7 +1186,7 @@ export function HeritageApp({
                         return (
                           <article
                             key={history.id}
-                            className="rounded-2xl border border-border bg-card p-4"
+                            className="break-words rounded-2xl border border-border bg-card p-4"
                           >
                             <p className="text-sm font-semibold">{history.title}</p>
                             {history.description && (
@@ -1273,7 +1291,7 @@ export function HeritageApp({
                   </Button>
                 )}
               </PageHeading>
-              <div className="mb-7 grid gap-4 rounded-3xl border border-border bg-card p-5 sm:grid-cols-[auto_1fr_auto] sm:items-center sm:p-6">
+              <div className="mb-7 grid grid-cols-1 gap-4 rounded-3xl border border-border bg-card p-5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:p-6">
                 <span className="grid size-12 place-items-center rounded-2xl bg-secondary text-primary">
                   <LockKeyhole className="size-5" />
                 </span>
@@ -1298,8 +1316,10 @@ export function HeritageApp({
                       <p className="text-xs font-semibold uppercase tracking-[0.13em] text-primary">
                         Kept with care · {formatDate(story.created_at.slice(0, 10))}
                       </p>
-                      <h2 className="heritage-display mt-3 text-3xl sm:text-4xl">{story.title}</h2>
-                      <div className="mt-6 max-w-3xl whitespace-pre-wrap font-serif text-base leading-8 text-foreground/85">
+                      <h2 className="heritage-display mt-3 break-words text-3xl sm:text-4xl">
+                        {story.title}
+                      </h2>
+                      <div className="mt-6 max-w-3xl whitespace-pre-wrap break-words font-serif text-base leading-8 text-foreground/85">
                         {story.story_content}
                       </div>
                     </article>
@@ -1339,16 +1359,16 @@ export function HeritageApp({
                   </Button>
                 )}
               </PageHeading>
-              <div className="mb-7 grid gap-3 sm:grid-cols-3">
+              <div className="mb-7 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {roleOptions.map((item) => (
                   <div
                     key={item.key}
                     className="flex items-center gap-3 rounded-2xl border border-border bg-card p-4"
                   >
-                    <span className="grid size-10 place-items-center rounded-xl bg-secondary text-primary">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
                       <RoleIcon role={item.key} />
                     </span>
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-sm font-semibold">{item.label}</p>
                       <p className="text-xs text-muted-foreground">
                         {item.count} {item.count === 1 ? "relative" : "relatives"}
@@ -1357,13 +1377,13 @@ export function HeritageApp({
                   </div>
                 ))}
               </div>
-              <div className="grid gap-7 xl:grid-cols-[1fr_0.85fr]">
-                <section className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+              <div className="grid grid-cols-1 gap-7 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
+                <section className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-7">
                   <div className="mb-5 flex items-center gap-3">
-                    <span className="grid size-10 place-items-center rounded-xl bg-secondary text-primary">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
                       <UsersRound className="size-5" />
                     </span>
-                    <div>
+                    <div className="min-w-0">
                       <h2 className="font-semibold">In this family space</h2>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         People who can see your shared family records.
@@ -1391,7 +1411,7 @@ export function HeritageApp({
                             )}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold">
+                            <p className="break-words text-sm font-semibold sm:truncate">
                               {memberProfile?.display_name || "Family relative"}
                               {member.user_id === userId && (
                                 <span className="ml-2 text-xs font-normal text-muted-foreground">
@@ -1404,23 +1424,23 @@ export function HeritageApp({
                             </p>
                           </div>
                           {member.role === "owner" ? (
-                            <Crown className="size-4 text-accent-foreground" />
+                            <Crown className="size-4 shrink-0 text-accent-foreground" />
                           ) : member.role === "editor" ? (
-                            <PencilLine className="size-4 text-muted-foreground" />
+                            <PencilLine className="size-4 shrink-0 text-muted-foreground" />
                           ) : (
-                            <ShieldCheck className="size-4 text-muted-foreground" />
+                            <ShieldCheck className="size-4 shrink-0 text-muted-foreground" />
                           )}
                         </div>
                       );
                     })}
                   </div>
                 </section>
-                <section className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+                <section className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-7">
                   <div className="mb-5 flex items-center gap-3">
-                    <span className="grid size-10 place-items-center rounded-xl bg-secondary text-primary">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
                       <MailPlus className="size-5" />
                     </span>
-                    <div>
+                    <div className="min-w-0">
                       <h2 className="font-semibold">Private invitation links</h2>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         Invitation links expire after 14 days.
@@ -1495,7 +1515,7 @@ export function HeritageApp({
                 onClick={() => onSectionChange(id)}
                 aria-label={label}
                 aria-current={currentSection === id ? "page" : undefined}
-                className={`flex min-h-14 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-0.5 text-[10px] font-medium outline-hidden transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring min-[360px]:text-[11px] ${currentSection === id ? "text-primary" : "text-muted-foreground"}`}
+                className={`flex min-h-14 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-0.5 text-[11px] max-[359px]:px-0 max-[359px]:tracking-tight font-medium outline-hidden transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${currentSection === id ? "text-primary" : "text-muted-foreground"}`}
               >
                 <span
                   className={`grid h-7 w-11 place-items-center rounded-full ${currentSection === id ? "bg-primary text-primary-foreground" : ""}`}
@@ -1511,7 +1531,7 @@ export function HeritageApp({
             aria-label="More sections"
             aria-haspopup="dialog"
             aria-expanded={moreOpen}
-            className={`flex min-h-14 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-0.5 text-[10px] font-medium outline-hidden transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring min-[360px]:text-[11px] ${phoneTabs[currentSection] ? "text-muted-foreground" : "text-primary"}`}
+            className={`flex min-h-14 min-w-0 cursor-pointer flex-col items-center justify-center gap-1 px-0.5 text-[11px] max-[359px]:px-0 max-[359px]:tracking-tight font-medium outline-hidden transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${phoneTabs[currentSection] ? "text-muted-foreground" : "text-primary"}`}
           >
             <span
               className={`grid h-7 w-11 place-items-center rounded-full ${phoneTabs[currentSection] ? "" : "bg-primary text-primary-foreground"}`}
@@ -1747,10 +1767,10 @@ function OverviewSection({
         <div className="absolute -right-10 -top-32 size-72 rounded-full border border-primary-foreground/10" />
         <div className="absolute -right-2 -top-20 size-52 rounded-full border border-primary-foreground/10" />
         <div
-          className={`relative grid gap-6 ${data.coverUrl ? "sm:grid-cols-[minmax(0,1fr)_minmax(230px,300px)]" : ""}`}
+          className={`relative grid grid-cols-1 gap-6 ${data.coverUrl ? "sm:grid-cols-[minmax(0,1fr)_minmax(230px,300px)]" : ""}`}
         >
-          <div className="flex flex-col justify-between gap-6">
-            <div>
+          <div className="flex min-w-0 flex-col justify-between gap-6">
+            <div className="min-w-0 break-words">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary-foreground/65">
                 {data.family.surname ? `${data.family.surname} family` : "Your family space"}
               </p>
@@ -1798,7 +1818,7 @@ function OverviewSection({
         </div>
       </div>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           icon={<UsersRound />}
           label="In the family tree"
@@ -1825,7 +1845,7 @@ function OverviewSection({
         />
       </div>
 
-      <div className="mt-8 grid gap-6 xl:grid-cols-[1fr_0.9fr]">
+      <div className="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
         <section className="rounded-3xl border border-border bg-card p-5 sm:p-7">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -1878,7 +1898,7 @@ function OverviewSection({
           </div>
         </section>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <section className="rounded-3xl border border-border bg-card p-5 sm:p-7">
             <div className="flex items-center justify-between">
               <div>
@@ -1895,7 +1915,7 @@ function OverviewSection({
               <div className="mt-5 space-y-3">
                 {data.people.slice(0, 4).map((person) => (
                   <div key={person.id} className="flex items-center gap-3">
-                    <span className="grid size-9 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
                       {person.full_name.slice(0, 1).toUpperCase()}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -1958,7 +1978,7 @@ function OverviewSection({
                 {recentEvents.slice(0, 2).map((event) => (
                   <div key={event.key} className="flex gap-3">
                     <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent-foreground/60" />
-                    <div>
+                    <div className="min-w-0 break-words">
                       <p className="text-sm font-medium">{event.title}</p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {event.year}
@@ -2014,7 +2034,7 @@ function TimelineSection({
       {timeline.length ? (
         <div className="relative ml-3 max-w-4xl border-l border-border pl-7 sm:ml-6 sm:pl-10">
           {timeline.map((item) => (
-            <article key={item.key} className="relative pb-9 last:pb-0">
+            <article key={item.key} className="relative break-words pb-9 last:pb-0">
               <span className="absolute -left-[34px] top-1 grid size-5 place-items-center rounded-full border-4 border-background bg-primary sm:-left-[47px]" />
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">
                 {item.year} · {item.kind}
@@ -2077,7 +2097,7 @@ function ProfileSection({
           <PencilLine /> Edit my profile
         </Button>
       </PageHeading>
-      <div className="grid gap-6 xl:grid-cols-[1fr_0.85fr]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
         <section className="rounded-3xl border border-border bg-card p-6 sm:p-9">
           <div className="flex items-center gap-5">
             {profile?.avatar_url ? (
@@ -2086,30 +2106,32 @@ function ProfileSection({
                 alt="Your profile"
                 width={72}
                 height={72}
-                className="size-[72px] rounded-full border border-border object-cover"
+                className="size-[72px] shrink-0 rounded-full border border-border object-cover"
               />
             ) : (
-              <span className="grid size-[72px] place-items-center rounded-full bg-secondary text-2xl font-semibold text-secondary-foreground">
+              <span className="grid size-[72px] shrink-0 place-items-center rounded-full bg-secondary text-2xl font-semibold text-secondary-foreground">
                 {profile?.display_name.slice(0, 1).toUpperCase() || "R"}
               </span>
             )}
-            <div>
+            <div className="min-w-0">
               <p className="text-xs font-semibold uppercase tracking-[0.13em] text-primary">
                 Shown to family collaborators
               </p>
-              <h2 className="heritage-display mt-1 text-3xl">
+              <h2 className="heritage-display mt-1 break-words text-2xl sm:text-3xl">
                 {profile?.display_name || "Your name"}
               </h2>
             </div>
           </div>
-          <div className="mt-7 grid gap-3 sm:grid-cols-2">
+          <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-xl bg-secondary/55 p-4">
               <p className="text-xs text-muted-foreground">Current family role</p>
               <p className="mt-1 capitalize font-semibold">{data.role}</p>
             </div>
             <div className="rounded-xl bg-secondary/55 p-4">
               <p className="text-xs text-muted-foreground">Family space</p>
-              <p className="mt-1 font-semibold">{data.family.surname || "Our family"}</p>
+              <p className="mt-1 break-words font-semibold">
+                {data.family.surname || "Our family"}
+              </p>
             </div>
           </div>
         </section>
@@ -2145,8 +2167,8 @@ function PageHeading({
   children?: ReactNode;
 }) {
   return (
-    <div className="mb-7 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-      <div>
+    <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+      <div className="min-w-0">
         <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-primary">
           {icon}
           {eyebrow}
@@ -2215,9 +2237,11 @@ function MemoryCard({
           </div>
         )}
       </div>
-      <div className="p-4">
+      <div className="break-words p-4">
         <div className="flex items-center justify-between gap-2">
-          <p className="truncate text-sm font-semibold">{item.title || "A family memory"}</p>
+          <p className="min-w-0 truncate text-sm font-semibold">
+            {item.title || "A family memory"}
+          </p>
           {item.media_type === "audio" ? (
             <AudioLines className="size-4 shrink-0 text-primary" />
           ) : item.media_type === "document" ? (
@@ -2267,12 +2291,15 @@ function InviteCard({ invite }: { invite: FamilyInvite }) {
     }
   };
   return (
-    <article className="rounded-xl border border-border p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-sm font-semibold">
+    <article className="min-w-0 rounded-xl border border-border p-4">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <p
+          className="min-w-0 break-words text-sm font-semibold sm:truncate"
+          title={invite.invited_email || undefined}
+        >
           {invite.invited_email || "Shared invitation link"}
         </p>
-        <span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold capitalize text-secondary-foreground">
+        <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold capitalize text-secondary-foreground">
           {invite.role}
         </span>
       </div>
