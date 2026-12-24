@@ -30,3 +30,4 @@ use the editor.
 <!-- LOVABLE:END -->
 
 - Store private family records in Lovable Cloud and enforce collaborator access with row-level security.
+- Give every family content table (not roles or invitations) the `lock_record_family` update trigger, because access policies cannot compare the old and new family and would let an Editor of two families move rows between them.

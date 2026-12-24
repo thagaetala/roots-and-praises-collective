@@ -53,7 +53,8 @@ Use non-sensitive test content and files you have permission to upload. Name rec
   **Re-run after fix (2026-12-18):** Pass at 1280×1800 and 320×693 — the same selected family, motto, note, loaded cover and Owner's person remain available after a full reload. All test families and covers were removed after verification.  
   **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 and 320×693 — family, motto, note, cover and person remain after a reload.
 
-**Family flow result:** Partial — FAM-03 and FAM-05 passed; fresh email-confirmed sign-up in FAM-02 remains unverified
+**Family flow result:** Partial — FAM-03 and FAM-05 passed; fresh email-confirmed sign-up in FAM-02 remains unverified  
+**Re-run after database hardening (2026-12-24):** FAM-01, FAM-03, FAM-04 and FAM-05 pass at 320×693 and 1280×1800; FAM-02 was not repeated.
 **Evidence/notes:**
 
 ## 2. Upload photo and audio memories
@@ -92,6 +93,7 @@ Use non-sensitive test content and files you have permission to upload. Name rec
   **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 — forced the database to refuse a photo and a recording, as Owner and as Editor: both were reported as skipped, with no file or record left behind.
 
 **Memories flow result:** Pass  
+**Re-run after database hardening (2026-12-24):** MEM-01 to MEM-05 pass at 320×693 and 1280×1800; MEM-06 not applicable (no upload failed).
 **Evidence/notes:**
 
 ## 3. Invite and accept a relative
@@ -147,7 +149,12 @@ Use non-sensitive test content and files you have permission to upload. Name rec
   **Expected:** The confirmation says their account is not deleted. They leave the list at once, can still sign in, and can no longer read the family. Records they added remain.  
   **Result (2026-12-24):** Pass at 320×693 and 1280×1800
 
+- [x] **INV-10 — Verify Editor limits.** As an Editor of two families, use the app's data client directly to move a record from one family to the other, to change who added it, and to change the family's surname, motto, note or cover.  
+  **Expected:** Moving is refused, the original contributor is kept, and the family's details are unchanged. Ordinary edits by the Editor still save.  
+  **Result (2026-12-24):** Pass — all nine record types against the live database; also covered by `src/test/database-rules.test.ts`
+
 **Invitation flow result:** Pass (INV-01 to INV-09 re-run 2026-12-24, desktop and phone)  
+**Re-run after database hardening (2026-12-24):** INV-01 to INV-09 pass at 320×693 and 1280×1800, and an Editor's change to a person still saves.
 **Evidence/notes:**
 
 ## 4. Generate and save a consent-approved family story
@@ -181,6 +188,7 @@ Use non-sensitive test content and files you have permission to upload. Name rec
   **Result (2026-12-18):** Pass
 
 **Story flow result:** Pass (Viewer access confirmed in the 2026-12-18 re-run)  
+**Re-run after database hardening (2026-12-24):** AI-01 to AI-06 pass at 1280×1800 with a newly generated story read by the Viewer; AI-01, AI-02 and AI-06 pass at 320×693, where no story was generated.
 **Evidence/notes:**
 
 ## Release sign-off
