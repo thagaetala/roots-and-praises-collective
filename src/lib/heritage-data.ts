@@ -223,26 +223,57 @@ export function buildTimeline(data: {
   return items.sort((first, second) => second.sortDate.localeCompare(first.sortDate));
 }
 
-export function getGenerationDepth(people: { id: string }[], relationships: GenealogyLink[]) {
-  const levels = new Map(people.map((person) => [person.id, 0]));
-  const parentLinks = parentEnds(relationships);
-  for (let pass = 0; pass < people.length; pass += 1) {
-    let changed = false;
-    for (const [parent, child] of parentLinks) {
-      const parentLevel = levels.get(parent);
-      const childLevel = levels.get(child);
-      if (
-        parentLevel !== undefined &&
-        childLevel !== undefined &&
-        parentLevel < people.length - 1 &&
-        childLevel <= parentLevel
-      ) {
-        levels.set(child, parentLevel + 1);
+type Pair = readonly [string, string];
+
+/**
+ * The row each person belongs to: children sit below their parents and partners share a row.
+ * Partnerships that contradict the ancestry (someone's partner is also their grandchild's parent)
+ * cannot share a row, so then only the parent links decide.
+ */
+function generationLevels(ids: string[], parentLinks: Pair[], partnerLinks: Pair[]) {
+  const settle = (partners: Pair[], deepest: number) => {
+    const levels = new Map(ids.map((id) => [id, 0]));
+    for (let pass = 0; pass <= ids.length * 2; pass += 1) {
+      let changed = false;
+      const raise = (id: string, level: number) => {
+        const current = levels.get(id);
+        const wanted = Math.min(level, deepest);
+        if (current === undefined || current >= wanted) return;
+        levels.set(id, wanted);
         changed = true;
+      };
+      for (const [parent, child] of parentLinks) {
+        const level = levels.get(parent);
+        if (level !== undefined) raise(child, level + 1);
       }
+      for (const [first, second] of partners) {
+        const shared = Math.max(levels.get(first) ?? 0, levels.get(second) ?? 0);
+        raise(first, shared);
+        raise(second, shared);
+      }
+      if (!changed) return { levels, settled: true };
     }
-    if (!changed) break;
-  }
+    return { levels, settled: false };
+  };
+  const together = settle(partnerLinks, Number.POSITIVE_INFINITY);
+  return together.settled ? together.levels : settle([], Math.max(ids.length - 1, 0)).levels;
+}
+
+/** How many generations lie below the oldest one; partners belong to the same generation. */
+export function getGenerationDepth(
+  people: { id: string }[],
+  relationships: GenealogyLink[],
+  unions: Pick<FamilyUnion, "union_partners">[] = [],
+) {
+  const known = new Set(people.map((person) => person.id));
+  const partnerLinks = unions.flatMap(({ union_partners: [first, ...others] }) =>
+    first && known.has(first.person_id)
+      ? others
+          .filter((other) => known.has(other.person_id))
+          .map((other): Pair => [first.person_id, other.person_id])
+      : [],
+  );
+  const levels = generationLevels([...known], parentEnds(relationships), partnerLinks);
   return Math.max(0, ...levels.values());
 }
 
@@ -419,8 +450,8 @@ export const TREE_ROW_HEIGHT = 320;
  */
 export function arrangeFamilyTree(people: { id: string }[], relationships: LinkEnds[]) {
   const known = new Set(people.map((person) => person.id));
-  const parentLinks: (readonly [string, string])[] = [];
-  const partnerLinks: (readonly [string, string])[] = [];
+  const parentLinks: Pair[] = [];
+  const partnerLinks: Pair[] = [];
   for (const relation of relationships) {
     const { person_id: first, related_person_id: second, relationship_type: type } = relation;
     if (first === second || !known.has(first) || !known.has(second)) continue;
@@ -428,27 +459,7 @@ export function arrangeFamilyTree(people: { id: string }[], relationships: LinkE
     else if (type === "spouse") partnerLinks.push([first, second]);
   }
 
-  const levels = new Map(people.map((person) => [person.id, 0]));
-  const deepest = Math.max(people.length - 1, 0);
-  for (let pass = 0; pass < people.length * 2; pass += 1) {
-    let changed = false;
-    for (const [parent, child] of parentLinks) {
-      const wanted = Math.min((levels.get(parent) ?? 0) + 1, deepest);
-      if ((levels.get(child) ?? 0) < wanted) {
-        levels.set(child, wanted);
-        changed = true;
-      }
-    }
-    for (const [first, second] of partnerLinks) {
-      const shared = Math.max(levels.get(first) ?? 0, levels.get(second) ?? 0);
-      if (levels.get(first) !== shared || levels.get(second) !== shared) {
-        levels.set(first, shared);
-        levels.set(second, shared);
-        changed = true;
-      }
-    }
-    if (!changed) break;
-  }
+  const levels = generationLevels([...known], parentLinks, partnerLinks);
 
   const positions = new Map<string, { x: number; y: number }>();
   const rows = new Map<number, string[]>();

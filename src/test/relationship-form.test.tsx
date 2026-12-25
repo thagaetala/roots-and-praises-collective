@@ -11,11 +11,11 @@ vi.mock("@/integrations/supabase/client", () => ({
     from: () => ({ insert: (draft: unknown) => ({ select: () => backend.insert(draft) }) }),
   },
 }));
-vi.mock("@/hooks/use-heritage-lookups", () => {
+vi.mock("@/hooks/use-heritage-lookups", async (load) => {
   const choices = (codes: string[]) =>
     codes.map((code) => ({ code, label: code, is_active: true }));
   return {
-    noLookups: {},
+    ...(await load<typeof import("@/hooks/use-heritage-lookups")>()),
     useHeritageLookups: () => ({
       data: {
         parentage_types: choices(["biological", "adoptive", "step", "foster", "guardian"]),
@@ -27,7 +27,10 @@ vi.mock("@/hooks/use-heritage-lookups", () => {
   };
 });
 
-const people = ["parent", "partner", "child"].map((id) => ({ id, full_name: id })) as Person[];
+const people = ["parent", "partner", "child", "other"].map((id) => ({
+  id,
+  full_name: id,
+})) as Person[];
 const union = {
   id: "union",
   status_code: "former",
@@ -101,6 +104,34 @@ describe("genealogy forms", () => {
       }),
     );
     expect(backend.insert).not.toHaveBeenCalled();
+  });
+  it("leaves the first parent's partnership behind when another parent is chosen", async () => {
+    const saved = show();
+    fireEvent.change(screen.getByLabelText("Parents' partnership (optional)"), {
+      target: { value: "union" },
+    });
+    fireEvent.change(screen.getByLabelText("First family member"), { target: { value: "other" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save family connection" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(backend.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ parent_person_id: "other", union_id: null }),
+    );
+  });
+  it("keeps the certainty and notes when the kind of connection changes", async () => {
+    const saved = show();
+    fireEvent.change(screen.getByLabelText("Certainty"), { target: { value: "disputed" } });
+    fireEvent.change(screen.getByLabelText("Source notes (optional)"), {
+      target: { value: "From aunt" },
+    });
+    fireEvent.change(screen.getByLabelText("How are they connected?"), {
+      target: { value: "spouse" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save family connection" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(backend.rpc).toHaveBeenCalledWith(
+      "save_union",
+      expect.objectContaining({ p_certainty: "disputed", p_notes: "From aunt" }),
+    );
   });
   it("shows the ancestry trigger's message instead of hiding it", async () => {
     backend.insert.mockResolvedValue({

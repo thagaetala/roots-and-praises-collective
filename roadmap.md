@@ -18,3 +18,4 @@
 - [ ] Remove the old family tables' leftovers — waiting for the owner to publish the updated app and allow incompatible database changes in Settings → Agent permissions.
 
 - [x] Complete dated unions, optional parent-link union selection, and evidence-based full/half-sibling labels; verified with 124 tests and desktop/phone walkthroughs.
+- [x] Give partnerships their own form, put each link's details, Edit and Remove beside that relative, and count partners as one generation.

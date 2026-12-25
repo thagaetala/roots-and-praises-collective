@@ -15,7 +15,12 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { PersonPortrait } from "@/components/person-portrait";
 import { RecordRemoval } from "@/components/record-removal";
-import { labelOf, noLookups, useHeritageLookups } from "@/hooks/use-heritage-lookups";
+import {
+  labelOf,
+  noLookups,
+  useHeritageLookups,
+  type HeritageLookups,
+} from "@/hooks/use-heritage-lookups";
 import { supabase } from "@/integrations/supabase/client";
 import { PhotoProblem, savePortrait } from "@/lib/heritage-files";
 import {
@@ -28,6 +33,7 @@ import {
   type Person,
   type Relatives,
   type RelativeGroup,
+  type SiblingKind,
 } from "@/lib/heritage-data";
 
 // Enough for the enlarged photo in this panel on a sharp phone screen.
@@ -49,6 +55,20 @@ const groups: { kind: RelativeGroup; title: string }[] = [
   { kind: "siblings", title: "Brothers and sisters" },
   { kind: "children", title: "Children" },
 ];
+
+const siblingWords: Record<SiblingKind, string> = {
+  full: "Full sibling",
+  half: "Half-sibling",
+  shared_parent: "Sibling · shared parent",
+};
+
+/** Says who a saved link joins, for the buttons and confirmations that change it. */
+function describeConnection(link: FamilyLink, people: Person[]) {
+  const nameOf = (id: string) =>
+    people.find((person) => person.id === id)?.full_name ?? "Family member";
+  const joined = link.relationship_type === "parent" ? "is a parent of" : "is a partner of";
+  return `${nameOf(link.person_id)} ${joined} ${nameOf(link.related_person_id)}`;
+}
 
 export function PersonProfile({
   person,
@@ -105,6 +125,15 @@ export function PersonProfile({
         }
       : death,
   );
+  const linksTo = (kind: RelativeGroup, relativeId: string) =>
+    connections.filter((link) =>
+      kind === "partners"
+        ? link.table === "unions" &&
+          (link.person_id === relativeId || link.related_person_id === relativeId)
+        : link.table === "parent_child_links" &&
+          ((kind === "parents" && link.person_id === relativeId) ||
+            (kind === "children" && link.related_person_id === relativeId)),
+    );
   const hasRelatives = groups.some((group) => relatives[group.kind].length > 0);
 
   const savePhoto = useMutation({
@@ -275,11 +304,14 @@ export function PersonProfile({
                       <p className="mb-2 text-sm font-medium text-foreground">{group.title}</p>
                       <ul className="space-y-2">
                         {relatives[group.kind].map((relative) => (
-                          <li key={relative.id}>
+                          <li
+                            key={relative.id}
+                            className="overflow-hidden rounded-xl border border-border bg-card"
+                          >
                             <button
                               type="button"
                               onClick={() => onOpenPerson(relative.id)}
-                              className="grid min-h-14 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-card p-2.5 text-left outline-hidden transition hover:border-primary/50 hover:bg-secondary/50 focus-visible:ring-2 focus-visible:ring-ring"
+                              className="grid min-h-14 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl p-2.5 text-left outline-hidden transition hover:bg-secondary/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                             >
                               <PersonPortrait
                                 name={relative.full_name}
@@ -293,11 +325,9 @@ export function PersonProfile({
                                 <span className="block truncate text-xs text-muted-foreground">
                                   {[
                                     group.kind === "siblings"
-                                      ? relatives.siblingKinds[relative.id] === "full"
-                                        ? "Full sibling"
-                                        : relatives.siblingKinds[relative.id] === "half"
-                                          ? "Half-sibling"
-                                          : "Sibling · shared parent"
+                                      ? siblingWords[
+                                          relatives.siblingKinds[relative.id] ?? "shared_parent"
+                                        ]
                                       : relationWord(group.kind, relative.gender),
                                     describeLifeDates(relative),
                                   ]
@@ -306,48 +336,28 @@ export function PersonProfile({
                                 </span>
                               </span>
                               <ChevronRight className="size-4 text-muted-foreground" />
-                              {group.kind !== "siblings" && (
-                                <span className="col-start-2 flex flex-wrap gap-1 text-xs">
-                                  {connections
-                                    .filter((link) =>
-                                      group.kind === "partners"
-                                        ? link.table === "unions" &&
-                                          (link.person_id === relative.id ||
-                                            link.related_person_id === relative.id)
-                                        : link.table === "parent_child_links" &&
-                                          (group.kind === "parents"
-                                            ? link.person_id === relative.id
-                                            : link.related_person_id === relative.id),
-                                    )
-                                    .map((link) => (
-                                      <span
-                                        key={link.key}
-                                        className="rounded-lg bg-secondary px-2 py-1"
-                                      >
-                                        {[
-                                          link.subtype
-                                            ? labelOf(
-                                                group.kind === "partners"
-                                                  ? lookups.union_types
-                                                  : lookups.parentage_types,
-                                                link.subtype,
-                                              )
-                                            : "Type not recorded",
-                                          link.status
-                                            ? labelOf(lookups.union_statuses, link.status)
-                                            : "",
-                                          labelOf(lookups.certainty_levels, link.certainty),
-                                        ]
-                                          .filter(Boolean)
-                                          .join(" · ")}
-                                      </span>
-                                    ))}
-                                </span>
-                              )}
                             </button>
+                            {linksTo(group.kind, relative.id).map((link) => (
+                              <ConnectionDetails
+                                key={link.key}
+                                link={link}
+                                name={describeConnection(link, people)}
+                                lookups={lookups}
+                                familyId={person.family_id}
+                                canEdit={canEdit}
+                                onEdit={() => onEditConnection(link)}
+                                onRemoved={onConnectionRemoved}
+                              />
+                            ))}
                           </li>
                         ))}
                       </ul>
+                      {group.kind === "siblings" && canEdit && (
+                        <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                          Worked out from shared parents. To change this, edit the links to their
+                          parents.
+                        </p>
+                      )}
                     </div>
                   ) : null,
                 )}
@@ -356,80 +366,6 @@ export function PersonProfile({
               <p className="mt-3 text-sm leading-6 text-muted-foreground">
                 No one is connected to {person.full_name} yet.
               </p>
-            )}
-            {connections.length > 0 && (
-              <div className="mt-5 space-y-3">
-                <h4 className="text-sm font-medium">Saved links</h4>
-                {connections
-                  .filter(
-                    (connection, index, all) =>
-                      all.findIndex(
-                        (other) => other.table === connection.table && other.id === connection.id,
-                      ) === index,
-                  )
-                  .map((connection) => {
-                    const firstName =
-                      people.find((p) => p.id === connection.person_id)?.full_name ??
-                      "Family member";
-                    const secondName =
-                      people.find((p) => p.id === connection.related_person_id)?.full_name ??
-                      "Family member";
-                    const name = `${firstName} ${connection.relationship_type === "parent" ? "is a parent of" : "is a partner of"} ${secondName}`;
-                    const details = [
-                      connection.subtype
-                        ? labelOf(
-                            connection.table === "unions"
-                              ? lookups.union_types
-                              : lookups.parentage_types,
-                            connection.subtype,
-                          )
-                        : "Partnership type not recorded",
-                      connection.status ? labelOf(lookups.union_statuses, connection.status) : "",
-                      labelOf(lookups.certainty_levels, connection.certainty),
-                      connection.startYear ? `From ${connection.startYear}` : "",
-                      connection.endYear ? `Until ${connection.endYear}` : "",
-                    ].filter(Boolean);
-                    return (
-                      <div
-                        key={connection.key}
-                        className="min-w-0 space-y-2 rounded-xl border border-border p-3"
-                      >
-                        <p className="wrap-anywhere text-sm">{name}</p>
-                        <div className="flex flex-wrap gap-2 text-xs">
-                          {details.map((detail) => (
-                            <span key={detail} className="rounded-full bg-secondary px-2 py-1">
-                              {detail}
-                            </span>
-                          ))}
-                        </div>
-                        {connection.notes && (
-                          <p className="whitespace-pre-line wrap-anywhere text-sm text-muted-foreground">
-                            {connection.notes}
-                          </p>
-                        )}
-                        {canEdit && (
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              variant="outline"
-                              className="h-11 rounded-xl"
-                              aria-label={`Edit link: ${name}`}
-                              onClick={() => onEditConnection(connection)}
-                            >
-                              Edit
-                            </Button>
-                            <RecordRemoval
-                              table={connection.table}
-                              id={connection.id}
-                              familyId={person.family_id}
-                              name={name}
-                              onRemoved={onConnectionRemoved}
-                            />
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-              </div>
             )}
           </section>
 
@@ -460,6 +396,69 @@ export function PersonProfile({
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** One saved link to a relative: how they are connected, how sure the family is, and its controls. */
+function ConnectionDetails({
+  link,
+  name,
+  lookups,
+  familyId,
+  canEdit,
+  onEdit,
+  onRemoved,
+}: {
+  link: FamilyLink;
+  name: string;
+  lookups: HeritageLookups;
+  familyId: string;
+  canEdit: boolean;
+  onEdit: () => void;
+  onRemoved: () => void;
+}) {
+  const union = link.table === "unions";
+  const details = [
+    link.subtype
+      ? labelOf(union ? lookups.union_types : lookups.parentage_types, link.subtype)
+      : "Partnership type not recorded",
+    link.status ? labelOf(lookups.union_statuses, link.status) : "",
+    labelOf(lookups.certainty_levels, link.certainty),
+    link.startYear ? `From ${link.startYear}` : "",
+    link.endYear ? `Until ${link.endYear}` : "",
+  ].filter(Boolean);
+  return (
+    <div className="space-y-2 border-t border-border p-2.5">
+      <div className="flex flex-wrap gap-1.5 text-xs">
+        {details.map((detail) => (
+          <span key={detail} className="rounded-full bg-secondary px-2 py-1">
+            {detail}
+          </span>
+        ))}
+      </div>
+      {link.notes && (
+        <p className="whitespace-pre-line text-sm text-muted-foreground">{link.notes}</p>
+      )}
+      {canEdit && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            className="h-11 rounded-xl"
+            aria-label={`Edit link: ${name}`}
+            onClick={onEdit}
+          >
+            Edit
+          </Button>
+          <RecordRemoval
+            table={link.table}
+            id={link.id}
+            familyId={familyId}
+            name={name}
+            onRemoved={onRemoved}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 

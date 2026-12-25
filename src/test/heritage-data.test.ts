@@ -188,6 +188,33 @@ describe("normalised genealogy", () => {
       2,
     );
   });
+  it("counts partners as one generation, even when only one of them has recorded parents", () => {
+    const family = ["gogo", "son", "wife", "child"].map((id) => ({ id }));
+    // The child's father is not recorded, so only the wife leads down to the child.
+    const ancestry = [parent("gogo", "son"), parent("wife", "child")];
+    const married = [{ union_partners: [{ person_id: "son" }, { person_id: "wife" }] }];
+    expect(getGenerationDepth(family, ancestry)).toBe(1);
+    expect(getGenerationDepth(family, ancestry, married)).toBe(2);
+  });
+  it("counts by ancestry alone when a partnership runs across generations", () => {
+    const family = ["gogo", "mum", "me"].map((id) => ({ id }));
+    const ancestry = [parent("gogo", "mum"), parent("mum", "me")];
+    const contradictory = [{ union_partners: [{ person_id: "gogo" }, { person_id: "me" }] }];
+    expect(getGenerationDepth(family, ancestry, contradictory)).toBe(2);
+  });
+  it("does not count a shared adoptive, step, foster or guardian parent as a half-sibling link", () => {
+    for (const kind of ["adoptive", "step", "foster", "guardian"]) {
+      const family = [
+        parent("mum", "me"),
+        parent("dad", "me"),
+        parent("other-mum", "other"),
+        parent("other-dad", "other"),
+        parent("dad", "other", kind),
+      ];
+      const both = [{ id: "me" }, { id: "other" }];
+      expect(getRelatives("me", both, family).siblingKinds).toEqual({ other: "shared_parent" });
+    }
+  });
   it("preserves union membership and dates in the display links", () => {
     const union = {
       id: "union",

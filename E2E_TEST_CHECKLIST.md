@@ -239,6 +239,15 @@ Temporary Owner and relative accounts in throwaway families, at 1280×1800 and 3
 - Measured 109 views (all eight sections, their forms, person profiles and confirmations) at 320, 360, 390, 430, 768 and 1024 px, with 66- and 82-character unbroken names. Forms were measured at 320, 390 and 768 px. Before the fix, the home page, timeline, person profile, upload form and "remove link" confirmation scrolled sideways; afterwards none did.
 - An Owner sees **Recent changes** on Family relatives, can load older ones, and sees a newly added person there straight away. Reading it is limited to Owners by the database (covered by an automated test).
 
+## Family links on profiles — 2026-12-25
+
+Checked as a temporary Owner in a throwaway family that was removed afterwards. Real families were not touched.
+
+- At 1280×1800: a former customary marriage and a current unmarried partner save together; biological, adoptive, step, foster and guardian parents show side by side with certainty and source notes; full and half-siblings are labelled.
+- A circular link shows a readable message, both from the form's own check and when only the database refuses it.
+- At 320×693: a partnership is edited from its own card; removing a partnership and a parent link keeps all 11 people and the other links; an Owner deletes one person and the rest stay. The profile does not scroll sideways.
+- A Viewer's read-only profile is covered by an automated test only.
+
 ## Release sign-off
 
 - [ ] All four flow results are **Pass**; no required check is Failed or Blocked.
