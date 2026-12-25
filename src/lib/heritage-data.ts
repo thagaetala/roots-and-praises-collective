@@ -20,18 +20,123 @@ export function changePersonSearch(previous: FamilySearch, person: string, secti
   return { ...rest, ...(person ? { person } : {}), ...(section ? { section } : {}) };
 }
 
-type PersonRecord = Pick<
-  Database["public"]["Tables"]["persons"]["Row"],
-  "id" | "full_name" | "birth_date" | "death_date" | "home_village" | "town_city" | "province"
+type Tables = Database["public"]["Tables"];
+
+/** A saved date: any part can be missing when the family only knows the month, year or decade. */
+export type HeritageDate = {
+  year: number | null;
+  month: number | null;
+  day: number | null;
+  precision: string;
+};
+
+/** A person together with the clan and cultural group their record shows first. */
+export type Person = Tables["persons"]["Row"] & {
+  clan_name: string;
+  clan_affiliation_type: string | null;
+  cultural_label: string;
+};
+
+export const birthOf = (person: LifeDates): HeritageDate => ({
+  year: person.birth_year,
+  month: person.birth_month,
+  day: person.birth_day,
+  precision: person.birth_precision_code,
+});
+export const deathOf = (person: LifeDates): HeritageDate => ({
+  year: person.death_year,
+  month: person.death_month,
+  day: person.death_day,
+  precision: person.death_precision_code,
+});
+export const eventDateOf = (
+  record: Pick<
+    Tables["media"]["Row"],
+    "event_year" | "event_month" | "event_day" | "date_precision_code"
+  >,
+): HeritageDate => ({
+  year: record.event_year,
+  month: record.event_month,
+  day: record.event_day,
+  precision: record.date_precision_code,
+});
+
+type LifeDates = Pick<
+  Tables["persons"]["Row"],
+  | "birth_year"
+  | "birth_month"
+  | "birth_day"
+  | "birth_precision_code"
+  | "death_year"
+  | "death_month"
+  | "death_day"
+  | "death_precision_code"
 >;
-type RelationshipRecord = Pick<
-  Database["public"]["Tables"]["relationships"]["Row"],
-  "person_id" | "related_person_id" | "relationship_type"
->;
+type PersonRecord = LifeDates &
+  Pick<
+    Tables["persons"]["Row"],
+    "id" | "full_name" | "birth_sort_date" | "death_sort_date" | "birth_place"
+  >;
 type EventRecord = Pick<
-  Database["public"]["Tables"]["timeline_events"]["Row"],
-  "id" | "title" | "description" | "event_date" | "event_type" | "location" | "person_id"
->;
+  Tables["timeline_events"]["Row"],
+  "id" | "title" | "description" | "sort_date" | "event_type" | "location"
+> &
+  Parameters<typeof eventDateOf>[0] & { person_ids: string[] };
+
+/** The two ends of a connection: "parent" runs from parent to child, "spouse" joins partners. */
+type LinkEnds = { person_id: string; related_person_id: string; relationship_type: string };
+
+/** One saved connection as the tree and profiles show it. */
+export type FamilyLink = LinkEnds & {
+  key: string;
+  id: string;
+  table: "parent_child_links" | "unions";
+  relationship_type: "parent" | "spouse";
+  /** How someone is a parent, or what kind of union it is; empty when nobody has said. */
+  subtype: string;
+  /** Current, former, widowed or separated; only unions have one. */
+  status: string;
+  certainty: string;
+  notes: string;
+};
+
+export function toFamilyLinks(
+  parentLinks: Tables["parent_child_links"]["Row"][],
+  unions: (Tables["unions"]["Row"] & { union_partners: { person_id: string }[] })[],
+): FamilyLink[] {
+  return [
+    ...parentLinks.map((link): FamilyLink => ({
+      key: link.id,
+      id: link.id,
+      table: "parent_child_links",
+      person_id: link.parent_person_id,
+      related_person_id: link.child_person_id,
+      relationship_type: "parent",
+      subtype: link.parentage_type_code,
+      status: "",
+      certainty: link.certainty_code,
+      notes: link.source_notes,
+    })),
+    // A union can hold more than two partners; the tree draws a line between each pair.
+    ...unions.flatMap((union) => {
+      const partners = union.union_partners.map((partner) => partner.person_id).sort();
+      return partners.flatMap((first, index) =>
+        partners.slice(index + 1).map((second): FamilyLink => ({
+          key: `${union.id}:${first}:${second}`,
+          id: union.id,
+          table: "unions",
+          person_id: first,
+          related_person_id: second,
+          relationship_type: "spouse",
+          subtype: union.union_type_code ?? "",
+          status: union.status_code,
+          certainty: union.certainty_code,
+          notes: union.notes,
+        })),
+      );
+    }),
+  ];
+}
 
 export type TimelineItem = {
   key: string;
@@ -49,23 +154,21 @@ export function buildTimeline(data: {
 }): TimelineItem[] {
   const items: TimelineItem[] = [];
   for (const person of data.people) {
-    if (person.birth_date)
+    if (person.birth_sort_date)
       items.push({
         key: `${person.id}-birth`,
-        sortDate: person.birth_date,
-        year: person.birth_date.slice(0, 4),
+        sortDate: person.birth_sort_date,
+        year: describeYear(birthOf(person)),
         title: `${person.full_name} was born`,
         description: "A new name began its place in the family story.",
         kind: "Birth",
-        location: [person.home_village, person.town_city, person.province]
-          .filter(Boolean)
-          .join(", "),
+        location: person.birth_place,
       });
-    if (person.death_date)
+    if (person.death_sort_date)
       items.push({
         key: `${person.id}-death`,
-        sortDate: person.death_date,
-        year: person.death_date.slice(0, 4),
+        sortDate: person.death_sort_date,
+        year: describeYear(deathOf(person)),
         title: `Remembering ${person.full_name}`,
         description: "Their place in the family is remembered.",
         kind: "In remembrance",
@@ -73,14 +176,15 @@ export function buildTimeline(data: {
       });
   }
   for (const event of data.events) {
-    if (!event.event_date) continue;
-    const related = event.person_id
-      ? data.people.find((person) => person.id === event.person_id)?.full_name
-      : undefined;
+    if (!event.sort_date) continue;
+    const related = data.people
+      .filter((person) => event.person_ids.includes(person.id))
+      .map((person) => person.full_name)
+      .join(", ");
     items.push({
       key: event.id,
-      sortDate: event.event_date,
-      year: event.event_date.slice(0, 4),
+      sortDate: event.sort_date,
+      year: describeYear(eventDateOf(event)),
       title: related ? `${event.title} · ${related}` : event.title,
       description: event.description,
       kind: event.event_type,
@@ -90,14 +194,12 @@ export function buildTimeline(data: {
   return items.sort((first, second) => second.sortDate.localeCompare(first.sortDate));
 }
 
-export function getGenerationDepth(people: { id: string }[], relationships: RelationshipRecord[]) {
+export function getGenerationDepth(people: { id: string }[], relationships: LinkEnds[]) {
   const levels = new Map(people.map((person) => [person.id, 0]));
   const parentLinks = relationships.flatMap((relation) =>
     relation.relationship_type === "parent"
       ? [[relation.person_id, relation.related_person_id] as const]
-      : relation.relationship_type === "child"
-        ? [[relation.related_person_id, relation.person_id] as const]
-        : [],
+      : [],
   );
   for (let pass = 0; pass < people.length; pass += 1) {
     let changed = false;
@@ -134,50 +236,100 @@ const monthNames = [
   "Dec",
 ] as const;
 
-function dateParts(date: string | null | undefined) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date ?? "");
-  if (!match) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+/** Formats a saved date as exactly as it is known: "19 Sep 1977", "Sep 1977", "1970s" or "About 1940". */
+export function formatHeritageDate({ year, month, day, precision }: HeritageDate) {
+  if (year === null) return "";
+  if (precision === "decade" || precision === "circa") return describeYear({ year, precision });
+  return [day, month === null ? "" : monthNames[month - 1], year].filter(Boolean).join(" ");
+}
+
+function describeYear({ year, precision }: Pick<HeritageDate, "year" | "precision">) {
+  if (year === null) return "";
+  if (precision === "decade") return `${Math.floor(year / 10) * 10}s`;
+  return precision === "circa" ? `About ${year}` : String(year);
+}
+
+/** The value a date field shows for a fully known date, or "" when only part of it is known. */
+export function dateFieldValue({ year, month, day, precision }: HeritageDate) {
+  if (year === null || month === null || day === null || precision !== "exact") return "";
+  return [
+    String(year).padStart(4, "0"),
+    ...[month, day].map((n) => String(n).padStart(2, "0")),
+  ].join("-");
+}
+
+/** The parts of a date field's value, all empty when nothing was entered. */
+export function dateFieldParts(value: string) {
+  const [year = null, month = null, day = null] = value ? value.split("-").map(Number) : [];
   return { year, month, day };
 }
 
-/** Formats a saved calendar date as "19 Sep 1977" without shifting it between time zones. */
-export function formatHeritageDate(date: string | null | undefined) {
-  const parts = dateParts(date);
-  if (!parts) return "";
-  return `${parts.day} ${monthNames[parts.month - 1] ?? ""} ${parts.year}`;
-}
-
 /** The line shown for a person's life: both dates, only a birth, only a death, or nothing. */
-export function describeLifeDates(
-  birthDate: string | null | undefined,
-  deathDate: string | null | undefined,
-) {
-  const born = formatHeritageDate(birthDate);
-  const died = formatHeritageDate(deathDate);
+export function describeLifeDates(person: LifeDates) {
+  const born = formatHeritageDate(birthOf(person));
+  const died = formatHeritageDate(deathOf(person));
   if (born && died) return `${born} — ${died}`;
   if (born) return `Born ${born}`;
   if (died) return `Died ${died}`;
   return "";
 }
 
-/** Whole years between two saved dates, or null when either is missing or out of order. */
-export function yearsBetween(from: string | null | undefined, to: string | null | undefined) {
-  const start = dateParts(from);
-  const end = dateParts(to);
-  if (!start || !end) return null;
-  let years = end.year - start.year;
-  if (end.month < start.month || (end.month === start.month && end.day < start.day)) years -= 1;
+/** Whole years between two fully known dates, or null when either is vague, missing or out of order. */
+export function yearsBetween(from: HeritageDate, to: HeritageDate) {
+  if (!dateFieldValue(from) || !dateFieldValue(to)) return null;
+  let years = Number(to.year) - Number(from.year);
+  if (
+    Number(to.month) < Number(from.month) ||
+    (to.month === from.month && Number(to.day) < Number(from.day))
+  )
+    years -= 1;
   return years >= 0 ? years : null;
 }
 
 export type Relatives<T> = { parents: T[]; partners: T[]; children: T[]; siblings: T[] };
 
-export const ancestrySubtypes = ["biological", "adoptive", "step", "foster", "guardian"] as const;
-export const partnerSubtypes = ["spouse", "former_spouse", "unmarried_partner"] as const;
+// These codes match the lookup lists in the database.
+export const parentageTypes = ["biological", "adoptive", "step", "foster", "guardian"] as const;
+export const unionTypes = [
+  "customary_marriage",
+  "civil_marriage",
+  "religious_marriage",
+  "unmarried_partner",
+] as const;
+export const unionStatuses = ["current", "former", "widowed", "separated"] as const;
+export const certaintyLevels = ["confirmed", "oral_tradition", "uncertain", "disputed"] as const;
+export const clanAffiliationTypes = [
+  ["paternal", "Through the father"],
+  ["maternal", "Through the mother"],
+  ["marital", "By marriage"],
+  ["adopted", "By adoption"],
+] as const;
+export const languages = [
+  ["nso", "Sepedi"],
+  ["tn", "Setswana"],
+  ["st", "Sesotho"],
+  ["zu", "isiZulu"],
+  ["xh", "isiXhosa"],
+  ["ve", "Tshivenda"],
+  ["ts", "Xitsonga"],
+  ["ss", "siSwati"],
+  ["nr", "isiNdebele"],
+  ["af", "Afrikaans"],
+  ["en", "English"],
+  ["other", "Another language"],
+] as const;
+export const countries = [
+  ["ZA", "South Africa"],
+  ["BW", "Botswana"],
+  ["NA", "Namibia"],
+  ["ZW", "Zimbabwe"],
+  ["NG", "Nigeria"],
+  ["KE", "Kenya"],
+  ["GH", "Ghana"],
+  ["GB", "United Kingdom"],
+  ["US", "United States"],
+  ["OTHER", "Another country"],
+] as const;
 
 export function relationshipDetailLabel(value: string) {
   const labels: Record<string, string> = {
@@ -186,57 +338,56 @@ export function relationshipDetailLabel(value: string) {
     step: "Step",
     foster: "Foster",
     guardian: "Guardian",
-    spouse: "Spouse",
-    former_spouse: "Former spouse",
+    customary_marriage: "Customary marriage",
+    civil_marriage: "Civil marriage",
+    religious_marriage: "Religious marriage",
     unmarried_partner: "Unmarried partner",
+    current: "Current",
+    former: "Former",
+    widowed: "Widowed",
+    separated: "Separated",
     confirmed: "Confirmed",
     oral_tradition: "Oral tradition",
     uncertain: "Uncertain",
+    disputed: "Disputed",
   };
   return labels[value] ?? value;
 }
 
-/** Exclude the edited edge and follow descendants, with a visited set for legacy loops. */
+/** Whether making one person a parent of another would make someone their own ancestor. */
 export function wouldCreateAncestryCycle(
-  candidate: RelationshipRecord,
-  relationships: (RelationshipRecord & { id?: string })[],
+  parentId: string,
+  childId: string,
+  relationships: (LinkEnds & { id?: string })[],
   editingId?: string,
 ) {
-  if (candidate.person_id === candidate.related_person_id) return true;
-  if (candidate.relationship_type !== "parent" && candidate.relationship_type !== "child")
-    return false;
-  const parent =
-    candidate.relationship_type === "parent" ? candidate.person_id : candidate.related_person_id;
-  const child =
-    candidate.relationship_type === "parent" ? candidate.related_person_id : candidate.person_id;
-  const descendants = new Map<string, string[]>();
-  for (const edge of relationships) {
-    if (editingId && edge.id === editingId) continue;
-    if (edge.relationship_type !== "parent" && edge.relationship_type !== "child") continue;
-    const p = edge.relationship_type === "parent" ? edge.person_id : edge.related_person_id;
-    const c = edge.relationship_type === "parent" ? edge.related_person_id : edge.person_id;
-    descendants.set(p, [...(descendants.get(p) ?? []), c]);
+  const childrenOf = new Map<string, string[]>();
+  for (const link of relationships) {
+    if (link.relationship_type !== "parent" || (editingId && link.id === editingId)) continue;
+    childrenOf.set(link.person_id, [
+      ...(childrenOf.get(link.person_id) ?? []),
+      link.related_person_id,
+    ]);
   }
-  const pending = [child];
+  const pending = [childId];
   const visited = new Set<string>();
   while (pending.length) {
     const id = pending.pop();
     if (!id || visited.has(id)) continue;
-    if (id === parent) return true;
+    if (id === parentId) return true;
     visited.add(id);
-    pending.push(...(descendants.get(id) ?? []));
+    pending.push(...(childrenOf.get(id) ?? []));
   }
   return false;
 }
 
 /**
- * Everyone directly connected to one person. A connection saved from either side counts,
- * and people who share a parent are siblings even when nobody saved that link.
+ * Everyone directly connected to one person. People who share a parent are siblings.
  */
 export function getRelatives<T extends { id: string }>(
   personId: string,
   people: T[],
-  relationships: RelationshipRecord[],
+  relationships: LinkEnds[],
 ): Relatives<T> {
   const parentIds = new Set<string>();
   const childIds = new Set<string>();
@@ -247,11 +398,9 @@ export function getRelatives<T extends { id: string }>(
     const { person_id: first, related_person_id: second, relationship_type: type } = relation;
     if (first === second) continue;
     if (type === "parent") parentLinks.push([first, second]);
-    if (type === "child") parentLinks.push([second, first]);
-    if (first !== personId && second !== personId) continue;
-    const other = first === personId ? second : first;
-    if (type === "spouse") partnerIds.add(other);
-    if (type === "sibling") siblingIds.add(other);
+    if (type !== "spouse") continue;
+    if (first === personId) partnerIds.add(second);
+    if (second === personId) partnerIds.add(first);
   }
   for (const [parent, child] of parentLinks) {
     if (child === personId) parentIds.add(parent);
@@ -273,23 +422,18 @@ export const TREE_COLUMN_WIDTH = 300;
 export const TREE_ROW_HEIGHT = 320;
 
 /**
- * Places every person on the tree: children sit one row below their parents, partners and
- * siblings share a row, and partners stand next to each other.
+ * Places every person on the tree: children sit one row below their parents, and partners
+ * share a row and stand next to each other.
  */
-export function arrangeFamilyTree(people: { id: string }[], relationships: RelationshipRecord[]) {
+export function arrangeFamilyTree(people: { id: string }[], relationships: LinkEnds[]) {
   const known = new Set(people.map((person) => person.id));
   const parentLinks: (readonly [string, string])[] = [];
-  const peerLinks: (readonly [string, string])[] = [];
   const partnerLinks: (readonly [string, string])[] = [];
   for (const relation of relationships) {
     const { person_id: first, related_person_id: second, relationship_type: type } = relation;
     if (first === second || !known.has(first) || !known.has(second)) continue;
     if (type === "parent") parentLinks.push([first, second]);
-    else if (type === "child") parentLinks.push([second, first]);
-    else if (type === "spouse") {
-      peerLinks.push([first, second]);
-      partnerLinks.push([first, second]);
-    } else if (type === "sibling") peerLinks.push([first, second]);
+    else if (type === "spouse") partnerLinks.push([first, second]);
   }
 
   const levels = new Map(people.map((person) => [person.id, 0]));
@@ -303,7 +447,7 @@ export function arrangeFamilyTree(people: { id: string }[], relationships: Relat
         changed = true;
       }
     }
-    for (const [first, second] of peerLinks) {
+    for (const [first, second] of partnerLinks) {
       const shared = Math.max(levels.get(first) ?? 0, levels.get(second) ?? 0);
       if (levels.get(first) !== shared || levels.get(second) !== shared) {
         levels.set(first, shared);

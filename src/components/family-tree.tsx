@@ -23,14 +23,16 @@ import {
   UserRound,
   UsersRound,
 } from "lucide-react";
-import type { Database } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { PersonPortrait } from "@/components/person-portrait";
-import { arrangeFamilyTree, describeLifeDates, getRelatives } from "@/lib/heritage-data";
+import {
+  arrangeFamilyTree,
+  describeLifeDates,
+  getRelatives,
+  type FamilyLink,
+  type Person,
+} from "@/lib/heritage-data";
 import { cn } from "@/lib/utils";
-
-type Person = Database["public"]["Tables"]["persons"]["Row"];
-type Relationship = Database["public"]["Tables"]["relationships"]["Row"];
 
 type MemberNode = Node<
   {
@@ -54,8 +56,7 @@ function count(total: number, one: string, many: string) {
 
 function MemberCard({ data }: NodeProps<MemberNode>) {
   const person = data.person;
-  const lifeDates = describeLifeDates(person.birth_date, person.death_date);
-  const place = [person.home_village, person.town_city].filter(Boolean).join(", ");
+  const lifeDates = describeLifeDates(person);
   return (
     <article
       className={cn(
@@ -90,10 +91,10 @@ function MemberCard({ data }: NodeProps<MemberNode>) {
           <CalendarDays className="size-3.5 shrink-0 text-primary" />
           <span className="truncate">{lifeDates || "Dates not added yet"}</span>
         </span>
-        {place && (
+        {person.birth_place && (
           <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
             <MapPin className="size-3.5 shrink-0 text-primary" />
-            <span className="truncate">{place}</span>
+            <span className="truncate">{person.birth_place}</span>
           </span>
         )}
         <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -194,56 +195,37 @@ function TreeLegend() {
   );
 }
 
-function buildEdges(
-  people: Person[],
-  relationships: Relationship[],
-  positions: Map<string, { x: number; y: number }>,
-) {
-  const drawn = new Set<string>();
+function buildEdges(relationships: FamilyLink[], positions: Map<string, { x: number; y: number }>) {
+  const drawnPartners = new Set<string>();
   return relationships.flatMap((relationship): Edge[] => {
-    const type = relationship.relationship_type;
-    const first = relationship.person_id;
-    const second = relationship.related_person_id;
-    if (first === second || !positions.has(first) || !positions.has(second)) return [];
-    if (type === "parent" || type === "child") {
-      const source = type === "child" ? second : first;
-      const target = type === "child" ? first : second;
-      const key = `parent:${source}:${target}`;
-      if (drawn.has(key)) return [];
-      drawn.add(key);
+    const { key, person_id: first, related_person_id: second } = relationship;
+    if (!positions.has(first) || !positions.has(second)) return [];
+    if (relationship.relationship_type === "parent")
       return [
         {
-          id: relationship.id,
-          source,
-          target,
+          id: key,
+          source: first,
+          target: second,
           sourceHandle: "bottom",
           targetHandle: "top",
           type: "smoothstep",
           style: { stroke: "var(--color-primary)", strokeWidth: 2.5 },
         },
       ];
-    }
-    if (type !== "spouse" && type !== "sibling") return [];
-    const key = `${type}:${[first, second].sort().join(":")}`;
-    if (drawn.has(key)) return [];
-    drawn.add(key);
-    if (type === "sibling") {
-      // Brothers and sisters already hang from the same parents; only draw the line without one.
-      const sharesParent = getRelatives(first, people, relationships).parents.some((parent) =>
-        getRelatives(second, people, relationships).parents.some((other) => other.id === parent.id),
-      );
-      if (sharesParent) return [];
-    }
+    // The same two people can share more than one union, such as a remarriage.
+    const pair = [first, second].sort().join(":");
+    if (drawnPartners.has(pair)) return [];
+    drawnPartners.add(pair);
     const leftFirst = (positions.get(first)?.x ?? 0) <= (positions.get(second)?.x ?? 0);
     return [
       {
-        id: relationship.id,
+        id: key,
         source: leftFirst ? first : second,
         target: leftFirst ? second : first,
         sourceHandle: "right",
         targetHandle: "left",
         type: "straight",
-        label: type === "spouse" ? "partners" : "siblings",
+        label: "partners",
         labelStyle: { fontSize: 11, fontWeight: 600, fill: "var(--color-foreground)" },
         labelBgStyle: { fill: "var(--color-background)" },
         labelBgPadding: [6, 3],
@@ -251,7 +233,7 @@ function buildEdges(
         style: {
           stroke: "var(--color-accent-foreground)",
           strokeWidth: 2.5,
-          strokeDasharray: type === "spouse" ? "7 5" : "2 6",
+          strokeDasharray: "7 5",
         },
       },
     ];
@@ -268,7 +250,7 @@ export function FamilyTree({
   onEditPerson,
 }: {
   people: Person[];
-  relationships: Relationship[];
+  relationships: FamilyLink[];
   photoUrls: Record<string, string>;
   selectedPersonId?: string;
   editable: boolean;
@@ -300,7 +282,7 @@ export function FamilyTree({
       },
     };
   });
-  const edges = buildEdges(people, relationships, positions);
+  const edges = buildEdges(relationships, positions);
   const shape = `${people.map((person) => person.id).join(",")}|${edges.length}|${editable}`;
 
   return (

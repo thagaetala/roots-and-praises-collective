@@ -51,7 +51,17 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { permissionsFor, type FamilyRole } from "@/lib/heritage-permissions";
-import { buildTimeline, getGenerationDepth, getRelatives } from "@/lib/heritage-data";
+import {
+  buildTimeline,
+  eventDateOf,
+  formatHeritageDate,
+  getGenerationDepth,
+  getRelatives,
+  languages,
+  toFamilyLinks,
+  type FamilyLink,
+  type Person,
+} from "@/lib/heritage-data";
 import {
   AlbumForm,
   ClanForm,
@@ -76,18 +86,33 @@ const FamilyTreeIsland = lazy(() =>
 
 type Family = Database["public"]["Tables"]["families"]["Row"];
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
-type Person = Database["public"]["Tables"]["persons"]["Row"];
 type FamilyRoleRow = Database["public"]["Tables"]["family_roles"]["Row"];
-type Relationship = Database["public"]["Tables"]["relationships"]["Row"];
 type Clan = Database["public"]["Tables"]["clan_profiles"]["Row"];
 type Praise = Database["public"]["Tables"]["praise_poetry"]["Row"];
 type AlbumRow = Database["public"]["Tables"]["albums"]["Row"];
 type MediaRow = Database["public"]["Tables"]["media"]["Row"];
-type OralHistory = Database["public"]["Tables"]["oral_histories"]["Row"];
-type TimelineEvent = Database["public"]["Tables"]["timeline_events"]["Row"];
+type OralHistory = Database["public"]["Tables"]["oral_histories"]["Row"] & { person_ids: string[] };
+type TimelineEvent = Database["public"]["Tables"]["timeline_events"]["Row"] & {
+  person_ids: string[];
+};
 type FamilyStory = Database["public"]["Tables"]["family_stories"]["Row"];
 type FamilyInvite = Database["public"]["Tables"]["family_invites"]["Row"];
-type MediaItem = MediaRow & { signedUrl: string | null };
+type MediaItem = MediaRow & { person_ids: string[]; signedUrl: string | null };
+
+/** Private links for stored files, all in one request; files that can't be opened are left out. */
+async function signFiles(paths: (string | null)[]) {
+  const wanted = [...new Set(paths.filter((path): path is string => Boolean(path)))];
+  if (!wanted.length) return new Map<string, string>();
+  const { data } = await supabase.storage.from("heritage-media").createSignedUrls(wanted, 3600);
+  return new Map(
+    data?.flatMap((link) => (link.path && link.signedUrl ? [[link.path, link.signedUrl]] : [])),
+  );
+}
+
+const personIds = (tags: { person_id: string }[]) => tags.map((tag) => tag.person_id);
+// A person's first clan and cultural group are the ones their record shows.
+const oldestFirst = (first: { created_at: string }, second: { created_at: string }) =>
+  first.created_at.localeCompare(second.created_at);
 
 type WorkspaceData = {
   family: Family;
@@ -96,8 +121,8 @@ type WorkspaceData = {
   people: Person[];
   personPhotos: Record<string, string>;
   roles: FamilyRoleRow[];
-  relationships: Relationship[];
-  clan: Clan | null;
+  relationships: FamilyLink[];
+  clans: Clan[];
   poetry: Praise[];
   albums: AlbumRow[];
   media: MediaItem[];
@@ -105,7 +130,7 @@ type WorkspaceData = {
   events: TimelineEvent[];
   stories: FamilyStory[];
   invites: FamilyInvite[];
-  memberProfiles: Profile[];
+  memberProfiles: (Profile & { avatarUrl: string | null })[];
 };
 
 const sections = [
@@ -174,6 +199,8 @@ export function HeritageApp({
   onInviteHandled: () => void;
 }) {
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
+  const [editingClan, setEditingClan] = useState<Clan | undefined>();
   const [families, setFamilies] = useState<Family[]>([]);
   const [familyId, setFamilyId] = useState(requestedFamilyId ?? "");
   const [data, setData] = useState<WorkspaceData | null>(null);
@@ -182,7 +209,7 @@ export function HeritageApp({
   const [dialog, setDialog] = useState<DialogMode>(null);
   const [editingPerson, setEditingPerson] = useState<Person | undefined>();
   const [connectFrom, setConnectFrom] = useState("");
-  const [editingRelationship, setEditingRelationship] = useState<Relationship | undefined>();
+  const [editingRelationship, setEditingRelationship] = useState<FamilyLink | undefined>();
   const [moreOpen, setMoreOpen] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [acceptingInvite, setAcceptingInvite] = useState(Boolean(inviteToken));
@@ -198,14 +225,24 @@ export function HeritageApp({
     : "overview";
 
   const refreshFamilyList = useCallback(async () => {
-    const [{ data: profileRow, error: profileError }, { data: familyRows, error: familyError }] =
+    const readProfile = () => supabase.from("profiles").select("*").eq("id", userId).maybeSingle();
+    const [{ data: savedProfile, error: profileError }, { data: familyRows, error: familyError }] =
       await Promise.all([
-        supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
+        readProfile(),
         supabase.from("families").select("*").order("created_at", { ascending: true }),
       ]);
     if (profileError || familyError)
       throw new Error("We couldn't load your family space. Please refresh and try again.");
+    let profileRow = savedProfile;
+    if (!profileRow) {
+      // Every account has a profile; add it if signing up didn't.
+      await supabase.rpc("ensure_own_profile");
+      profileRow = (await readProfile()).data;
+    }
     setProfile(profileRow);
+    void signFiles([profileRow?.avatar_storage_path ?? null]).then((links) =>
+      setProfilePhoto(links.get(profileRow?.avatar_storage_path ?? "") ?? null),
+    );
     const nextFamilies = familyRows ?? [];
     // Keep the same list when nothing changed, so the open family is not loaded again.
     setFamilies((previous) =>
@@ -262,7 +299,8 @@ export function HeritageApp({
       const [
         people,
         roles,
-        relationships,
+        parentLinks,
+        unions,
         clans,
         poetry,
         albums,
@@ -274,21 +312,31 @@ export function HeritageApp({
       ] = await Promise.all([
         supabase
           .from("persons")
-          .select("*")
+          .select(
+            "*, person_clan_affiliations(created_at, affiliation_type_code, clan_profiles(clan_name)), person_cultural_affiliations(created_at, affiliation_label)",
+          )
           .eq("family_id", familyId)
-          .order("birth_date", { ascending: true }),
+          .order("birth_sort_date", { ascending: true }),
         supabase
           .from("family_roles")
           .select("*")
           .eq("family_id", familyId)
           .order("created_at", { ascending: true }),
-        supabase.from("relationships").select("*").eq("family_id", familyId),
+        supabase
+          .from("parent_child_links")
+          .select("*")
+          .eq("family_id", familyId)
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("unions")
+          .select("*, union_partners(person_id)")
+          .eq("family_id", familyId)
+          .order("created_at", { ascending: true }),
         supabase
           .from("clan_profiles")
           .select("*")
           .eq("family_id", familyId)
-          .order("created_at", { ascending: true })
-          .limit(1),
+          .order("created_at", { ascending: true }),
         supabase
           .from("praise_poetry")
           .select("*")
@@ -301,19 +349,19 @@ export function HeritageApp({
           .order("created_at", { ascending: true }),
         supabase
           .from("media")
-          .select("*")
+          .select("*, media_person_tags(person_id)")
           .eq("family_id", familyId)
           .order("created_at", { ascending: false }),
         supabase
           .from("oral_histories")
-          .select("*")
+          .select("*, oral_history_persons(person_id)")
           .eq("family_id", familyId)
           .order("created_at", { ascending: false }),
         supabase
           .from("timeline_events")
-          .select("*")
+          .select("*, timeline_event_persons(person_id)")
           .eq("family_id", familyId)
-          .order("event_date", { ascending: false }),
+          .order("sort_date", { ascending: false }),
         supabase
           .from("family_stories")
           .select("*")
@@ -328,7 +376,8 @@ export function HeritageApp({
       const readError = [
         people,
         roles,
-        relationships,
+        parentLinks,
+        unions,
         clans,
         poetry,
         albums,
@@ -346,52 +395,66 @@ export function HeritageApp({
         ? await supabase.from("profiles").select("*").in("id", memberIds)
         : { data: [], error: null };
       if (memberProfiles.error) throw memberProfiles.error;
-      const mediaPaths = (media.data ?? []).map((item) => item.storage_path);
-      const { data: mediaLinks } = mediaPaths.length
-        ? await supabase.storage.from("heritage-media").createSignedUrls(mediaPaths, 3600)
-        : { data: [] };
-      const mediaUrls = new Map(mediaLinks?.map((link) => [link.path, link.signedUrl]));
-      const mediaWithLinks = (media.data ?? []).map((item) => ({
-        ...item,
-        signedUrl: mediaUrls.get(item.storage_path) || null,
-      }));
-      const photoPaths = (people.data ?? []).flatMap((person) =>
-        person.profile_photo_url ? [person.profile_photo_url] : [],
-      );
-      const { data: photoLinks } = photoPaths.length
-        ? await supabase.storage.from("heritage-media").createSignedUrls(photoPaths, 3600)
-        : { data: [] };
+      const fileLinks = await signFiles([
+        selectedFamily.cover_storage_path,
+        ...(media.data ?? []).map((item) => item.web_storage_path),
+        ...(people.data ?? []).map((person) => person.avatar_storage_path),
+        ...(memberProfiles.data ?? []).map((member) => member.avatar_storage_path),
+      ]);
+      const linkFor = (path: string | null) => (path && fileLinks.get(path)) || null;
       const personPhotos: Record<string, string> = {};
       for (const person of people.data ?? []) {
-        const link = photoLinks?.find((item) => item.path === person.profile_photo_url);
-        if (person.profile_photo_url && link?.signedUrl) personPhotos[person.id] = link.signedUrl;
+        const link = linkFor(person.avatar_storage_path);
+        if (link) personPhotos[person.id] = link;
       }
       const memberRole = roles.data?.find((member) => member.user_id === userId)?.role;
       const role: FamilyRole =
         memberRole === "owner" || memberRole === "editor" ? memberRole : "viewer";
-      const { data: coverLink } = selectedFamily.cover_image_url
-        ? await supabase.storage
-            .from("heritage-media")
-            .createSignedUrl(selectedFamily.cover_image_url, 3600)
-        : { data: null };
       if (requestId !== activeWorkspaceLoad.current) return;
       setData({
         family: selectedFamily,
-        coverUrl: coverLink?.signedUrl ?? null,
+        coverUrl: linkFor(selectedFamily.cover_storage_path),
         role,
-        people: people.data ?? [],
+        people: (people.data ?? []).map(
+          ({
+            person_clan_affiliations: clanLinks,
+            person_cultural_affiliations: groups,
+            ...person
+          }) => {
+            const clanLink = clanLinks.sort(oldestFirst)[0];
+            return {
+              ...person,
+              clan_name: clanLink?.clan_profiles.clan_name ?? "",
+              clan_affiliation_type: clanLink?.affiliation_type_code ?? null,
+              cultural_label: groups.sort(oldestFirst)[0]?.affiliation_label ?? "",
+            };
+          },
+        ),
         personPhotos,
         roles: roles.data ?? [],
-        relationships: relationships.data ?? [],
-        clan: clans.data?.[0] ?? null,
+        relationships: toFamilyLinks(parentLinks.data ?? [], unions.data ?? []),
+        clans: clans.data ?? [],
         poetry: poetry.data ?? [],
         albums: albums.data ?? [],
-        media: mediaWithLinks,
-        histories: histories.data ?? [],
-        events: events.data ?? [],
+        media: (media.data ?? []).map(({ media_person_tags: tags, ...item }) => ({
+          ...item,
+          person_ids: personIds(tags),
+          signedUrl: linkFor(item.web_storage_path),
+        })),
+        histories: (histories.data ?? []).map(({ oral_history_persons: tags, ...history }) => ({
+          ...history,
+          person_ids: personIds(tags),
+        })),
+        events: (events.data ?? []).map(({ timeline_event_persons: tags, ...event }) => ({
+          ...event,
+          person_ids: personIds(tags),
+        })),
         stories: stories.data ?? [],
         invites: invites.data ?? [],
-        memberProfiles: memberProfiles.data ?? [],
+        memberProfiles: (memberProfiles.data ?? []).map((member) => ({
+          ...member,
+          avatarUrl: linkFor(member.avatar_storage_path),
+        })),
       });
     } catch {
       if (requestId === activeWorkspaceLoad.current)
@@ -445,6 +508,11 @@ export function HeritageApp({
     setDialog(null);
     void loadWorkspace();
     toast.success(message);
+  };
+
+  const openClan = (clan: Clan | undefined) => {
+    setEditingClan(clan);
+    setDialog("clan");
   };
 
   // Show a collaborator change at once, then confirm it against the saved records.
@@ -619,17 +687,13 @@ export function HeritageApp({
     { title: "Add yourself to the tree", done: Boolean(data?.people.length), section: "tree" },
     {
       title: "Connect parents",
-      done: Boolean(
-        data?.relationships.some(
-          (r) => r.relationship_type === "parent" || r.relationship_type === "child",
-        ),
-      ),
+      done: Boolean(data?.relationships.some((link) => link.relationship_type === "parent")),
       section: "tree",
     },
     { title: "Welcome three generations", done: generationDepth >= 2, section: "tree" },
     {
       title: "Write down your clan name",
-      done: Boolean(data?.clan?.clan_name),
+      done: Boolean(data?.clans.length),
       section: "heritage",
     },
     {
@@ -809,9 +873,9 @@ export function HeritageApp({
                 className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full border border-border bg-secondary text-sm font-semibold text-secondary-foreground"
                 aria-label="Open my profile"
               >
-                {profile?.avatar_url ? (
+                {profilePhoto ? (
                   <img
-                    src={profile.avatar_url}
+                    src={profilePhoto}
                     alt=""
                     className="size-full object-cover"
                     width={40}
@@ -961,29 +1025,50 @@ export function HeritageApp({
                 {permissions.canEdit && (
                   <Button
                     className="h-11 rounded-xl shadow-none"
-                    onClick={() => setDialog(data.clan ? "clan" : "clan")}
+                    onClick={() => openClan(undefined)}
                   >
-                    <PencilLine /> {data.clan ? "Edit clan details" : "Add clan details"}
+                    <Plus /> {data.clans.length ? "Add another clan" : "Add clan details"}
                   </Button>
                 )}
               </PageHeading>
-              {data.clan ? (
-                <div className="mb-8 grid grid-cols-1 gap-5 rounded-3xl border border-border bg-card p-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-8">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground">
-                      Clan identity · {formatGroup(data.clan.ethnic_group)}
-                    </p>
-                    <h2 className="heritage-display mt-2 break-words text-4xl">
-                      {data.clan.clan_name}
-                    </h2>
-                    <p className="mt-3 max-w-3xl break-words leading-7 text-muted-foreground">
-                      {data.clan.clan_description ||
-                        "Your family's account of this name can live here."}
-                    </p>
-                  </div>
-                  <span className="grid size-14 place-items-center rounded-2xl bg-secondary text-primary">
-                    <Leaf className="size-6" />
-                  </span>
+              {data.clans.length ? (
+                <div className="mb-8 space-y-4">
+                  {data.clans.map((clan) => {
+                    const language = languages.find(([code]) => code === clan.language_code)?.[1];
+                    return (
+                      <article
+                        key={clan.id}
+                        className="grid grid-cols-1 gap-5 rounded-3xl border border-border bg-card p-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-8"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground">
+                            Clan identity{language ? ` · ${language}` : ""}
+                          </p>
+                          <h2 className="heritage-display mt-2 break-words text-4xl">
+                            {clan.clan_name}
+                          </h2>
+                          <p className="mt-3 max-w-3xl whitespace-pre-line break-words leading-7 text-muted-foreground">
+                            {clan.origin_story ||
+                              "Your family's account of this name can live here."}
+                          </p>
+                        </div>
+                        {permissions.canEdit ? (
+                          <Button
+                            variant="outline"
+                            className="h-11 rounded-xl"
+                            aria-label={`Edit clan details: ${clan.clan_name}`}
+                            onClick={() => openClan(clan)}
+                          >
+                            <PencilLine /> Edit
+                          </Button>
+                        ) : (
+                          <span className="grid size-14 place-items-center rounded-2xl bg-secondary text-primary">
+                            <Leaf className="size-6" />
+                          </span>
+                        )}
+                      </article>
+                    );
+                  })}
                 </div>
               ) : (
                 <EmptyState
@@ -992,7 +1077,7 @@ export function HeritageApp({
                   copy="Add the clan name and notes your family chooses to share."
                   action={
                     permissions.canEdit ? (
-                      <Button onClick={() => setDialog("clan")}>Add clan identity</Button>
+                      <Button onClick={() => openClan(undefined)}>Add clan identity</Button>
                     ) : undefined
                   }
                 />
@@ -1026,15 +1111,18 @@ export function HeritageApp({
                       </span>
                       <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                         {formatPoetryType(entry.poetry_type)}
-                        {entry.person_id
-                          ? ` · ${data.people.find((person) => person.id === entry.person_id)?.full_name ?? "Family member"}`
-                          : " · Shared by our family"}
+                        {" · "}
+                        {entry.reciter_person_id
+                          ? `Recited by ${data.people.find((person) => person.id === entry.reciter_person_id)?.full_name ?? "a family member"}`
+                          : entry.reciter_label
+                            ? `Recited by ${entry.reciter_label}`
+                            : "Shared by our family"}
                       </p>
                       <h3 className="heritage-display mt-3 break-words pr-9 text-2xl">
                         {entry.title}
                       </h3>
                       <div className="mt-5 whitespace-pre-wrap break-words font-serif text-base leading-8 text-foreground/85">
-                        {entry.content}
+                        {entry.vernacular_text}
                       </div>
                     </article>
                   ))}
@@ -1162,7 +1250,9 @@ export function HeritageApp({
                             key={item.id}
                             item={item}
                             album={data.albums.find((album) => album.id === item.album_id)}
-                            person={data.people.find((person) => person.id === item.person_id)}
+                            people={data.people.filter((person) =>
+                              item.person_ids.includes(person.id),
+                            )}
                           />
                         ))}
                     </div>
@@ -1200,28 +1290,30 @@ export function HeritageApp({
                       data.histories.map((history) => {
                         const recording = data.media.find((item) => item.id === history.media_id);
                         const contributor =
-                          data.memberProfiles.find((member) => member.id === history.contributor_id)
+                          data.memberProfiles.find((member) => member.id === history.created_by)
                             ?.display_name || "A family relative";
-                        const relative = history.person_id
-                          ? data.people.find((person) => person.id === history.person_id)?.full_name
-                          : undefined;
+                        const relatives = data.people
+                          .filter((person) => history.person_ids.includes(person.id))
+                          .map((person) => person.full_name)
+                          .join(", ");
+                        const recorded = recording
+                          ? formatHeritageDate(eventDateOf(recording))
+                          : "";
                         return (
                           <article
                             key={history.id}
                             className="break-words rounded-2xl border border-border bg-card p-4"
                           >
                             <p className="text-sm font-semibold">{history.title}</p>
-                            {history.description && (
+                            {history.summary && (
                               <p className="mt-1 text-sm text-muted-foreground">
-                                {history.description}
+                                {history.summary}
                               </p>
                             )}
                             <p className="mt-2 text-xs text-muted-foreground">
                               Shared by {contributor}
-                              {relative ? ` · about ${relative}` : ""}
-                              {history.recording_date
-                                ? ` · recorded ${formatDate(history.recording_date)}`
-                                : ""}
+                              {relatives ? ` · about ${relatives}` : ""}
+                              {recorded ? ` · recorded ${recorded}` : ""}
                             </p>
                             {recording?.signedUrl && (
                               <audio
@@ -1272,7 +1364,9 @@ export function HeritageApp({
                               className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 text-sm hover:bg-secondary/50"
                             >
                               <FileText className="size-4 shrink-0 text-primary" />
-                              <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                              <span className="min-w-0 flex-1 truncate">
+                                {item.caption || "Family document"}
+                              </span>
                               <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
                             </a>
                           ))}
@@ -1422,9 +1516,9 @@ export function HeritageApp({
                         <div key={member.id} className="py-4">
                           <div className="flex items-center gap-3">
                             <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-sm font-semibold text-secondary-foreground">
-                              {memberProfile?.avatar_url ? (
+                              {memberProfile?.avatarUrl ? (
                                 <img
-                                  src={memberProfile.avatar_url}
+                                  src={memberProfile.avatarUrl}
                                   alt=""
                                   width={40}
                                   height={40}
@@ -1551,6 +1645,7 @@ export function HeritageApp({
           {data && currentSection === "profile" && (
             <ProfileSection
               profile={profile}
+              photoUrl={profilePhoto}
               data={data}
               onEdit={() => setDialog("profile")}
               onSignOut={() => void handleSignOut()}
@@ -1710,6 +1805,7 @@ export function HeritageApp({
                 key={editingPerson?.id ?? "new-person"}
                 familyId={familyId}
                 {...(editingPerson ? { person: editingPerson } : {})}
+                clanNames={data.clans.map((clan) => clan.clan_name)}
                 onSaved={finishEdit("Family member saved.")}
               />
             )}
@@ -1727,7 +1823,7 @@ export function HeritageApp({
             {dialog === "clan" && (
               <ClanForm
                 familyId={familyId}
-                {...(data.clan ? { clan: data.clan } : {})}
+                {...(editingClan ? { clan: editingClan } : {})}
                 onSaved={finishEdit("Clan identity saved.")}
               />
             )}
@@ -1742,7 +1838,6 @@ export function HeritageApp({
             {dialog === "timeline" && (
               <TimelineForm
                 familyId={familyId}
-                userId={userId}
                 people={data.people}
                 onSaved={finishEdit("Added to your family timeline.")}
               />
@@ -1760,7 +1855,6 @@ export function HeritageApp({
             {dialog === "story" && (
               <StoryForm
                 familyId={familyId}
-                userId={userId}
                 onSaved={finishEdit("Your family's story has been saved.")}
               />
             )}
@@ -1777,7 +1871,6 @@ export function HeritageApp({
             {dialog === "upload" && (
               <MemoryUploadForm
                 familyId={familyId}
-                userId={userId}
                 people={data.people}
                 albums={data.albums}
                 files={pendingFiles}
@@ -1991,9 +2084,8 @@ function OverviewSection({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold">{person.full_name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {[person.birth_date?.slice(0, 4), person.home_village]
-                          .filter(Boolean)
-                          .join(" · ") || "Part of your family story"}
+                        {[person.birth_year, person.birth_place].filter(Boolean).join(" · ") ||
+                          "Part of your family story"}
                       </p>
                     </div>
                   </div>
@@ -2146,11 +2238,13 @@ function TimelineSection({
 
 function ProfileSection({
   profile,
+  photoUrl,
   data,
   onEdit,
   onSignOut,
 }: {
   profile: Profile | null;
+  photoUrl: string | null;
   data: WorkspaceData;
   onEdit: () => void;
   onSignOut: () => void;
@@ -2170,9 +2264,9 @@ function ProfileSection({
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
         <section className="rounded-3xl border border-border bg-card p-6 sm:p-9">
           <div className="flex items-center gap-5">
-            {profile?.avatar_url ? (
+            {photoUrl ? (
               <img
-                src={profile.avatar_url}
+                src={photoUrl}
                 alt="Your profile"
                 width={72}
                 height={72}
@@ -2279,19 +2373,21 @@ function StatCard({
 function MemoryCard({
   item,
   album,
-  person,
+  people,
 }: {
   item: MediaItem;
   album: AlbumRow | undefined;
-  person: Person | undefined;
+  people: Person[];
 }) {
+  const name = item.caption || "A family memory";
+  const date = formatHeritageDate(eventDateOf(item));
   return (
     <article className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="aspect-[4/3] bg-secondary/60">
         {item.media_type === "photo" && item.signedUrl ? (
           <img
             src={item.signedUrl}
-            alt={item.caption || item.title}
+            alt={name}
             loading="lazy"
             width={640}
             height={480}
@@ -2309,20 +2405,21 @@ function MemoryCard({
       </div>
       <div className="break-words p-4">
         <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 truncate text-sm font-semibold">
-            {item.title || "A family memory"}
-          </p>
+          <p className="line-clamp-3 min-w-0 text-sm font-semibold">{name}</p>
           {item.media_type === "audio" ? (
             <AudioLines className="size-4 shrink-0 text-primary" />
           ) : item.media_type === "document" ? (
             <FileText className="size-4 shrink-0 text-primary" />
           ) : null}
         </div>
-        {item.caption && <p className="mt-1 text-sm text-muted-foreground">{item.caption}</p>}
-        {person && <p className="mt-1 text-xs text-muted-foreground">With {person.full_name}</p>}
+        {people.length > 0 && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            With {people.map((person) => person.full_name).join(", ")}
+          </p>
+        )}
         <p className="mt-2 text-xs text-muted-foreground">
           {album?.title ?? "Family memories"}
-          {item.recording_date ? ` · ${formatDate(item.recording_date)}` : ""}
+          {date ? ` · ${date}` : ""}
         </p>
         {item.media_type === "audio" && item.signedUrl && (
           <audio
@@ -2330,7 +2427,7 @@ function MemoryCard({
             preload="none"
             src={item.signedUrl}
             className="mt-3 w-full"
-            aria-label={`Play ${item.title || "family recording"}`}
+            aria-label={`Play ${name}`}
           />
         )}
         {item.media_type === "document" && item.signedUrl && (
@@ -2548,22 +2645,6 @@ function dialogDescription(mode: DialogMode) {
     default:
       return "";
   }
-}
-
-function formatGroup(group: string) {
-  const labels: Record<string, string> = {
-    pedi: "Pedi / Sepedi",
-    tswana: "Tswana",
-    zulu: "Zulu",
-    xhosa: "Xhosa",
-    venda: "Venda",
-    tsonga: "Tsonga",
-    sotho: "Sotho",
-    ndebele: "Ndebele",
-    swati: "Swati",
-    other: "Other",
-  };
-  return labels[group] ?? "Other";
 }
 
 function formatPoetryType(type: string) {

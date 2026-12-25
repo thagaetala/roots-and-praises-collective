@@ -6,7 +6,6 @@ import { MemoryUploadForm, NewFamilyForm } from "@/components/workspace-forms";
 
 const backend = vi.hoisted(() => ({
   rpc: vi.fn(),
-  insert: vi.fn(),
   update: vi.fn(),
   upload: vi.fn(),
   remove: vi.fn(),
@@ -18,7 +17,6 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     rpc: backend.rpc,
     from: () => ({
-      insert: backend.insert,
       update: () => ({ eq: backend.update }),
     }),
     storage: { from: () => ({ upload: backend.upload, remove: backend.remove }) },
@@ -36,8 +34,7 @@ const show = (form: ReactElement) =>
 beforeEach(() => {
   vi.resetAllMocks();
   backend.rpc.mockResolvedValue({ data: "new-id", error: null });
-  for (const call of [backend.insert, backend.update, backend.upload, backend.remove])
-    call.mockResolvedValue(ok);
+  for (const call of [backend.update, backend.upload, backend.remove]) call.mockResolvedValue(ok);
 });
 
 describe("adding memories", () => {
@@ -46,7 +43,6 @@ describe("adding memories", () => {
     show(
       <MemoryUploadForm
         familyId="family"
-        userId="user"
         people={[]}
         albums={[]}
         files={files}
@@ -64,7 +60,7 @@ describe("adding memories", () => {
   });
 
   it("removes the uploaded file when a photo's record is refused", async () => {
-    backend.insert.mockResolvedValue(refused);
+    backend.rpc.mockResolvedValue(refused);
     expect(await save([photo])).toEqual({ added: 0, skipped: 1 });
     expect(backend.remove).toHaveBeenCalledWith([backend.upload.mock.calls[0]?.[0]]);
   });

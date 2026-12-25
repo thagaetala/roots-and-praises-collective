@@ -16,17 +16,17 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { PersonPortrait } from "@/components/person-portrait";
 import { RecordRemoval } from "@/components/record-removal";
 import { supabase } from "@/integrations/supabase/client";
-import type { Database } from "@/integrations/supabase/types";
 import {
+  birthOf,
+  deathOf,
   describeLifeDates,
   formatHeritageDate,
   yearsBetween,
   relationshipDetailLabel,
+  type FamilyLink,
+  type Person,
   type Relatives,
 } from "@/lib/heritage-data";
-
-type Person = Database["public"]["Tables"]["persons"]["Row"];
-type Relationship = Database["public"]["Tables"]["relationships"]["Row"];
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
@@ -70,9 +70,9 @@ export function PersonProfile({
   photoUrls: Record<string, string>;
   canEdit: boolean;
   canDelete: boolean;
-  connections: Relationship[];
+  connections: FamilyLink[];
   people: Person[];
-  onEditConnection: (relationship: Relationship) => void;
+  onEditConnection: (relationship: FamilyLink) => void;
   onConnectionRemoved: () => void;
   onPersonDeleted: () => void;
   onOpenPerson: (personId: string) => void;
@@ -86,9 +86,21 @@ export function PersonProfile({
   const [photoOpen, setPhotoOpen] = useState(false);
   const photoUrl = photoUrls[person.id] ?? null;
   const today = new Date();
-  const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const age = yearsBetween(person.birth_date, person.death_date ?? todayIso);
-  const place = [person.home_village, person.town_city, person.province].filter(Boolean).join(", ");
+  const birth = birthOf(person);
+  const death = deathOf(person);
+  const born = formatHeritageDate(birth);
+  const died = formatHeritageDate(death);
+  const age = yearsBetween(
+    birth,
+    person.is_living
+      ? {
+          year: today.getFullYear(),
+          month: today.getMonth() + 1,
+          day: today.getDate(),
+          precision: "exact",
+        }
+      : death,
+  );
   const hasRelatives = groups.some((group) => relatives[group.kind].length > 0);
 
   const savePhoto = useMutation({
@@ -103,15 +115,15 @@ export function PersonProfile({
       if (uploadError) throw new Error("We couldn't save that photo. Please try again.");
       const { error: saveError } = await supabase
         .from("persons")
-        .update({ profile_photo_url: storagePath })
+        .update({ avatar_storage_path: storagePath })
         .eq("id", person.id);
       if (saveError) {
         await supabase.storage.from("heritage-media").remove([storagePath]);
         throw new Error("We couldn't save that photo. Please try again.");
       }
       // Editors may only remove files they uploaded, so an older photo from someone else can stay.
-      if (person.profile_photo_url)
-        await supabase.storage.from("heritage-media").remove([person.profile_photo_url]);
+      if (person.avatar_storage_path)
+        await supabase.storage.from("heritage-media").remove([person.avatar_storage_path]);
     },
     onSuccess: onPhotoSaved,
     onError: (reason) =>
@@ -204,22 +216,22 @@ export function PersonProfile({
             >
               Life
             </h3>
-            {person.birth_date || person.death_date ? (
+            {born || !person.is_living ? (
               <div className="mt-3 space-y-2">
-                {person.birth_date && (
+                {born && (
                   <DateRow
                     icon={<CalendarDays className="size-4" />}
                     label="Born"
-                    value={formatHeritageDate(person.birth_date)}
-                    note={!person.death_date && age !== null ? `${age} years old` : ""}
+                    value={born}
+                    note={person.is_living && age !== null ? `${age} years old` : ""}
                     onClick={onOpenTimeline}
                   />
                 )}
-                {person.death_date && (
+                {!person.is_living && (
                   <DateRow
                     icon={<Flower2 className="size-4" />}
                     label="Passed away"
-                    value={formatHeritageDate(person.death_date)}
+                    value={died || "Date not known"}
                     note={age !== null ? `Aged ${age}` : ""}
                     onClick={onOpenTimeline}
                   />
@@ -230,9 +242,9 @@ export function PersonProfile({
                 No dates have been added yet.
               </p>
             )}
-            {place && (
+            {person.birth_place && (
               <p className="mt-3 flex items-start gap-2 text-sm text-foreground">
-                <MapPin className="mt-0.5 size-4 shrink-0 text-primary" /> {place}
+                <MapPin className="mt-0.5 size-4 shrink-0 text-primary" /> {person.birth_place}
               </p>
             )}
           </section>
@@ -277,7 +289,7 @@ export function PersonProfile({
                                 <span className="block truncate text-xs text-muted-foreground">
                                   {[
                                     relationWord(group.kind, relative.gender),
-                                    describeLifeDates(relative.birth_date, relative.death_date),
+                                    describeLifeDates(relative),
                                   ]
                                     .filter(Boolean)
                                     .join(" · ")}
@@ -306,31 +318,24 @@ export function PersonProfile({
                   const secondName =
                     people.find((p) => p.id === connection.related_person_id)?.full_name ??
                     "Family member";
-                  const words: Record<string, string> = {
-                    parent: "is a parent of",
-                    child: "is a child of",
-                    spouse: "is a partner of",
-                    sibling: "is a sibling of",
-                    other: "is connected to",
-                  };
-                  const name = `${firstName} ${words[connection.relationship_type] ?? "is connected to"} ${secondName}`;
+                  const name = `${firstName} ${connection.relationship_type === "parent" ? "is a parent of" : "is a partner of"} ${secondName}`;
+                  const details = [
+                    connection.subtype === "biological" ? "" : connection.subtype,
+                    connection.status === "current" ? "" : connection.status,
+                    connection.certainty === "confirmed" ? "" : connection.certainty,
+                  ].filter(Boolean);
                   return (
                     <div
-                      key={connection.id}
+                      key={connection.key}
                       className="min-w-0 space-y-2 rounded-xl border border-border p-3"
                     >
                       <p className="break-words text-sm">{name}</p>
                       <div className="flex flex-wrap gap-2 text-xs">
-                        {connection.relationship_subtype !== "biological" && (
-                          <span className="rounded-full bg-secondary px-2 py-1">
-                            {relationshipDetailLabel(connection.relationship_subtype)}
+                        {details.map((detail) => (
+                          <span key={detail} className="rounded-full bg-secondary px-2 py-1">
+                            {relationshipDetailLabel(detail)}
                           </span>
-                        )}
-                        {connection.certainty !== "confirmed" && (
-                          <span className="rounded-full bg-secondary px-2 py-1">
-                            {relationshipDetailLabel(connection.certainty)}
-                          </span>
-                        )}
+                        ))}
                       </div>
                       {connection.notes && (
                         <p className="whitespace-pre-line break-words text-sm text-muted-foreground">
@@ -348,7 +353,7 @@ export function PersonProfile({
                             Edit
                           </Button>
                           <RecordRemoval
-                            table="relationships"
+                            table={connection.table}
                             id={connection.id}
                             familyId={person.family_id}
                             name={name}
@@ -363,7 +368,7 @@ export function PersonProfile({
             )}
           </section>
 
-          {(person.biography || person.clan_description) && (
+          {person.biography && (
             <section aria-labelledby="person-story">
               <h3
                 id="person-story"
@@ -371,16 +376,9 @@ export function PersonProfile({
               >
                 Their story
               </h3>
-              {person.biography && (
-                <p className="mt-3 whitespace-pre-line text-sm leading-7 text-foreground">
-                  {person.biography}
-                </p>
-              )}
-              {person.clan_description && (
-                <p className="mt-3 whitespace-pre-line text-sm leading-7 text-muted-foreground">
-                  {person.clan_description}
-                </p>
-              )}
+              <p className="mt-3 whitespace-pre-line text-sm leading-7 text-foreground">
+                {person.biography}
+              </p>
             </section>
           )}
           {canDelete && (

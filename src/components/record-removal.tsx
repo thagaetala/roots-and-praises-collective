@@ -13,6 +13,7 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 import { supabase } from "@/integrations/supabase/client";
+import type { FamilyLink } from "@/lib/heritage-data";
 
 export function RecordRemoval({
   table,
@@ -21,7 +22,7 @@ export function RecordRemoval({
   name,
   onRemoved,
 }: {
-  table: "persons" | "relationships";
+  table: "persons" | FamilyLink["table"];
   id: string;
   familyId: string;
   name: string;

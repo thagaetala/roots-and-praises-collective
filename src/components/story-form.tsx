@@ -7,17 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FormError } from "@/components/workspace-forms";
 import { generateFamilyStory } from "@/lib/family-stories.functions";
-import { supabase } from "@/integrations/supabase/client";
 
-export function StoryForm({
-  familyId,
-  userId,
-  onSaved,
-}: {
-  familyId: string;
-  userId: string;
-  onSaved: () => void;
-}) {
+export function StoryForm({ familyId, onSaved }: { familyId: string; onSaved: () => void }) {
   const [title, setTitle] = useState("Our family story");
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
@@ -25,24 +16,17 @@ export function StoryForm({
   const generate = useServerFn(generateFamilyStory);
   const mutation = useMutation({
     mutationFn: async () => {
-      const generated = await generate({ data: { familyId, shareConfirmed: true } });
-      if (!generated.story.trim())
-        throw new Error("No story text came back. Please try again later.");
-      if (!generated.complete) return { content: generated.story, saved: false, complete: false };
-      const { error: saveError } = await supabase.from("family_stories").insert({
-        family_id: familyId,
-        created_by: userId,
-        title: title.trim() || "Our family story",
-        story_content: generated.story,
+      const generated = await generate({
+        data: { familyId, title: title.trim(), shareConfirmed: true },
       });
-      if (saveError) return { content: generated.story, saved: false, complete: true };
-      return { content: generated.story, saved: true, complete: true };
+      if (!generated.story) throw new Error("No story text came back. Please try again later.");
+      return generated;
     },
     onSuccess: (result) => {
       if (result.saved) {
         onSaved();
       } else {
-        setUnfiledStory(result.content);
+        setUnfiledStory(result.story);
         setError(
           result.complete
             ? "Your story was written but couldn't be saved. Please copy the text before closing this window."
@@ -65,14 +49,16 @@ export function StoryForm({
     <form onSubmit={submit} className="space-y-5">
       <div className="rounded-2xl border border-primary/15 bg-secondary/60 p-4 text-sm leading-6 text-secondary-foreground">
         Before writing, we’ll share the family surname, motto and description; relative names and
-        recorded life dates and places; clan names and notes; ethnic-group labels; and family praise
-        poetry with Lovable AI. We do not send biographies, photos, audio, or documents.
+        recorded life dates and places; clan and praise names, clan notes and languages; cultural
+        groups; and family praise poetry with Lovable AI. We do not send biographies, photos, audio,
+        or documents.
       </div>
       <div className="space-y-2">
         <Label htmlFor="story-title">Story title</Label>
         <Input
           id="story-title"
           value={title}
+          maxLength={200}
           onChange={(event) => setTitle(event.target.value)}
           className="h-12 rounded-xl"
         />

@@ -1,7 +1,18 @@
+// @vitest-environment node
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  certaintyLevels,
+  clanAffiliationTypes,
+  countries,
+  languages,
+  parentageTypes,
+  unionStatuses,
+  unionTypes,
+} from "@/lib/heritage-data";
 
 // Runs the project's real migrations in an in-memory Postgres, so these tests
 // exercise the same access rules and triggers as the live database.
@@ -11,13 +22,15 @@ const familyA = "aaaaaaaa-0000-4000-8000-000000000001";
 const familyB = "bbbbbbbb-0000-4000-8000-000000000002";
 const owner = "11111111-0000-4000-8000-000000000001";
 const editor = "22222222-0000-4000-8000-000000000002";
+const viewer = "33333333-0000-4000-8000-000000000003";
+const outsider = "44444444-0000-4000-8000-000000000004";
 
 // The parts of the hosted platform that the migrations refer to.
 const platform = `
   CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
-  CREATE SCHEMA auth; CREATE SCHEMA storage;
+  CREATE SCHEMA auth; CREATE SCHEMA storage; CREATE SCHEMA extensions;
   CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb DEFAULT '{}');
-  CREATE TABLE storage.objects (id uuid, bucket_id text, name text, owner uuid);
+  CREATE TABLE storage.objects (id uuid, bucket_id text, name text, owner uuid, metadata jsonb);
   CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE
     AS $$ SELECT COALESCE(NULLIF(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
   CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE
@@ -25,46 +38,81 @@ const platform = `
   GRANT USAGE ON SCHEMA auth, storage, public TO anon, authenticated, service_role;
 `;
 
-const records: { table: string; author?: "created_by" | "contributor_id"; insert: string }[] = [
-  { table: "persons", insert: "(family_id, full_name) VALUES ($1, 'Test')" },
+type FamilyRecord = {
+  table: string;
+  author?: "created_by" | "uploaded_by";
+  /** Text column an Editor changes, when the table has one. */
+  text?: string;
+  columns: string;
+  /** Values after family_id and, when credited, the author. `person()` etc. read earlier rows. */
+  values: string;
+};
+
+const firstOf = (table: string) =>
+  `(SELECT id FROM public.${table} WHERE family_id = $1 ORDER BY created_at, id LIMIT 1)`;
+const lastPerson = "(SELECT id FROM public.persons WHERE family_id = $1 AND full_name = 'Child')";
+const firstPerson = "(SELECT id FROM public.persons WHERE family_id = $1 AND full_name = 'Parent')";
+
+const records: FamilyRecord[] = [
+  { table: "clan_profiles", text: "clan_name", columns: "clan_name", values: "'Test'" },
   {
-    table: "relationships",
-    insert: `(family_id, person_id, related_person_id, relationship_type)
-      SELECT $1, min(id::text)::uuid, max(id::text)::uuid, 'parent' FROM public.persons WHERE family_id = $1`,
+    table: "clan_surname_variants",
+    text: "surname_variant",
+    columns: "clan_profile_id, surname_variant",
+    values: `${firstOf("clan_profiles")}, 'Test'`,
   },
-  { table: "clan_profiles", insert: "(family_id, clan_name) VALUES ($1, 'Test')" },
+  {
+    table: "person_clan_affiliations",
+    columns: "person_id, clan_profile_id, affiliation_type_code",
+    values: `${firstPerson}, ${firstOf("clan_profiles")}, 'paternal'`,
+  },
+  {
+    table: "person_cultural_affiliations",
+    columns: "person_id, affiliation_label, language_code",
+    values: `${firstPerson}, 'Pedi / Sepedi', 'nso'`,
+  },
+  { table: "unions", text: "notes", columns: "union_type_code", values: "'customary_marriage'" },
+  {
+    table: "parent_child_links",
+    text: "source_notes",
+    columns: "parent_person_id, child_person_id",
+    values: `${firstPerson}, ${lastPerson}`,
+  },
+  { table: "albums", author: "created_by", text: "title", columns: "title", values: "'Test'" },
+  {
+    table: "media",
+    author: "uploaded_by",
+    text: "caption",
+    columns: "media_type, web_storage_path",
+    values: "'photo', 'a.jpg'",
+  },
   {
     table: "praise_poetry",
     author: "created_by",
-    insert:
-      "(family_id, created_by, title, poetry_type, content) VALUES ($1, $2, 'Test', 'dithoko', 'Test')",
-  },
-  {
-    table: "albums",
-    author: "created_by",
-    insert: "(family_id, created_by, title) VALUES ($1, $2, 'Test')",
-  },
-  {
-    table: "media",
-    author: "contributor_id",
-    insert:
-      "(family_id, contributor_id, title, media_type, storage_path) VALUES ($1, $2, 'Test', 'photo', 'a.jpg')",
+    text: "title",
+    columns: "title, poetry_type, vernacular_text",
+    values: "'Test', 'dithoko', 'Test'",
   },
   {
     table: "oral_histories",
-    author: "contributor_id",
-    insert: "(family_id, contributor_id, title) VALUES ($1, $2, 'Test')",
+    author: "created_by",
+    text: "title",
+    columns: "title",
+    values: "'Test'",
   },
   {
     table: "timeline_events",
     author: "created_by",
-    insert:
-      "(family_id, created_by, title, event_type, event_date) VALUES ($1, $2, 'Test', 'milestone', '2000-01-01')",
+    text: "title",
+    columns: "title, event_type, event_year",
+    values: "'Test', 'milestone', 2000",
   },
   {
     table: "family_stories",
     author: "created_by",
-    insert: "(family_id, created_by, title, story_content) VALUES ($1, $2, 'Test', 'Test')",
+    text: "title",
+    columns: "title, story_content",
+    values: "'Test', 'Test'",
   },
 ];
 
@@ -79,33 +127,52 @@ async function signInAs(userId: string) {
   await db.exec("SET ROLE authenticated");
 }
 
+async function addPeople(familyId: string, ...names: string[]) {
+  const { rows } = await db.query<{ id: string }>(
+    "INSERT INTO persons (family_id, full_name) SELECT $1, unnest($2::text[]) RETURNING id",
+    [familyId, names],
+  );
+  return rows.map((row) => row.id);
+}
+
+const linkParent = (parent: string, child: string, familyId = familyA) =>
+  db.query<{ id: string }>(
+    "INSERT INTO parent_child_links (family_id, parent_person_id, child_person_id) VALUES ($1, $2, $3) RETURNING id",
+    [familyId, parent, child],
+  );
+
+const count = async (sql: string, values: unknown[] = []) =>
+  Number((await db.query<{ n: number }>(`SELECT count(*) AS n FROM ${sql}`, values)).rows[0]?.n);
+
 beforeAll(async () => {
-  db = new PGlite();
+  db = new PGlite({ extensions: { pg_trgm } });
   await db.exec(platform);
   for (const file of readdirSync(migrationsDir)
     .filter((name) => name.endsWith(".sql"))
     .sort()) {
     await db.exec(readFileSync(path.join(migrationsDir, file), "utf8"));
   }
-  await db.query("INSERT INTO auth.users (id, email) VALUES ($1, 'o@test'), ($2, 'e@test')", [
-    owner,
-    editor,
-  ]);
+  await db.query(
+    "INSERT INTO auth.users (id, email) VALUES ($1, 'o@test'), ($2, 'e@test'), ($3, 'v@test'), ($4, 'x@test')",
+    [owner, editor, viewer, outsider],
+  );
   for (const familyId of [familyA, familyB]) {
     await db.query("INSERT INTO families (id, created_by, surname) VALUES ($1, $2, 'Original')", [
       familyId,
       owner,
     ]);
     await db.query(
-      "INSERT INTO family_roles (family_id, user_id, role) VALUES ($1, $2, 'owner'), ($1, $3, 'editor')",
-      [familyId, owner, editor],
+      `INSERT INTO family_roles (family_id, user_id, role)
+       VALUES ($1, $2, 'owner'), ($1, $3, 'editor'), ($1, $4, 'viewer')`,
+      [familyId, owner, editor, viewer],
     );
   }
-  await db.query("INSERT INTO persons (family_id, full_name) VALUES ($1, 'Another')", [familyA]);
   await signInAs(owner);
-  for (const { table, author, insert } of records) {
+  recordIds["persons"] = (await addPeople(familyA, "Parent", "Child"))[0] ?? "";
+  for (const { table, author, columns, values } of records) {
     const { rows } = await db.query<{ id: string }>(
-      `INSERT INTO public.${table} ${insert} RETURNING id`,
+      `INSERT INTO public.${table} (family_id, ${author ? `${author}, ` : ""}${columns})
+       VALUES ($1, ${author ? "$2, " : ""}${values}) RETURNING id`,
       author ? [familyA, owner] : [familyA],
     );
     recordIds[table] = rows[0]?.id ?? "";
@@ -115,7 +182,7 @@ beforeAll(async () => {
 afterAll(() => db.close());
 
 describe("family record rules in the database", () => {
-  it.each(records)(
+  it.each([{ table: "persons" }, ...records])(
     "stops an Editor of two families moving $table between them",
     async ({ table }) => {
       await signInAs(editor);
@@ -130,21 +197,33 @@ describe("family record rules in the database", () => {
 
   it.each(records.filter((record) => record.author))(
     "keeps the original contributor when an Editor updates $table",
-    async ({ table, author }) => {
+    async ({ table, author, text }) => {
       await signInAs(editor);
       const { rows } = await db.query(
-        `UPDATE public.${table} SET title = 'Edited', family_id = $1, ${author} = $2 WHERE id = $3
-         RETURNING title, ${author} AS author`,
+        `UPDATE public.${table} SET ${text} = 'Edited', family_id = $1, ${author} = $2 WHERE id = $3
+         RETURNING ${text} AS text, ${author} AS author`,
         [familyA, editor, recordIds[table]],
       );
-      expect(rows).toEqual([{ title: "Edited", author: owner }]);
+      expect(rows).toEqual([{ text: "Edited", author: owner }]);
+    },
+  );
+
+  it.each([{ table: "persons" }, ...records])(
+    "hides $table from people outside the family and stops a Viewer removing it",
+    async ({ table }) => {
+      await signInAs(outsider);
+      expect(await count(`public.${table}`)).toBe(0);
+      await signInAs(viewer);
+      expect(await count(`public.${table} WHERE id = $1`, [recordIds[table]])).toBe(1);
+      await db.query(`DELETE FROM public.${table} WHERE id = $1`, [recordIds[table]]);
+      expect(await count(`public.${table} WHERE id = $1`, [recordIds[table]])).toBe(1);
     },
   );
 
   it("lets only the Owner change the family's name, motto, note and cover", async () => {
     const change = (surname: string) =>
       db.query(
-        `UPDATE families SET surname = $1, motto = $1, description = $1, cover_image_url = $1
+        `UPDATE families SET surname = $1, motto = $1, description = $1, cover_storage_path = $1
          WHERE id = $2 RETURNING surname`,
         [surname, familyA],
       );
@@ -177,114 +256,302 @@ describe("family record rules in the database", () => {
     expect(rows).toEqual([{ family: familyA }]);
   });
 
-  it("rejects circular ancestry on insert and update, including child-direction edges", async () => {
+  it("rejects circular ancestry on insert and update", async () => {
     await signInAs(editor);
-    const { rows: people } = await db.query<{ id: string }>(
-      "INSERT INTO persons (family_id, full_name) VALUES ($1, 'Grandparent'), ($1, 'Parent'), ($1, 'Grandchild') RETURNING id",
-      [familyA],
-    );
-    const g = people[0]!.id,
-      p = people[1]!.id,
-      c = people[2]!.id;
-    await db.query(
-      "INSERT INTO relationships (family_id,person_id,related_person_id,relationship_type) VALUES ($1,$2,$3,'parent'),($1,$4,$3,'child')",
-      [familyA, g, p, c],
-    );
+    const [grandparent = "", parent = "", child = ""] = await addPeople(familyA, "G", "P", "C");
+    await linkParent(grandparent, parent);
+    const { rows } = await linkParent(parent, child);
+    await expect(linkParent(child, grandparent)).rejects.toThrow("circular ancestry");
     await expect(
       db.query(
-        "INSERT INTO relationships (family_id,person_id,related_person_id,relationship_type) VALUES ($1,$2,$3,'parent')",
-        [familyA, c, g],
+        "UPDATE parent_child_links SET parent_person_id = $1, child_person_id = $2 WHERE id = $3",
+        [parent, grandparent, rows[0]?.id],
       ),
-    ).rejects.toThrow("circular ancestry");
-    await expect(
-      db.query(
-        "INSERT INTO relationships (family_id,person_id,related_person_id,relationship_type) VALUES ($1,$2,$3,'child')",
-        [familyA, g, c],
-      ),
-    ).rejects.toThrow("circular ancestry");
-    const { rows } = await db.query<{ id: string }>(
-      "INSERT INTO relationships (family_id,person_id,related_person_id,relationship_type,relationship_subtype) VALUES ($1,$2,$3,'spouse','former_spouse') RETURNING id",
-      [familyA, c, g],
-    );
-    await expect(
-      db.query("UPDATE relationships SET relationship_type='parent' WHERE id=$1", [rows[0]!.id]),
     ).rejects.toThrow("circular ancestry");
   });
 
-  it.each(["biological", "adoptive", "step", "foster", "guardian"])(
-    "adds a %s parent without overwriting another link",
-    async (subtype) => {
-      await signInAs(editor);
-      const { rows } = await db.query<{ id: string }>(
-        "INSERT INTO persons (family_id,full_name) VALUES ($1,'Parent'),($1,'Child') RETURNING id",
-        [familyA],
-      );
-      const { rows: links } = await db.query(
-        "INSERT INTO relationships (family_id,person_id,related_person_id,relationship_type,relationship_subtype,certainty,notes) VALUES ($1,$2,$3,'parent','biological','confirmed',''),($1,$2,$3,'parent',$4,'oral_tradition','Remembered') RETURNING relationship_subtype, certainty, notes",
-        [familyA, rows[0]!.id, rows[1]!.id, subtype],
-      );
-      expect(links).toEqual([
-        { relationship_subtype: "biological", certainty: "confirmed", notes: "" },
-        { relationship_subtype: subtype, certainty: "oral_tradition", notes: "Remembered" },
-      ]);
-    },
-  );
-
-  it("lets Editors remove a link, not a person, while Viewers cannot remove links", async () => {
+  it("links a parent and child once, keeps parentage details, and refuses self-links", async () => {
     await signInAs(editor);
-    const id = recordIds["relationships"]!;
-    const { rows: endpoints } = await db.query<{ person_id: string; related_person_id: string }>(
-      "SELECT person_id,related_person_id FROM relationships WHERE id=$1",
+    const [birth = "", adoptive = "", child = ""] = await addPeople(familyA, "B", "A", "C");
+    await linkParent(birth, child);
+    const { rows } = await db.query(
+      `INSERT INTO parent_child_links
+         (family_id, parent_person_id, child_person_id, parentage_type_code, certainty_code, source_notes)
+       VALUES ($1, $2, $3, 'adoptive', 'disputed', 'Remembered')
+       RETURNING parentage_type_code, certainty_code, source_notes`,
+      [familyA, adoptive, child],
+    );
+    expect(rows).toEqual([
+      { parentage_type_code: "adoptive", certainty_code: "disputed", source_notes: "Remembered" },
+    ]);
+    await expect(linkParent(birth, child)).rejects.toThrow("duplicate key");
+    await expect(linkParent(child, child)).rejects.toThrow("their own ancestor");
+  });
+
+  it("refuses links to people of another family", async () => {
+    await signInAs(editor);
+    const [here = ""] = await addPeople(familyA, "Here");
+    const [there = ""] = await addPeople(familyB, "There");
+    await expect(linkParent(here, there)).rejects.toThrow("foreign key");
+    await expect(
+      db.query("SELECT create_union($1, $2, $3)", [familyA, here, there]),
+    ).rejects.toThrow("foreign key");
+  });
+
+  it("places a child only in a union its parent belongs to", async () => {
+    await signInAs(editor);
+    const [mother = "", father = "", child = "", other = ""] = await addPeople(familyA, ..."MFCO");
+    const { rows } = await db.query<{ id: string }>("SELECT create_union($1, $2, $3) AS id", [
+      familyA,
+      mother,
+      father,
+    ]);
+    const union = rows[0]?.id;
+    const place = (parent: string) =>
+      db.query(
+        "INSERT INTO parent_child_links (family_id, parent_person_id, child_person_id, union_id) VALUES ($1, $2, $3, $4)",
+        [familyA, parent, child, union],
+      );
+    await place(mother);
+    await expect(place(other)).rejects.toThrow("parent_in_union");
+
+    // Removing the union keeps the people and the parent link.
+    await db.query("DELETE FROM unions WHERE id = $1", [union]);
+    const { rows: links } = await db.query(
+      "SELECT union_id FROM parent_child_links WHERE child_person_id = $1",
+      [child],
+    );
+    expect(links).toEqual([{ union_id: null }]);
+  });
+
+  it("lets Editors remove a link but only Owners delete a person", async () => {
+    await signInAs(editor);
+    const [first = "", second = "", child = ""] = await addPeople(familyA, "1", "2", "3");
+    const { rows } = await linkParent(first, child);
+    await db.query("SELECT create_union($1, $2, $3)", [familyA, first, second]);
+    const remove = (table: string, id: string | undefined) =>
+      db.query(`DELETE FROM ${table} WHERE id = $1 RETURNING id`, [id]);
+    await signInAs(viewer);
+    expect((await remove("parent_child_links", rows[0]?.id)).rows).toEqual([]);
+    await signInAs(editor);
+    expect((await remove("parent_child_links", rows[0]?.id)).rows).toHaveLength(1);
+    expect(await count("persons WHERE id = ANY($1)", [[first, child]])).toBe(2);
+    expect((await remove("persons", first)).rows).toEqual([]);
+
+    await signInAs(owner);
+    expect((await remove("persons", first)).rows).toHaveLength(1);
+    // Their partnership goes with them; the partner stays.
+    expect(await count("union_partners WHERE person_id = $1", [second])).toBe(0);
+    expect(await count("persons WHERE id = $1", [second])).toBe(1);
+  });
+
+  it("refuses a death date for someone marked as living", async () => {
+    await signInAs(editor);
+    await expect(
+      db.query(
+        "INSERT INTO persons (family_id, full_name, is_living, death_year) VALUES ($1, 'X', true, 1990)",
+        [familyA],
+      ),
+    ).rejects.toThrow("living_has_no_death_date");
+  });
+
+  it("works out how exact a date is and where it sorts", async () => {
+    await signInAs(editor);
+    const { rows } = await db.query(
+      `INSERT INTO timeline_events (family_id, created_by, title, event_type, event_year, event_month, event_day, date_precision_code)
+       VALUES ($1, $2, 'a', 'milestone', 1977, 9, 19, 'unknown'), ($1, $2, 'b', 'milestone', 1977, 9, NULL, 'unknown'),
+              ($1, $2, 'c', 'milestone', 1970, NULL, NULL, 'decade'), ($1, $2, 'd', 'milestone', NULL, NULL, NULL, 'exact')
+       RETURNING date_precision_code AS precision, sort_date::text AS sort`,
+      [familyA, editor],
+    );
+    expect(rows).toEqual([
+      { precision: "exact", sort: "1977-09-19" },
+      { precision: "month", sort: "1977-09-01" },
+      { precision: "decade", sort: "1970-01-01" },
+      { precision: "unknown", sort: null },
+    ]);
+  });
+
+  it.each([
+    ["turned 18 yesterday", "is_living, birth_year, birth_month, birth_day", -1, false],
+    ["turns 18 tomorrow", "is_living, birth_year, birth_month, birth_day", 1, true],
+  ])("counts someone who %s correctly", async (_name, columns, offset, minor) => {
+    await signInAs(editor);
+    const { rows } = await db.query<{ id: string }>(
+      `WITH b AS (SELECT (CURRENT_DATE + $2::int - interval '18 years')::date AS d)
+       INSERT INTO persons (family_id, full_name, ${columns})
+       SELECT $1, 'X', true, extract(year FROM d), extract(month FROM d), extract(day FROM d) FROM b RETURNING id`,
+      [familyA, offset],
+    );
+    const { rows: answer } = await db.query("SELECT is_person_minor($1) AS minor", [rows[0]?.id]);
+    expect(answer).toEqual([{ minor }]);
+  });
+
+  it.each([
+    ["only this year minus 18 is known", "is_living, birth_year", "true, year - 18", "if-dec-31"],
+    ["the birth year is unknown", "is_living", "true", true],
+    ["an adult is overridden as a minor", "birth_year, minor_override", "1950, true", true],
+    ["a child is overridden as an adult", "birth_year, minor_override", "year - 5, false", false],
+    ["a child has died", "is_living, birth_year", "false, year - 5", false],
+    ["the decade is long ago", "birth_year, birth_precision_code", "1950, 'decade'", false],
+  ])("answers cautiously when %s", async (_name, columns, values, expected) => {
+    await signInAs(editor);
+    const { rows } = await db.query<{ minor: boolean; last_day: boolean }>(
+      `WITH now_year AS (SELECT extract(year FROM CURRENT_DATE)::int AS year),
+       added AS (INSERT INTO persons (family_id, full_name, ${columns}) SELECT $1, 'X', ${values} FROM now_year RETURNING id)
+       SELECT id FROM added`,
+      [familyA],
+    );
+    const id = (rows[0] as unknown as { id: string }).id;
+    const { rows: answer } = await db.query<{ minor: boolean; year_over: boolean }>(
+      "SELECT is_person_minor($1) AS minor, to_char(CURRENT_DATE, 'MMDD') = '1231' AS year_over",
       [id],
     );
-    await db.exec("RESET ROLE");
-    const viewer = "33333333-0000-4000-8000-000000000003";
-    await db.query("INSERT INTO auth.users(id,email) VALUES ($1,'v@test')", [viewer]);
-    await db.query("INSERT INTO family_roles(family_id,user_id,role) VALUES ($1,$2,'viewer')", [
-      familyA,
-      viewer,
-    ]);
-    await signInAs(viewer);
-    expect(
-      (await db.query("DELETE FROM relationships WHERE id=$1 RETURNING id", [id])).rows,
-    ).toEqual([]);
-    await signInAs(editor);
-    expect(
-      (await db.query("DELETE FROM relationships WHERE id=$1 RETURNING id", [id])).rows,
-    ).toEqual([{ id }]);
-    const a = endpoints[0]!.person_id,
-      b = endpoints[0]!.related_person_id;
-    expect(
-      (await db.query("SELECT id FROM persons WHERE id IN ($1,$2)", [a, b])).rows,
-    ).toHaveLength(2);
-    expect((await db.query("DELETE FROM persons WHERE id=$1 RETURNING id", [a])).rows).toEqual([]);
-    await signInAs(owner);
-    expect((await db.query("DELETE FROM persons WHERE id=$1 RETURNING id", [a])).rows).toEqual([
-      { id: a },
-    ]);
+    expect(answer[0]?.minor).toBe(expected === "if-dec-31" ? !answer[0]?.year_over : expected);
   });
 
-  it("rejects self-links and endpoints from another family", async () => {
+  it("creates a family, its Owner and the creator's person together", async () => {
+    // An account whose profile went missing still gets one.
+    await db.exec("RESET ROLE");
+    await db.query("DELETE FROM profiles WHERE id = $1", [outsider]);
+    await signInAs(outsider);
+    await expect(
+      db.query("INSERT INTO families (created_by, surname) VALUES ($1, 'Direct')", [outsider]),
+    ).rejects.toThrow("permission denied");
+    const { rows } = await db.query<{ id: string }>(
+      "SELECT create_family_space(p_surname => 'Molefe', p_self_name => 'Neo', p_country_code => 'BW', p_birth_date => '1990-02-03') AS id",
+    );
+    const id = rows[0]?.id;
+    const { rows: family } = await db.query(
+      `SELECT f.country_code, r.role, p.full_name, p.birth_sort_date::text AS born
+         FROM families f JOIN family_roles r ON r.family_id = f.id JOIN persons p ON p.family_id = f.id WHERE f.id = $1`,
+      [id],
+    );
+    expect(family).toEqual([
+      { country_code: "BW", role: "owner", full_name: "Neo", born: "1990-02-03" },
+    ]);
+    expect(await count("profiles WHERE id = $1", [outsider])).toBe(1);
+
+    // Access comes from the role alone: without it, having created the family shows nothing.
+    await db.exec("RESET ROLE");
+    await db.query("DELETE FROM family_roles WHERE family_id = $1", [id]);
+    await signInAs(outsider);
+    expect(await count("families WHERE id = $1", [id])).toBe(0);
+  });
+
+  it("accepts an invitation once", async () => {
+    await signInAs(owner);
+    const { rows } = await db.query<{ token: string }>(
+      "INSERT INTO family_invites (family_id, created_by, role) VALUES ($1, $2, 'editor') RETURNING token",
+      [familyA, owner],
+    );
+    await signInAs(outsider);
+    const accept = () =>
+      db.query("SELECT family_id, role FROM accept_family_invite($1)", [rows[0]?.token]);
+    expect((await accept()).rows).toEqual([{ family_id: familyA, role: "editor" }]);
+    await expect(accept()).rejects.toThrow("already used");
+    await db.exec("RESET ROLE");
+    await db.query("DELETE FROM family_roles WHERE user_id = $1", [outsider]);
+  });
+
+  it("saves a person with a shared clan, and changes only the fields given", async () => {
     await signInAs(editor);
-    const { rows: a } = await db.query<{ id: string }>(
-      "INSERT INTO persons(family_id,full_name) VALUES ($1,'A') RETURNING id",
-      [familyA],
+    const save = async (person: object, id: string | null, clan: string) =>
+      (
+        await db.query<{ id: string }>(
+          "SELECT save_person($1, $2, $3, $4, 'maternal', 'Zulu', 'zu') AS id",
+          [familyA, person, id, clan],
+        )
+      ).rows[0]?.id;
+    const first = await save({ full_name: "Lerato", birth_year: 1950 }, null, "Bakoena");
+    await save({ full_name: "Thabo" }, null, " bakoena ");
+    expect(await count("clan_profiles WHERE lower(clan_name) = 'bakoena'")).toBe(1);
+    await save({ full_name: "Lerato M" }, first ?? "", "");
+    const { rows } = await db.query(
+      `SELECT full_name, birth_year, (SELECT count(*)::int FROM person_clan_affiliations a WHERE a.person_id = p.id) AS clans
+         FROM persons p WHERE id = $1`,
+      [first],
     );
-    const { rows: b } = await db.query<{ id: string }>(
-      "INSERT INTO persons(family_id,full_name) VALUES ($1,'B') RETURNING id",
-      [familyB],
-    );
+    expect(rows).toEqual([{ full_name: "Lerato M", birth_year: 1950, clans: 0 }]);
+    await signInAs(viewer);
+    await expect(save({ full_name: "No" }, first ?? "", "")).rejects.toThrow("not saved");
+  });
+
+  it("saves a recording with its oral history, or neither", async () => {
+    await signInAs(editor);
+    const [person = ""] = await addPeople(familyA, "Gogo");
+    const save = (tagged: string) =>
+      db.query(
+        "SELECT save_memory($1, 'audio', $2, 'Gogo speaks', 'audio/mpeg', 10, '', $3, NULL, '1999-05-01')",
+        [familyA, `${familyA}/${tagged}.mp3`, tagged],
+      );
+    await save(person);
+    expect(await count("oral_history_persons WHERE person_id = $1", [person])).toBe(1);
+    expect(await count("media_person_tags WHERE person_id = $1", [person])).toBe(1);
+    const [stranger = ""] = await addPeople(familyB, "Stranger");
+    await expect(save(stranger)).rejects.toThrow("foreign key");
+    expect(await count("media WHERE web_storage_path LIKE $1", [`%${stranger}%`])).toBe(0);
+  });
+
+  it("logs changes for the Owner only, and nobody can write the log", async () => {
+    await signInAs(editor);
+    const [person = ""] = await addPeople(familyA, "Naledi");
+    expect(await count("audit_logs")).toBe(0);
     await expect(
       db.query(
-        "INSERT INTO relationships(family_id,person_id,related_person_id,relationship_type) VALUES ($1,$2,$2,'parent')",
-        [familyA, a[0]!.id],
+        "INSERT INTO audit_logs (family_id, table_name, record_id, action) VALUES ($1, 'persons', $2, 'delete')",
+        [familyA, person],
       ),
-    ).rejects.toThrow("different");
-    await expect(
-      db.query(
-        "INSERT INTO relationships(family_id,person_id,related_person_id,relationship_type) VALUES ($1,$2,$3,'parent')",
-        [familyA, a[0]!.id, b[0]!.id],
-      ),
-    ).rejects.toThrow("from this family");
+    ).rejects.toThrow("permission denied");
+    await signInAs(owner);
+    const { rows } = await db.query(
+      "SELECT actor_user_id AS actor, action, summary FROM audit_logs WHERE record_id = $1",
+      [person],
+    );
+    expect(rows).toEqual([{ actor: editor, action: "insert", summary: "Added Naledi" }]);
+  });
+
+  it("deletes a whole family with everything in it", async () => {
+    await signInAs(owner);
+    await db.query("DELETE FROM families WHERE id = $1", [familyA]);
+    await db.exec("RESET ROLE");
+    for (const { table } of records)
+      expect(await count(`public.${table} WHERE family_id = $1`, [familyA])).toBe(0);
+    expect(await count("audit_logs WHERE family_id = $1", [familyA])).toBe(0);
+  });
+
+  it("keeps lookup lists readable but not changeable", async () => {
+    await signInAs(viewer);
+    expect(await count("jurisdictions WHERE minor_age_threshold = 18")).toBe(10);
+    await expect(db.query("DELETE FROM languages")).rejects.toThrow("permission denied");
+  });
+
+  it.each([
+    ["parentage_types", "code", parentageTypes],
+    ["union_types", "code", unionTypes],
+    ["union_statuses", "code", unionStatuses],
+    ["certainty_levels", "code", certaintyLevels],
+    ["clan_affiliation_types", "code", clanAffiliationTypes.map(([code]) => code)],
+    ["languages", "code", languages.map(([code]) => code)],
+    ["jurisdictions", "country_code", countries.map(([code]) => code)],
+  ])("offers exactly the choices saved in %s", async (table, column, offered) => {
+    await signInAs(viewer);
+    const { rows } = await db.query<{ code: string }>(`SELECT ${column} AS code FROM ${table}`);
+    expect(rows.map((row) => row.code).sort()).toEqual([...offered].sort());
+  });
+
+  it("protects every table with access rules and pins every privileged function", async () => {
+    await db.exec("RESET ROLE");
+    const { rows: open } = await db.query(
+      `SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+         AND (NOT c.relrowsecurity OR NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid)
+              OR has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE'))`,
+    );
+    expect(open).toEqual([]);
+    const { rows: loose } = await db.query(
+      `SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosecdef
+         AND NOT EXISTS (SELECT 1 FROM unnest(proconfig) c WHERE c LIKE 'search_path=%')`,
+    );
+    expect(loose).toEqual([]);
   });
 });

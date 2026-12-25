@@ -9,36 +9,45 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Database } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  ancestrySubtypes,
-  partnerSubtypes,
+  birthOf,
+  certaintyLevels,
+  clanAffiliationTypes,
+  countries,
+  dateFieldParts,
+  dateFieldValue,
+  deathOf,
+  formatHeritageDate,
+  languages,
+  parentageTypes,
   relationshipDetailLabel,
+  unionStatuses,
+  unionTypes,
   wouldCreateAncestryCycle,
+  type FamilyLink,
+  type Person,
 } from "@/lib/heritage-data";
 
-type Person = Database["public"]["Tables"]["persons"]["Row"];
-type Relationship = Database["public"]["Tables"]["relationships"]["Row"];
 type Clan = Database["public"]["Tables"]["clan_profiles"]["Row"];
-type Family = Database["public"]["Tables"]["families"]["Row"];
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
-type PersonDraft = Database["public"]["Tables"]["persons"]["Insert"];
+type PersonDraft = Partial<Database["public"]["Tables"]["persons"]["Insert"]>;
 type UploadResult = { added: number; skipped: number };
 
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 const controlClass =
   "min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring";
-const ethnicGroups = [
-  ["pedi", "Pedi / Sepedi"],
-  ["tswana", "Tswana"],
-  ["zulu", "Zulu"],
-  ["xhosa", "Xhosa"],
-  ["venda", "Venda"],
-  ["tsonga", "Tsonga"],
-  ["sotho", "Sotho"],
-  ["ndebele", "Ndebele"],
-  ["swati", "Swati"],
-  ["other", "Another group"],
-] as const;
+// Each cultural group with the language usually spoken in it.
+const culturalGroups: Record<string, string> = {
+  "Pedi / Sepedi": "nso",
+  Tswana: "tn",
+  Zulu: "zu",
+  Xhosa: "xh",
+  Venda: "ve",
+  Tsonga: "ts",
+  Sotho: "st",
+  Ndebele: "nr",
+  Swati: "ss",
+};
 
 export function FormError({ message }: { message: string }) {
   return message ? (
@@ -100,7 +109,7 @@ async function saveCover(familyId: string, file: File): Promise<string | null> {
   if (uploadError) return "The photo could not be uploaded.";
   const { error: coverError } = await supabase
     .from("families")
-    .update({ cover_image_url: storagePath })
+    .update({ cover_storage_path: storagePath })
     .eq("id", familyId);
   if (coverError) {
     await supabase.storage.from("heritage-media").remove([storagePath]);
@@ -121,7 +130,8 @@ export function NewFamilyForm({
   const [description, setDescription] = useState("");
   const [fullName, setFullName] = useState(profileName);
   const [birthDate, setBirthDate] = useState("");
-  const [homeVillage, setHomeVillage] = useState("");
+  const [birthPlace, setBirthPlace] = useState("");
+  const [country, setCountry] = useState("ZA");
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   const mutation = useMutation({
@@ -132,7 +142,8 @@ export function NewFamilyForm({
         p_description: description.trim(),
         p_self_name: fullName.trim(),
         ...(birthDate ? { p_birth_date: birthDate } : {}),
-        p_home_village: homeVillage.trim(),
+        p_birth_place: birthPlace.trim(),
+        p_country_code: country,
       });
       if (createError || !familyId) throw createError ?? new Error("No family was returned");
       return { familyId, coverProblem: coverFile ? await saveCover(familyId, coverFile) : null };
@@ -186,16 +197,30 @@ export function NewFamilyForm({
             className="h-12 rounded-xl"
           />
         </Field>
-        <Field label="Home village or place" htmlFor="family-village">
+        <Field label="Your birthplace or home village" htmlFor="family-village">
           <Input
             id="family-village"
-            value={homeVillage}
-            onChange={(event) => setHomeVillage(event.target.value)}
+            value={birthPlace}
+            onChange={(event) => setBirthPlace(event.target.value)}
             placeholder="Optional"
             className="h-12 rounded-xl"
           />
         </Field>
       </div>
+      <Field label="Your family’s country" htmlFor="family-country">
+        <select
+          id="family-country"
+          value={country}
+          onChange={(event) => setCountry(event.target.value)}
+          className={controlClass}
+        >
+          {countries.map(([value, name]) => (
+            <option key={value} value={value}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </Field>
       <Field label="A family saying or motto" htmlFor="family-motto">
         <Input
           id="family-motto"
@@ -236,47 +261,71 @@ export function NewFamilyForm({
 export function PersonForm({
   familyId,
   person,
+  clanNames,
   onSaved,
 }: {
   familyId: string;
   person?: Person;
+  clanNames: string[];
   onSaved: () => void;
 }) {
+  const savedBirth = person ? birthOf(person) : null;
+  const savedDeath = person ? deathOf(person) : null;
+  const savedBirthField = savedBirth ? dateFieldValue(savedBirth) : "";
+  const savedDeathField = savedDeath ? dateFieldValue(savedDeath) : "";
   const [fullName, setFullName] = useState(person?.full_name ?? "");
   const [surname, setSurname] = useState(person?.surname ?? "");
   const [gender, setGender] = useState(person?.gender ?? "unspecified");
-  const [birthDate, setBirthDate] = useState(person?.birth_date ?? "");
-  const [deathDate, setDeathDate] = useState(person?.death_date ?? "");
-  const [homeVillage, setHomeVillage] = useState(person?.home_village ?? "");
-  const [townCity, setTownCity] = useState(person?.town_city ?? "");
-  const [province, setProvince] = useState(person?.province ?? "");
+  const [birthDate, setBirthDate] = useState(savedBirthField);
+  const [passedAway, setPassedAway] = useState(person ? !person.is_living : false);
+  const [deathDate, setDeathDate] = useState(savedDeathField);
+  const [birthPlace, setBirthPlace] = useState(person?.birth_place ?? "");
   const [biography, setBiography] = useState(person?.biography ?? "");
   const [clanName, setClanName] = useState(person?.clan_name ?? "");
-  const [clanDescription, setClanDescription] = useState(person?.clan_description ?? "");
+  const [clanType, setClanType] = useState(person?.clan_affiliation_type ?? "");
   const [praiseName, setPraiseName] = useState(person?.praise_name ?? "");
-  const [ethnicGroup, setEthnicGroup] = useState(person?.ethnic_group ?? "other");
+  const [culturalGroup, setCulturalGroup] = useState(person?.cultural_label ?? "");
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
+      const birth = dateFieldParts(birthDate);
+      const death = dateFieldParts(passedAway ? deathDate : "");
       const draft: PersonDraft = {
-        family_id: familyId,
         full_name: fullName.trim(),
         surname: surname.trim(),
         gender,
-        birth_date: birthDate || null,
-        death_date: deathDate || null,
-        home_village: homeVillage.trim(),
-        town_city: townCity.trim(),
-        province: province.trim(),
+        is_living: !passedAway,
+        birth_place: birthPlace.trim(),
         biography: biography.trim(),
-        clan_name: clanName.trim(),
-        clan_description: clanDescription.trim(),
         praise_name: praiseName.trim(),
-        ethnic_group: ethnicGroup,
+        // A partly known date can't be shown in the date field, so it is only replaced when changed.
+        ...(birthDate !== savedBirthField
+          ? {
+              birth_year: birth.year,
+              birth_month: birth.month,
+              birth_day: birth.day,
+              birth_precision_code: "unknown",
+            }
+          : {}),
+        ...(!passedAway || deathDate !== savedDeathField
+          ? {
+              death_year: death.year,
+              death_month: death.month,
+              death_day: death.day,
+              death_precision_code: "unknown",
+            }
+          : {}),
       };
-      const result = person
-        ? await supabase.from("persons").update(draft).eq("id", person.id)
-        : await supabase.from("persons").insert(draft);
+      const language = culturalGroups[culturalGroup];
+      const result = await supabase.rpc("save_person", {
+        p_family_id: familyId,
+        p_person: draft,
+        ...(person ? { p_person_id: person.id } : {}),
+        p_clan_name: clanName.trim(),
+        ...(clanType ? { p_clan_affiliation_type: clanType } : {}),
+        p_cultural_label: culturalGroup,
+        ...(language ? { p_cultural_language: language } : {}),
+      });
       if (result.error) throw result.error;
       return true;
     },
@@ -325,7 +374,13 @@ export function PersonForm({
         </Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Birth date" htmlFor="person-birth">
+        <Field
+          label="Birth date"
+          htmlFor="person-birth"
+          {...(savedBirth && !savedBirthField && savedBirth.year !== null
+            ? { hint: `Saved as ${formatHeritageDate(savedBirth)}` }
+            : {})}
+        >
           <Input
             id="person-birth"
             type="date"
@@ -334,51 +389,74 @@ export function PersonForm({
             className="h-12 rounded-xl"
           />
         </Field>
-        <Field label="Death date" htmlFor="person-death">
-          <Input
-            id="person-death"
-            type="date"
-            value={deathDate}
-            onChange={(event) => setDeathDate(event.target.value)}
-            className="h-12 rounded-xl"
-          />
-        </Field>
+        {passedAway && (
+          <Field
+            label="Death date (if known)"
+            htmlFor="person-death"
+            {...(savedDeath && !savedDeathField && savedDeath.year !== null
+              ? { hint: `Saved as ${formatHeritageDate(savedDeath)}` }
+              : {})}
+          >
+            <Input
+              id="person-death"
+              type="date"
+              value={deathDate}
+              onChange={(event) => setDeathDate(event.target.value)}
+              className="h-12 rounded-xl"
+            />
+          </Field>
+        )}
       </div>
+      <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+        <input
+          type="checkbox"
+          checked={passedAway}
+          onChange={(event) => setPassedAway(event.target.checked)}
+          className="size-5 accent-primary"
+        />
+        This person has passed away
+      </label>
+      <Field label="Birthplace or home village" htmlFor="person-place">
+        <Input
+          id="person-place"
+          value={birthPlace}
+          onChange={(event) => setBirthPlace(event.target.value)}
+          placeholder="Village, town, province"
+          className="h-12 rounded-xl"
+        />
+      </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Home village" htmlFor="person-village">
+        <Field label="Clan name" htmlFor="person-clan">
           <Input
-            id="person-village"
-            value={homeVillage}
-            onChange={(event) => setHomeVillage(event.target.value)}
+            id="person-clan"
+            list="person-clan-names"
+            value={clanName}
+            onChange={(event) => setClanName(event.target.value)}
             className="h-12 rounded-xl"
           />
+          <datalist id="person-clan-names">
+            {clanNames.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
         </Field>
-        <Field label="Town or city" htmlFor="person-town">
-          <Input
-            id="person-town"
-            value={townCity}
-            onChange={(event) => setTownCity(event.target.value)}
-            className="h-12 rounded-xl"
-          />
+        <Field label="How they belong to this clan" htmlFor="person-clan-type">
+          <select
+            id="person-clan-type"
+            value={clanType}
+            onChange={(event) => setClanType(event.target.value)}
+            disabled={!clanName.trim()}
+            className={controlClass}
+          >
+            <option value="">Not sure or not said</option>
+            {clanAffiliationTypes.map(([value, name]) => (
+              <option key={value} value={value}>
+                {name}
+              </option>
+            ))}
+          </select>
         </Field>
       </div>
-      <Field label="Province" htmlFor="person-province">
-        <Input
-          id="person-province"
-          value={province}
-          onChange={(event) => setProvince(event.target.value)}
-          placeholder="Optional"
-          className="h-12 rounded-xl"
-        />
-      </Field>
-      <Field label="Family or clan name" htmlFor="person-clan">
-        <Input
-          id="person-clan"
-          value={clanName}
-          onChange={(event) => setClanName(event.target.value)}
-          className="h-12 rounded-xl"
-        />
-      </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Praise name" htmlFor="person-praise">
           <Input
@@ -388,29 +466,27 @@ export function PersonForm({
             className="h-12 rounded-xl"
           />
         </Field>
-        <Field label="Ethnic group" htmlFor="person-ethnic">
+        <Field label="Cultural group" htmlFor="person-culture">
           <select
-            id="person-ethnic"
-            value={ethnicGroup}
-            onChange={(event) => setEthnicGroup(event.target.value)}
+            id="person-culture"
+            value={culturalGroup}
+            onChange={(event) => setCulturalGroup(event.target.value)}
             className={controlClass}
           >
-            {ethnicGroups.map(([value, name]) => (
-              <option key={value} value={value}>
+            <option value="">Another group or not said</option>
+            {[
+              ...new Set([
+                ...Object.keys(culturalGroups),
+                ...(person?.cultural_label ? [person.cultural_label] : []),
+              ]),
+            ].map((name) => (
+              <option key={name} value={name}>
                 {name}
               </option>
             ))}
           </select>
         </Field>
       </div>
-      <Field label="Clan or family notes" htmlFor="person-clan-notes">
-        <Textarea
-          id="person-clan-notes"
-          value={clanDescription}
-          onChange={(event) => setClanDescription(event.target.value)}
-          className="min-h-20 rounded-xl"
-        />
-      </Field>
       <Field label="Their story" htmlFor="person-bio">
         <Textarea
           id="person-bio"
@@ -428,6 +504,14 @@ export function PersonForm({
   );
 }
 
+function DetailOptions({ values }: { values: readonly string[] }) {
+  return values.map((value) => (
+    <option key={value} value={value}>
+      {relationshipDetailLabel(value)}
+    </option>
+  ));
+}
+
 export function RelationshipForm({
   familyId,
   people,
@@ -439,49 +523,78 @@ export function RelationshipForm({
   familyId: string;
   people: Person[];
   initialFirst?: string;
-  relationship?: Relationship;
-  relationships: Relationship[];
+  relationship?: FamilyLink;
+  relationships: FamilyLink[];
   onSaved: () => void;
 }) {
   const [first, setFirst] = useState(existing?.person_id ?? initialFirst ?? "");
   const [second, setSecond] = useState(existing?.related_person_id ?? "");
-  const [relationship, setRelationship] = useState(existing?.relationship_type ?? "parent");
-  const [subtype, setSubtype] = useState(existing?.relationship_subtype ?? "biological");
+  const [relationship, setRelationship] = useState<string>(existing?.relationship_type ?? "parent");
+  const [parentage, setParentage] = useState(
+    existing?.table === "parent_child_links" ? existing.subtype : "biological",
+  );
+  const [unionType, setUnionType] = useState(existing?.table === "unions" ? existing.subtype : "");
+  const [status, setStatus] = useState(existing?.status || "current");
   const [certainty, setCertainty] = useState(existing?.certainty ?? "confirmed");
   const [notes, setNotes] = useState(existing?.notes ?? "");
-  const subtypes = relationship === "spouse" ? partnerSubtypes : ancestrySubtypes;
-  const contextualSubtype = subtypes.some((value) => value === subtype)
-    ? subtype
-    : relationship === "spouse"
-      ? "spouse"
-      : "biological";
   const [error, setError] = useState("");
+  const editingUnion = existing?.table === "unions";
   const mutation = useMutation({
     mutationFn: async () => {
       if (!first || !second || first === second)
         throw new Error("Choose two different family members.");
+      if (relationship === "spouse") {
+        const result = editingUnion
+          ? await supabase
+              .from("unions")
+              .update({
+                union_type_code: unionType || null,
+                status_code: status,
+                certainty_code: certainty,
+                notes: notes.trim(),
+              })
+              .eq("id", existing.id)
+              .eq("family_id", familyId)
+              .select("id")
+          : await supabase.rpc("create_union", {
+              p_family_id: familyId,
+              p_first_person_id: first,
+              p_second_person_id: second,
+              ...(unionType ? { p_union_type: unionType } : {}),
+              p_status: status,
+              p_certainty: certainty,
+              p_notes: notes.trim(),
+            });
+        if (result.error) throw result.error;
+        if (!result.data?.length)
+          throw new Error("This connection was not saved. Please reload and try again.");
+        return true;
+      }
+      const [parentId, childId] = relationship === "parent" ? [first, second] : [second, first];
       const draft = {
         family_id: familyId,
-        person_id: first,
-        related_person_id: second,
-        relationship_type: relationship,
-        relationship_subtype:
-          relationship === "sibling" || relationship === "other" ? subtype : contextualSubtype,
-        certainty,
-        notes: notes.trim(),
+        parent_person_id: parentId,
+        child_person_id: childId,
+        parentage_type_code: parentage,
+        certainty_code: certainty,
+        source_notes: notes.trim(),
       };
-      if (wouldCreateAncestryCycle(draft, relationships, existing?.id))
+      if (wouldCreateAncestryCycle(parentId, childId, relationships, existing?.id))
         throw new Error(
           "This connection would create circular ancestry. A person cannot be their own ancestor.",
         );
       const result = existing
         ? await supabase
-            .from("relationships")
+            .from("parent_child_links")
             .update(draft)
             .eq("id", existing.id)
             .eq("family_id", familyId)
             .select("id")
-        : await supabase.from("relationships").insert(draft).select("id");
+        : await supabase.from("parent_child_links").insert(draft).select("id");
+      if (result.error?.code === "23505")
+        throw new Error(
+          "These two are already parent and child. Edit their existing link instead.",
+        );
       const saveError = result.error;
       if (saveError) throw saveError;
       if (!result.data?.length)
@@ -495,7 +608,7 @@ export function RelationshipForm({
           typeof reason === "object" &&
           "message" in reason &&
           typeof reason.message === "string" &&
-          /different|circular ancestry|not saved/.test(reason.message)
+          /different|circular ancestry|not saved|already parent/.test(reason.message)
           ? reason.message
           : "We couldn't connect those family members. Please try again.",
       ),
@@ -512,6 +625,7 @@ export function RelationshipForm({
           id="relative-first"
           value={first}
           onChange={(event) => setFirst(event.target.value)}
+          disabled={editingUnion}
           required
           className={controlClass}
         >
@@ -523,20 +637,22 @@ export function RelationshipForm({
           ))}
         </select>
       </Field>
-      <Field label="How are they connected?" htmlFor="relative-type">
+      <Field
+        label="How are they connected?"
+        htmlFor="relative-type"
+        {...(editingUnion
+          ? { hint: "To connect different people, remove this link and add a new one." }
+          : { hint: "Brothers and sisters appear on their own once they share a parent." })}
+      >
         <select
           id="relative-type"
           value={relationship}
           onChange={(event) => setRelationship(event.target.value)}
           className={controlClass}
         >
-          <option value="parent">Is a parent of</option>
-          <option value="child">Is a child of</option>
-          <option value="spouse">Is a partner of</option>
-          <option value="sibling">Is a sibling of</option>
-          {existing?.relationship_type === "other" && (
-            <option value="other">Another connection</option>
-          )}
+          {!editingUnion && <option value="parent">Is a parent of</option>}
+          {!editingUnion && <option value="child">Is a child of</option>}
+          {(!existing || editingUnion) && <option value="spouse">Is a partner of</option>}
         </select>
       </Field>
       <Field label="Second family member" htmlFor="relative-second">
@@ -544,6 +660,7 @@ export function RelationshipForm({
           id="relative-second"
           value={second}
           onChange={(event) => setSecond(event.target.value)}
+          disabled={editingUnion}
           required
           className={controlClass}
         >
@@ -555,19 +672,39 @@ export function RelationshipForm({
           ))}
         </select>
       </Field>
-      {(relationship === "parent" || relationship === "child" || relationship === "spouse") && (
-        <Field label="Relationship subtype" htmlFor="relative-subtype">
+      {relationship === "spouse" ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Kind of partnership" htmlFor="relative-union">
+            <select
+              id="relative-union"
+              value={unionType}
+              onChange={(event) => setUnionType(event.target.value)}
+              className={controlClass}
+            >
+              <option value="">Not sure or not said</option>
+              <DetailOptions values={unionTypes} />
+            </select>
+          </Field>
+          <Field label="Status" htmlFor="relative-status">
+            <select
+              id="relative-status"
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+              className={controlClass}
+            >
+              <DetailOptions values={unionStatuses} />
+            </select>
+          </Field>
+        </div>
+      ) : (
+        <Field label="Kind of parent" htmlFor="relative-subtype">
           <select
             id="relative-subtype"
-            value={contextualSubtype}
-            onChange={(event) => setSubtype(event.target.value)}
+            value={parentage}
+            onChange={(event) => setParentage(event.target.value)}
             className={controlClass}
           >
-            {subtypes.map((value) => (
-              <option key={value} value={value}>
-                {relationshipDetailLabel(value)}
-              </option>
-            ))}
+            <DetailOptions values={parentageTypes} />
           </select>
         </Field>
       )}
@@ -578,11 +715,7 @@ export function RelationshipForm({
           onChange={(event) => setCertainty(event.target.value)}
           className={controlClass}
         >
-          {["confirmed", "oral_tradition", "uncertain"].map((value) => (
-            <option key={value} value={value}>
-              {relationshipDetailLabel(value)}
-            </option>
-          ))}
+          <DetailOptions values={certaintyLevels} />
         </select>
       </Field>
       <Field label="Connection notes" htmlFor="relative-notes">
@@ -609,8 +742,8 @@ export function ClanForm({
   onSaved: () => void;
 }) {
   const [name, setName] = useState(clan?.clan_name ?? "");
-  const [description, setDescription] = useState(clan?.clan_description ?? "");
-  const [group, setGroup] = useState(clan?.ethnic_group ?? "other");
+  const [description, setDescription] = useState(clan?.origin_story ?? "");
+  const [language, setLanguage] = useState(clan?.language_code ?? "");
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
@@ -619,15 +752,15 @@ export function ClanForm({
             .from("clan_profiles")
             .update({
               clan_name: name.trim(),
-              clan_description: description.trim(),
-              ethnic_group: group,
+              origin_story: description.trim(),
+              language_code: language || null,
             })
             .eq("id", clan.id)
         : await supabase.from("clan_profiles").insert({
             family_id: familyId,
             clan_name: name.trim(),
-            clan_description: description.trim(),
-            ethnic_group: group,
+            origin_story: description.trim(),
+            language_code: language || null,
           });
       if (result.error) throw result.error;
       return true;
@@ -652,14 +785,15 @@ export function ClanForm({
           className="h-12 rounded-xl"
         />
       </Field>
-      <Field label="Ethnic group" htmlFor="clan-group">
+      <Field label="Language" htmlFor="clan-language">
         <select
-          id="clan-group"
-          value={group}
-          onChange={(event) => setGroup(event.target.value)}
+          id="clan-language"
+          value={language}
+          onChange={(event) => setLanguage(event.target.value)}
           className={controlClass}
         >
-          {ethnicGroups.map(([value, label]) => (
+          <option value="">Not said</option>
+          {languages.map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
@@ -704,8 +838,8 @@ export function PraiseForm({
         created_by: userId,
         title: title.trim(),
         poetry_type: type,
-        content: content.trim(),
-        person_id: personId === "none" ? null : personId,
+        vernacular_text: content.trim(),
+        reciter_person_id: personId === "none" ? null : personId,
       });
       if (saveError) throw saveError;
       return true;
@@ -744,7 +878,7 @@ export function PraiseForm({
           <option value="family_motto">Family motto</option>
         </select>
       </Field>
-      <Field label="For a particular person (optional)" htmlFor="poetry-person">
+      <Field label="Recited or passed on by (optional)" htmlFor="poetry-person">
         <select
           id="poetry-person"
           value={personId}
@@ -780,12 +914,10 @@ export function PraiseForm({
 
 export function TimelineForm({
   familyId,
-  userId,
   people,
   onSaved,
 }: {
   familyId: string;
-  userId: string;
   people: Person[];
   onSaved: () => void;
 }) {
@@ -798,15 +930,14 @@ export function TimelineForm({
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
-      const { error: saveError } = await supabase.from("timeline_events").insert({
-        family_id: familyId,
-        created_by: userId,
-        title: title.trim(),
-        description: description.trim(),
-        event_type: type,
-        event_date: date || null,
-        location: location.trim(),
-        person_id: personId === "none" ? null : personId,
+      const { error: saveError } = await supabase.rpc("save_timeline_event", {
+        p_family_id: familyId,
+        p_title: title.trim(),
+        p_event_type: type,
+        p_event_date: date,
+        p_description: description.trim(),
+        p_location: location.trim(),
+        ...(personId === "none" ? {} : { p_person_id: personId }),
       });
       if (saveError) throw saveError;
       return true;
@@ -1023,21 +1154,46 @@ export function InviteForm({
   );
 }
 
+const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
+
 export function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: () => void }) {
   const [displayName, setDisplayName] = useState(profile.display_name);
-  const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url ?? "");
+  const [photo, setPhoto] = useState<File | null>(null);
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
+      const files = supabase.storage.from("heritage-media");
+      let photoPath = "";
+      if (photo) {
+        if (!photo.type.startsWith("image/")) throw new Error("Please choose a photo.");
+        if (photo.size > MAX_AVATAR_BYTES)
+          throw new Error("Please choose a photo smaller than 10 MB.");
+        const safeName = photo.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
+        photoPath = `profiles/${profile.id}/${crypto.randomUUID()}-${safeName}`;
+        const { error: uploadError } = await files.upload(photoPath, photo, {
+          contentType: photo.type,
+          upsert: false,
+        });
+        if (uploadError) throw new Error("We couldn't save that photo. Please try again.");
+      }
       const { error: saveError } = await supabase
         .from("profiles")
-        .update({ display_name: displayName.trim(), avatar_url: avatarUrl.trim() || null })
+        .update({
+          display_name: displayName.trim(),
+          ...(photoPath ? { avatar_storage_path: photoPath } : {}),
+        })
         .eq("id", profile.id);
-      if (saveError) throw saveError;
+      if (saveError) {
+        if (photoPath) await files.remove([photoPath]);
+        throw new Error("We couldn't save your profile yet. Please try again.");
+      }
+      if (photoPath && profile.avatar_storage_path)
+        await files.remove([profile.avatar_storage_path]);
       return true;
     },
     onSuccess: onSaved,
-    onError: () => setError("We couldn't save your profile yet. Please try again."),
+    onError: (reason) =>
+      setError(reason instanceof Error ? reason.message : "We couldn't save your profile yet."),
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1056,14 +1212,17 @@ export function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: (
           className="h-12 rounded-xl"
         />
       </Field>
-      <Field label="Profile photo link (optional)" htmlFor="profile-avatar">
+      <Field
+        label="Profile photo (optional)"
+        htmlFor="profile-photo"
+        hint="JPG, PNG or WebP · up to 10 MB."
+      >
         <Input
-          id="profile-avatar"
-          type="url"
-          value={avatarUrl}
-          onChange={(event) => setAvatarUrl(event.target.value)}
-          placeholder="https://…"
-          className="h-12 rounded-xl"
+          id="profile-photo"
+          type="file"
+          accept="image/*"
+          onChange={(event) => setPhoto(event.currentTarget.files?.[0] ?? null)}
+          className="h-auto rounded-xl py-2.5 file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-secondary-foreground"
         />
       </Field>
       <p className="text-xs leading-5 text-muted-foreground">
@@ -1077,14 +1236,12 @@ export function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: (
 
 export function MemoryUploadForm({
   familyId,
-  userId,
   people,
   albums,
   files,
   onSaved,
 }: {
   familyId: string;
-  userId: string;
   people: Person[];
   albums: Database["public"]["Tables"]["albums"]["Row"][];
   files: File[];
@@ -1131,30 +1288,19 @@ export function MemoryUploadForm({
           continue;
         }
         const title = file.name.replace(/\.[^.]+$/, "");
-        // A recording and its oral history entry are saved together, so neither can exist alone.
-        const { error: saveError } =
-          kind === "audio"
-            ? await supabase.rpc("save_audio_memory", {
-                p_family_id: familyId,
-                p_storage_path: storagePath,
-                p_title: title,
-                p_caption: caption.trim(),
-                ...(personId === "none" ? {} : { p_person_id: personId }),
-                ...(albumId === "none" ? {} : { p_album_id: albumId }),
-                ...(recordingDate ? { p_recording_date: recordingDate } : {}),
-              })
-            : await supabase.from("media").insert({
-                family_id: familyId,
-                album_id: albumId === "none" ? null : albumId,
-                person_id: personId === "none" ? null : personId,
-                title,
-                description: caption.trim(),
-                media_type: kind,
-                storage_path: storagePath,
-                caption: caption.trim(),
-                recording_date: recordingDate || null,
-                contributor_id: userId,
-              });
+        // The file's record, its tag and a recording's oral history entry are saved together.
+        const { error: saveError } = await supabase.rpc("save_memory", {
+          p_family_id: familyId,
+          p_media_type: kind,
+          p_storage_path: storagePath,
+          p_title: title,
+          p_mime_type: contentType,
+          p_file_size_bytes: file.size,
+          p_caption: caption.trim(),
+          ...(personId === "none" ? {} : { p_person_id: personId }),
+          ...(albumId === "none" ? {} : { p_album_id: albumId }),
+          ...(recordingDate ? { p_event_date: recordingDate } : {}),
+        });
         if (saveError) {
           await supabase.storage.from("heritage-media").remove([storagePath]);
           skipped += 1;

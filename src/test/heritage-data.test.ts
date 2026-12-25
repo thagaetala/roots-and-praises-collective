@@ -10,8 +10,28 @@ import {
   getRelatives,
   yearsBetween,
   wouldCreateAncestryCycle,
-  relationshipDetailLabel,
+  dateFieldParts,
+  dateFieldValue,
+  formatHeritageDate,
+  toFamilyLinks,
+  type HeritageDate,
 } from "@/lib/heritage-data";
+
+const dateOf = (value: string): HeritageDate => ({ ...dateFieldParts(value), precision: "exact" });
+const life = (born: string, died: string) => {
+  const birth = dateFieldParts(born);
+  const death = dateFieldParts(died);
+  return {
+    birth_year: birth.year,
+    birth_month: birth.month,
+    birth_day: birth.day,
+    birth_precision_code: born ? "exact" : "unknown",
+    death_year: death.year,
+    death_month: death.month,
+    death_day: death.day,
+    death_precision_code: died ? "exact" : "unknown",
+  };
+};
 
 describe("family navigation", () => {
   it("opens a newly created family and its home together without old family filters", () => {
@@ -34,82 +54,59 @@ describe("family navigation", () => {
   });
 });
 
-describe("relationship details and ancestry", () => {
-  const links = [
-    {
-      id: "one",
-      person_id: "grandparent",
-      related_person_id: "parent",
-      relationship_type: "parent",
-    },
-    { id: "two", person_id: "child", related_person_id: "parent", relationship_type: "child" },
-  ];
-  it("blocks a grandchild becoming the grandparent's parent, from either direction", () => {
-    expect(
-      wouldCreateAncestryCycle(
-        { person_id: "child", related_person_id: "grandparent", relationship_type: "parent" },
-        links,
-      ),
-    ).toBe(true);
-    expect(
-      wouldCreateAncestryCycle(
-        { person_id: "grandparent", related_person_id: "child", relationship_type: "child" },
-        links,
-      ),
-    ).toBe(true);
+describe("connections and ancestry", () => {
+  const parent = (person_id: string, related_person_id: string, id = `${person_id}-link`) => ({
+    id,
+    person_id,
+    related_person_id,
+    relationship_type: "parent",
+  });
+  const links = [parent("grandparent", "parent", "one"), parent("parent", "child", "two")];
+  it("blocks a grandchild becoming the grandparent's parent, and anyone their own parent", () => {
+    expect(wouldCreateAncestryCycle("child", "grandparent", links)).toBe(true);
+    expect(wouldCreateAncestryCycle("child", "child", links)).toBe(true);
   });
   it("allows another parent and an unchanged edited connection", () => {
-    expect(
-      wouldCreateAncestryCycle(
-        { person_id: "adoptive-parent", related_person_id: "child", relationship_type: "parent" },
-        links,
-      ),
-    ).toBe(false);
-    expect(wouldCreateAncestryCycle(links[0]!, links, "one")).toBe(false);
+    expect(wouldCreateAncestryCycle("adoptive-parent", "child", links)).toBe(false);
+    expect(wouldCreateAncestryCycle("grandparent", "parent", links, "one")).toBe(false);
   });
-  it("blocks self-links but does not treat partners as ancestry", () => {
-    expect(
-      wouldCreateAncestryCycle(
-        { person_id: "child", related_person_id: "child", relationship_type: "spouse" },
-        links,
-      ),
-    ).toBe(true);
-    expect(
-      wouldCreateAncestryCycle(
-        { person_id: "child", related_person_id: "grandparent", relationship_type: "spouse" },
-        links,
-      ),
-    ).toBe(false);
-  });
-  it("keeps multiple parent subtypes and former partners in the relative list", () => {
-    const people = [{ id: "child" }, { id: "bio" }, { id: "adoptive" }, { id: "former" }];
-    const relations = [
-      {
-        person_id: "bio",
-        related_person_id: "child",
-        relationship_type: "parent",
-        relationship_subtype: "biological",
-      },
-      {
-        person_id: "adoptive",
-        related_person_id: "child",
-        relationship_type: "parent",
-        relationship_subtype: "adoptive",
-      },
-      {
-        person_id: "child",
-        related_person_id: "former",
-        relationship_type: "spouse",
-        relationship_subtype: "former_spouse",
-      },
-    ];
-    expect(getRelatives("child", people, relations).parents).toEqual([
-      { id: "bio" },
-      { id: "adoptive" },
-    ]);
-    expect(getRelatives("child", people, relations).partners).toEqual([{ id: "former" }]);
-    expect(relationshipDetailLabel("former_spouse")).toBe("Former spouse");
-    expect(relationshipDetailLabel("oral_tradition")).toBe("Oral tradition");
+  it("reads saved parent links and unions as one set of connections", () => {
+    const base = { family_id: "f", created_at: "", updated_at: "" };
+    const saved = toFamilyLinks(
+      [
+        {
+          ...base,
+          id: "p",
+          parent_person_id: "gogo",
+          child_person_id: "me",
+          union_id: null,
+          parentage_type_code: "adoptive",
+          certainty_code: "oral_tradition",
+          source_notes: "Remembered",
+        },
+      ],
+      [
+        {
+          ...base,
+          id: "u",
+          union_type_code: null,
+          status_code: "former",
+          union_order: 1,
+          start_year: null,
+          end_year: null,
+          location: "",
+          certainty_code: "confirmed",
+          notes: "",
+          union_partners: [{ person_id: "wife-2" }, { person_id: "me" }, { person_id: "wife-1" }],
+        },
+      ],
+    );
+    expect(saved[0]).toMatchObject({ subtype: "adoptive", notes: "Remembered", status: "" });
+    expect(new Set(saved.map((link) => link.key)).size).toBe(4);
+    const people = ["me", "gogo", "wife-1", "wife-2"].map((id) => ({ id }));
+    const relatives = getRelatives("me", people, saved);
+    expect(relatives.parents).toEqual([{ id: "gogo" }]);
+    expect(relatives.partners).toEqual([{ id: "wife-1" }, { id: "wife-2" }]);
   });
 });
 
@@ -119,11 +116,10 @@ describe("family heritage chronology", () => {
       {
         id: "person-1",
         full_name: "Dineo Mokoena",
-        birth_date: "1942-06-02",
-        death_date: "2018-03-11",
-        home_village: "Ga-Matlala",
-        town_city: "Polokwane",
-        province: "Limpopo",
+        ...life("1942-06-02", "2018-03-11"),
+        birth_sort_date: "1942-06-02",
+        death_sort_date: "2018-03-11",
+        birth_place: "Ga-Matlala, Polokwane, Limpopo",
       },
     ];
     const events = [
@@ -131,25 +127,33 @@ describe("family heritage chronology", () => {
         id: "event-1",
         title: "The family settled in Pretoria",
         description: "A new home.",
-        event_date: "1982-01-05",
+        sort_date: "1982-01-01",
+        event_year: 1982,
+        event_month: null,
+        event_day: null,
+        date_precision_code: "circa",
         event_type: "relocation",
         location: "Pretoria",
-        person_id: null,
+        person_ids: ["person-1"],
       },
       {
         id: "event-undated",
         title: "A story without a year",
         description: "Not dated.",
-        event_date: null,
+        sort_date: null,
+        event_year: null,
+        event_month: null,
+        event_day: null,
+        date_precision_code: "unknown",
         event_type: "milestone",
         location: "",
-        person_id: null,
+        person_ids: [],
       },
     ];
 
     expect(buildTimeline({ people, events }).map((item) => [item.year, item.title])).toEqual([
       ["2018", "Remembering Dineo Mokoena"],
-      ["1982", "The family settled in Pretoria"],
+      ["About 1982", "The family settled in Pretoria · Dineo Mokoena"],
       ["1942", "Dineo Mokoena was born"],
     ]);
   });
@@ -158,7 +162,7 @@ describe("family heritage chronology", () => {
     const people = [{ id: "grandparent" }, { id: "parent" }, { id: "child" }];
     const relationships = [
       { person_id: "grandparent", related_person_id: "parent", relationship_type: "parent" },
-      { person_id: "child", related_person_id: "parent", relationship_type: "child" },
+      { person_id: "parent", related_person_id: "child", relationship_type: "parent" },
     ];
 
     expect(getGenerationDepth(people, relationships)).toBe(2);
@@ -178,14 +182,14 @@ describe("family tree people", () => {
   const relationships = [
     { person_id: "grandfather", related_person_id: "grandmother", relationship_type: "spouse" },
     { person_id: "grandfather", related_person_id: "father", relationship_type: "parent" },
-    { person_id: "aunt", related_person_id: "grandfather", relationship_type: "child" },
+    { person_id: "grandfather", related_person_id: "aunt", relationship_type: "parent" },
     { person_id: "father", related_person_id: "mother", relationship_type: "spouse" },
     { person_id: "father", related_person_id: "me", relationship_type: "parent" },
     { person_id: "mother", related_person_id: "me", relationship_type: "parent" },
     { person_id: "mother", related_person_id: "sister", relationship_type: "parent" },
   ];
 
-  it("lists parents, partner, children and siblings whichever side saved the connection", () => {
+  it("lists parents, partner, children, and siblings who share a parent", () => {
     const ids = (list: { id: string }[]) => list.map((person) => person.id);
     const father = getRelatives("father", people, relationships);
     expect(ids(father.parents)).toEqual(["grandfather"]);
@@ -231,13 +235,28 @@ describe("family tree people", () => {
   });
 
   it("writes life dates in full and works out ages from the saved dates", () => {
-    expect(describeLifeDates("1940-07-30", "2015-03-02")).toBe("30 Jul 1940 — 2 Mar 2015");
-    expect(describeLifeDates("1977-09-19", null)).toBe("Born 19 Sep 1977");
-    expect(describeLifeDates(null, "2015-03-02")).toBe("Died 2 Mar 2015");
-    expect(describeLifeDates(null, null)).toBe("");
-    expect(yearsBetween("1940-07-30", "2015-03-02")).toBe(74);
-    expect(yearsBetween("1940-07-30", "2015-07-30")).toBe(75);
-    expect(yearsBetween("2015-03-02", "1940-07-30")).toBeNull();
+    expect(describeLifeDates(life("1940-07-30", "2015-03-02"))).toBe("30 Jul 1940 — 2 Mar 2015");
+    expect(describeLifeDates(life("1977-09-19", ""))).toBe("Born 19 Sep 1977");
+    expect(describeLifeDates(life("", "2015-03-02"))).toBe("Died 2 Mar 2015");
+    expect(describeLifeDates(life("", ""))).toBe("");
+    expect(yearsBetween(dateOf("1940-07-30"), dateOf("2015-03-02"))).toBe(74);
+    expect(yearsBetween(dateOf("1940-07-30"), dateOf("2015-07-30"))).toBe(75);
+    expect(yearsBetween(dateOf("2015-03-02"), dateOf("1940-07-30"))).toBeNull();
+  });
+
+  it("shows a partly known date only as exactly as it is known", () => {
+    const partly = (precision: string, month: number | null = null) => ({
+      year: 1974,
+      month,
+      day: null,
+      precision,
+    });
+    expect(formatHeritageDate(partly("month", 9))).toBe("Sep 1974");
+    expect(formatHeritageDate(partly("year"))).toBe("1974");
+    expect(formatHeritageDate(partly("decade"))).toBe("1970s");
+    expect(formatHeritageDate(partly("circa"))).toBe("About 1974");
+    expect(dateFieldValue(partly("year"))).toBe("");
+    expect(yearsBetween(partly("year"), dateOf("2015-03-02"))).toBeNull();
   });
 
   it("opens and closes a person's profile without losing the chosen family", () => {
