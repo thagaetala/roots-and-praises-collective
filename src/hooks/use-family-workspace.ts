@@ -1,0 +1,342 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSignedFiles } from "@/hooks/use-signed-files";
+import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
+import { toFamilyLinks, type FamilyLink, type Person } from "@/lib/heritage-data";
+import type { FamilyRole } from "@/lib/heritage-permissions";
+
+type Tables = Database["public"]["Tables"];
+type Row<Name extends keyof Tables> = Tables[Name]["Row"];
+type Tagged = { person_ids: string[] };
+
+export type Family = Row<"families">;
+export type Profile = Row<"profiles">;
+
+/** What each part of a family space holds. Every part is loaded and refreshed on its own. */
+type FamilyRecords = {
+  people: Person[];
+  /** The people with access; `profiles` is null when their profile can't be read. */
+  collaborators: (Row<"family_roles"> & { profiles: Profile | null })[];
+  parentLinks: Row<"parent_child_links">[];
+  unions: (Row<"unions"> & { union_partners: { person_id: string }[] })[];
+  clans: Row<"clan_profiles">[];
+  poetry: Row<"praise_poetry">[];
+  albums: Row<"albums">[];
+  media: (Row<"media"> & Tagged)[];
+  histories: (Row<"oral_histories"> & Tagged)[];
+  events: (Row<"timeline_events"> & Tagged)[];
+  stories: Row<"family_stories">[];
+  invites: Row<"family_invites">[];
+};
+export type FamilyResource = keyof FamilyRecords;
+
+// Records someone else changed appear when the page is next looked at after this long.
+const STALE_AFTER_MS = 60_000;
+
+const rowsOf = <T>(result: { data: T[] | null; error: Error | null }) => {
+  if (result.error) throw result.error;
+  return result.data ?? [];
+};
+const personIds = (tags: { person_id: string }[]) => tags.map((tag) => tag.person_id);
+// A person's first clan and cultural group are the ones their record shows.
+const oldestFirst = (first: { created_at: string }, second: { created_at: string }) =>
+  first.created_at.localeCompare(second.created_at);
+
+const loaders: {
+  [Name in FamilyResource]: (familyId: string) => Promise<FamilyRecords[Name]>;
+} = {
+  people: async (familyId) =>
+    rowsOf(
+      await supabase
+        .from("persons")
+        .select(
+          "*, person_clan_affiliations(created_at, affiliation_type_code, clan_profiles(clan_name)), person_cultural_affiliations(created_at, affiliation_label)",
+        )
+        .eq("family_id", familyId)
+        .order("birth_sort_date", { ascending: true }),
+    ).map(
+      ({ person_clan_affiliations: clans, person_cultural_affiliations: groups, ...person }) => {
+        const clan = clans.sort(oldestFirst)[0];
+        return {
+          ...person,
+          clan_name: clan?.clan_profiles.clan_name ?? "",
+          clan_affiliation_type: clan?.affiliation_type_code ?? null,
+          cultural_label: groups.sort(oldestFirst)[0]?.affiliation_label ?? "",
+        };
+      },
+    ),
+  collaborators: async (familyId) =>
+    rowsOf(
+      await supabase
+        .from("family_roles")
+        .select("*, profiles(*)")
+        .eq("family_id", familyId)
+        .order("created_at", { ascending: true }),
+    ),
+  parentLinks: async (familyId) =>
+    rowsOf(
+      await supabase
+        .from("parent_child_links")
+        .select("*")
+        .eq("family_id", familyId)
+        .order("created_at", { ascending: true }),
+    ),
+  unions: async (familyId) =>
+    rowsOf(
+      await supabase
+        .from("unions")
+        .select("*, union_partners(person_id)")
+        .eq("family_id", familyId)
+        .order("created_at", { ascending: true }),
+    ),
+  clans: async (familyId) =>
+    rowsOf(
+      await supabase
+        .from("clan_profiles")
+        .select("*")
+        .eq("family_id", familyId)
+        .order("created_at", { ascending: true }),
+    ),
+  poetry: async (familyId) =>
+    rowsOf(
+      await supabase
+        .from("praise_poetry")
+        .select("*")
+        .eq("family_id", familyId)
+        .order("created_at", { ascending: true }),
+    ),
+  albums: async (familyId) =>
+    rowsOf(
+      await supabase
+        .from("albums")
+        .select("*")
+        .eq("family_id", familyId)
+        .order("created_at", { ascending: true }),
+    ),
+  media: async (familyId) =>
+    rowsOf(
+      await supabase
+        .from("media")
+        .select("*, media_person_tags(person_id)")
+        .eq("family_id", familyId)
+        .order("created_at", { ascending: false }),
+    ).map(({ media_person_tags: tags, ...item }) => ({ ...item, person_ids: personIds(tags) })),
+  histories: async (familyId) =>
+    rowsOf(
+      await supabase
+        .from("oral_histories")
+        .select("*, oral_history_persons(person_id)")
+        .eq("family_id", familyId)
+        .order("created_at", { ascending: false }),
+    ).map(({ oral_history_persons: tags, ...item }) => ({ ...item, person_ids: personIds(tags) })),
+  events: async (familyId) =>
+    rowsOf(
+      await supabase
+        .from("timeline_events")
+        .select("*, timeline_event_persons(person_id)")
+        .eq("family_id", familyId)
+        .order("sort_date", { ascending: false }),
+    ).map(({ timeline_event_persons: tags, ...item }) => ({
+      ...item,
+      person_ids: personIds(tags),
+    })),
+  stories: async (familyId) =>
+    rowsOf(
+      await supabase
+        .from("family_stories")
+        .select("*")
+        .eq("family_id", familyId)
+        .order("created_at", { ascending: false }),
+    ),
+  invites: async (familyId) =>
+    rowsOf(
+      await supabase
+        .from("family_invites")
+        .select("*")
+        .eq("family_id", familyId)
+        .order("created_at", { ascending: false }),
+    ),
+};
+
+const recordsKey = (familyId: string, resource: FamilyResource) => ["family", familyId, resource];
+
+function useFamilyResource<Name extends FamilyResource>(familyId: string, resource: Name) {
+  return useQuery({
+    queryKey: recordsKey(familyId, resource),
+    queryFn: () => loaders[resource](familyId),
+    enabled: Boolean(familyId),
+    staleTime: STALE_AFTER_MS,
+  });
+}
+
+/** Reloads, or changes at once and then reloads, only the parts of a family an edit touched. */
+export function useFamilyUpdates(familyId: string) {
+  const queryClient = useQueryClient();
+  const refresh = (...resources: FamilyResource[]) => {
+    for (const resource of resources)
+      void queryClient.invalidateQueries({ queryKey: recordsKey(familyId, resource) });
+  };
+  return {
+    refresh,
+    update: <Name extends FamilyResource>(
+      resource: Name,
+      change: (current: FamilyRecords[Name]) => FamilyRecords[Name],
+    ) => {
+      queryClient.setQueryData<FamilyRecords[Name]>(recordsKey(familyId, resource), (current) =>
+        current ? change(current) : current,
+      );
+      refresh(resource);
+    },
+  };
+}
+
+/** The families someone can open, oldest first, and their own profile. */
+export function useAccount(userId: string) {
+  const families = useQuery({
+    queryKey: ["families", userId],
+    queryFn: async () =>
+      rowsOf(await supabase.from("families").select("*").order("created_at", { ascending: true })),
+    staleTime: STALE_AFTER_MS,
+  });
+  const profile = useQuery({
+    queryKey: ["profile", userId],
+    queryFn: async () => {
+      const read = () => supabase.from("profiles").select("*").eq("id", userId).maybeSingle();
+      let { data, error } = await read();
+      if (error) throw error;
+      if (!data) {
+        // Every account has a profile; add it if signing up didn't.
+        await supabase.rpc("ensure_own_profile");
+        ({ data, error } = await read());
+        if (error) throw error;
+      }
+      return data;
+    },
+    staleTime: STALE_AFTER_MS,
+  });
+  return { families, profile };
+}
+
+export type FamilyWorkspace = {
+  family: Family;
+  coverUrl: string | null;
+  role: FamilyRole;
+  people: Person[];
+  personPhotos: Record<string, string>;
+  roles: FamilyRecords["collaborators"];
+  relationships: FamilyLink[];
+  clans: FamilyRecords["clans"];
+  poetry: FamilyRecords["poetry"];
+  albums: FamilyRecords["albums"];
+  media: (FamilyRecords["media"][number] & {
+    signedUrl: string | null;
+    thumbUrl: string | null;
+  })[];
+  histories: FamilyRecords["histories"];
+  events: FamilyRecords["events"];
+  stories: FamilyRecords["stories"];
+  invites: FamilyRecords["invites"];
+  memberProfiles: (Profile & { avatarUrl: string | null })[];
+};
+
+/** One family's records with links to their files; `data` stays null until all of it is there. */
+export function useFamilyWorkspace(family: Family | undefined, userId: string) {
+  const familyId = family?.id ?? "";
+  const people = useFamilyResource(familyId, "people");
+  const collaborators = useFamilyResource(familyId, "collaborators");
+  const parentLinks = useFamilyResource(familyId, "parentLinks");
+  const unions = useFamilyResource(familyId, "unions");
+  const clans = useFamilyResource(familyId, "clans");
+  const poetry = useFamilyResource(familyId, "poetry");
+  const albums = useFamilyResource(familyId, "albums");
+  const media = useFamilyResource(familyId, "media");
+  const histories = useFamilyResource(familyId, "histories");
+  const events = useFamilyResource(familyId, "events");
+  const stories = useFamilyResource(familyId, "stories");
+  const invites = useFamilyResource(familyId, "invites");
+  const parts = [
+    people,
+    collaborators,
+    parentLinks,
+    unions,
+    clans,
+    poetry,
+    albums,
+    media,
+    histories,
+    events,
+    stories,
+    invites,
+  ];
+
+  const memberProfiles = (collaborators.data ?? []).flatMap(({ profiles }) => profiles ?? []);
+  // Wait for every part, so all files are asked for in one request.
+  const files = useSignedFiles(
+    familyId,
+    parts.every((part) => part.data)
+      ? [
+          family?.cover_storage_path,
+          ...(media.data ?? []).flatMap((item) => [item.thumb_storage_path, item.web_storage_path]),
+          ...(people.data ?? []).map((person) => person.avatar_storage_path),
+          ...memberProfiles.map((member) => member.avatar_storage_path),
+        ]
+      : [],
+  );
+
+  let data: FamilyWorkspace | null = null;
+  if (
+    family &&
+    files.ready &&
+    people.data &&
+    collaborators.data &&
+    parentLinks.data &&
+    unions.data &&
+    clans.data &&
+    poetry.data &&
+    albums.data &&
+    media.data &&
+    histories.data &&
+    events.data &&
+    stories.data &&
+    invites.data
+  ) {
+    const ownRole = collaborators.data.find((member) => member.user_id === userId)?.role;
+    data = {
+      family,
+      coverUrl: files.linkFor(family.cover_storage_path),
+      role: ownRole === "owner" || ownRole === "editor" ? ownRole : "viewer",
+      people: people.data,
+      personPhotos: Object.fromEntries(
+        people.data.flatMap((person) => {
+          const link = files.linkFor(person.avatar_storage_path);
+          return link ? [[person.id, link]] : [];
+        }),
+      ),
+      roles: collaborators.data,
+      relationships: toFamilyLinks(parentLinks.data, unions.data),
+      clans: clans.data,
+      poetry: poetry.data,
+      albums: albums.data,
+      media: media.data.map((item) => ({
+        ...item,
+        signedUrl: files.linkFor(item.web_storage_path),
+        thumbUrl: files.linkFor(item.thumb_storage_path),
+      })),
+      histories: histories.data,
+      events: events.data,
+      stories: stories.data,
+      invites: invites.data,
+      memberProfiles: memberProfiles.map((member) => ({
+        ...member,
+        avatarUrl: files.linkFor(member.avatar_storage_path),
+      })),
+    };
+  }
+  return {
+    data,
+    failed: !data && parts.some((part) => part.isError),
+    retry: () => {
+      for (const part of parts) if (part.isError) void part.refetch();
+    },
+  };
+}

@@ -35,3 +35,6 @@ use the editor.
 - Grant access only through `family_roles` (policies use `accessible_family_ids`), never through `created_by`, so removing a role removes all access.
 - Save a record together with its links or tags through a security-invoker database function, so neither can exist alone and row-level security still decides.
 - Do not read or write columns and tables marked DEPRECATED in the database; they and the `bridge_*` triggers exist only for the previously published app and are to be dropped after the updated app is published.
+- Read family records through `src/hooks/use-family-workspace.ts`, one query per kind of record, and have each edit refresh only the kinds it changed, because reloading a whole family is slow on mobile data.
+- Get private file links only through `useSignedFiles`, which signs every needed path together and keeps existing links, never one request per file.
+- Store files only through `src/lib/heritage-files.ts`, which shrinks large photos and removes the files when their record is not saved.

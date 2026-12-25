@@ -1,0 +1,248 @@
+import { toast } from "sonner";
+import { StoryForm } from "@/components/story-form";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlbumForm,
+  ClanForm,
+  InviteForm,
+  MemoryUploadForm,
+  NewFamilyForm,
+  PersonForm,
+  PraiseForm,
+  ProfileForm,
+  RelationshipForm,
+  TimelineForm,
+} from "@/components/workspace-forms";
+import {
+  useFamilyUpdates,
+  type FamilyResource,
+  type FamilyWorkspace,
+  type Profile,
+} from "@/hooks/use-family-workspace";
+import type { FamilyLink, Person } from "@/lib/heritage-data";
+
+/** The form to open, with the record it starts from. */
+export type DialogRequest =
+  | { mode: "person"; person?: Person }
+  | { mode: "relationship"; link?: FamilyLink; from?: string }
+  | { mode: "clan"; clan?: FamilyWorkspace["clans"][number] }
+  | { mode: "upload"; files: File[] }
+  | { mode: "praise" | "timeline" | "album" | "invite" | "story" | "profile" | "new-family" };
+
+export function WorkspaceDialog({
+  request,
+  data,
+  userId,
+  profile,
+  onClose,
+  onFamilyCreated,
+  onProfileSaved,
+}: {
+  request: DialogRequest | null;
+  data: FamilyWorkspace;
+  userId: string;
+  profile: Profile | null;
+  onClose: () => void;
+  onFamilyCreated: (familyId: string) => Promise<void>;
+  onProfileSaved: () => void;
+}) {
+  const familyId = data.family.id;
+  const { refresh } = useFamilyUpdates(familyId);
+  // Each form names what it changed, so nothing else is loaded again.
+  const saved =
+    (message: string, ...changed: FamilyResource[]) =>
+    () => {
+      onClose();
+      refresh(...changed);
+      toast.success(message);
+    };
+
+  const shareInvite = async (token: string) => {
+    onClose();
+    refresh("invites");
+    const url = `${window.location.origin}/invite/${token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Your private invitation link is ready and copied.");
+    } catch {
+      toast.success("Your private invitation link is ready. Copy it from the Relatives page.");
+    }
+  };
+
+  return (
+    <Dialog
+      open={request !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl p-5 sm:max-w-xl sm:p-7">
+        <DialogHeader className="mb-2 pr-7 text-left">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+            {data.family.surname || "Your family"}
+          </p>
+          <DialogTitle className="heritage-display text-3xl">
+            {dialogTitle(request?.mode)}
+          </DialogTitle>
+          <DialogDescription className="leading-6">
+            {dialogDescription(request?.mode)}
+          </DialogDescription>
+        </DialogHeader>
+        {request?.mode === "person" && (
+          <PersonForm
+            key={request.person?.id ?? "new-person"}
+            familyId={familyId}
+            {...(request.person ? { person: request.person } : {})}
+            clanNames={data.clans.map((clan) => clan.clan_name)}
+            onSaved={saved("Family member saved.", "people", "clans")}
+          />
+        )}
+        {request?.mode === "relationship" && (
+          <RelationshipForm
+            key={request.link?.id ?? request.from ?? "new-connection"}
+            familyId={familyId}
+            {...(request.link ? { relationship: request.link } : {})}
+            relationships={data.relationships}
+            {...(request.from ? { initialFirst: request.from } : {})}
+            people={data.people}
+            onSaved={saved("Family connection saved.", "parentLinks", "unions")}
+          />
+        )}
+        {request?.mode === "clan" && (
+          <ClanForm
+            familyId={familyId}
+            {...(request.clan ? { clan: request.clan } : {})}
+            onSaved={saved("Clan identity saved.", "clans", "people")}
+          />
+        )}
+        {request?.mode === "praise" && (
+          <PraiseForm
+            familyId={familyId}
+            userId={userId}
+            people={data.people}
+            onSaved={saved("These words are now part of your family story.", "poetry")}
+          />
+        )}
+        {request?.mode === "timeline" && (
+          <TimelineForm
+            familyId={familyId}
+            people={data.people}
+            onSaved={saved("Added to your family timeline.", "events")}
+          />
+        )}
+        {request?.mode === "album" && (
+          <AlbumForm
+            familyId={familyId}
+            userId={userId}
+            onSaved={saved("Your family album is ready.", "albums")}
+          />
+        )}
+        {request?.mode === "invite" && (
+          <InviteForm familyId={familyId} userId={userId} onCreated={shareInvite} />
+        )}
+        {request?.mode === "story" && (
+          <StoryForm
+            familyId={familyId}
+            onSaved={saved("Your family's story has been saved.", "stories")}
+          />
+        )}
+        {request?.mode === "profile" && profile && (
+          <ProfileForm
+            profile={profile}
+            onSaved={() => {
+              onProfileSaved();
+              saved("Your profile has been saved.", "collaborators")();
+            }}
+          />
+        )}
+        {request?.mode === "upload" && (
+          <MemoryUploadForm
+            familyId={familyId}
+            people={data.people}
+            albums={data.albums}
+            files={request.files}
+            onSaved={({ added, skipped }) => {
+              onClose();
+              refresh("media", "histories");
+              if (added)
+                toast.success(
+                  `${added} ${added === 1 ? "memory" : "memories"} added to your family space.`,
+                );
+              if (skipped)
+                toast.error(
+                  `${skipped} file${skipped === 1 ? "" : "s"} could not be added. Check the file type, size, or your Editor access.`,
+                );
+            }}
+          />
+        )}
+        {request?.mode === "new-family" && (
+          <NewFamilyForm profileName={profile?.display_name ?? ""} onCreated={onFamilyCreated} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function dialogTitle(mode: DialogRequest["mode"] | undefined) {
+  switch (mode) {
+    case "person":
+      return "A person in your story";
+    case "relationship":
+      return "Connect family members";
+    case "clan":
+      return "Clan identity";
+    case "praise":
+      return "Words worth keeping";
+    case "timeline":
+      return "A day the family remembers";
+    case "album":
+      return "A new family album";
+    case "invite":
+      return "Welcome a relative";
+    case "story":
+      return "Create a family story";
+    case "profile":
+      return "Your profile";
+    case "upload":
+      return "Add family memories";
+    case "new-family":
+      return "Create another family";
+    default:
+      return "Your family";
+  }
+}
+
+function dialogDescription(mode: DialogRequest["mode"] | undefined) {
+  switch (mode) {
+    case "person":
+      return "Add what you know now. You can return and fill in more details later.";
+    case "relationship":
+      return "Choose two people and describe how they are connected.";
+    case "clan":
+      return "Use the name and description your family recognizes.";
+    case "praise":
+      return "Keep these words in the form and language your relatives use.";
+    case "timeline":
+      return "Add a celebration, a move or another family milestone.";
+    case "album":
+      return "Create a place to gather related family photographs.";
+    case "invite":
+      return "Choose an Editor or Viewer. Only this family’s Owner can invite relatives.";
+    case "story":
+      return "Your family chooses what details to share before each story.";
+    case "profile":
+      return "This profile is separate from the sign-in details for your account.";
+    case "upload":
+      return "Add a caption, connect a relative and remember when this was made.";
+    case "new-family":
+      return "Start a new private family space. Your profile remains the same across the families you create.";
+    default:
+      return "";
+  }
+}

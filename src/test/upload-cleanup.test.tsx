@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryUploadForm, NewFamilyForm } from "@/components/workspace-forms";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryUploadForm, NewFamilyForm, ProfileForm } from "@/components/workspace-forms";
+import { phonePhoto, stubCanvas } from "@/test/fake-canvas";
 
 const backend = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -17,7 +18,8 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     rpc: backend.rpc,
     from: () => ({
-      update: () => ({ eq: backend.update }),
+      select: () => ({ order: () => Promise.resolve({ data: [], error: null }) }),
+      update: () => ({ eq: () => ({ select: () => ({ single: backend.update }) }) }),
     }),
     storage: { from: () => ({ upload: backend.upload, remove: backend.remove }) },
   },
@@ -31,6 +33,10 @@ const recording = new File(["voice"], "gogo.mp3", { type: "audio/mpeg" });
 const show = (form: ReactElement) =>
   render(<QueryClientProvider client={new QueryClient()}>{form}</QueryClientProvider>);
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 beforeEach(() => {
   vi.resetAllMocks();
   backend.rpc.mockResolvedValue({ data: "new-id", error: null });
@@ -69,6 +75,78 @@ describe("adding memories", () => {
     backend.rpc.mockResolvedValue(refused);
     expect(await save([recording])).toEqual({ added: 0, skipped: 1 });
     expect(backend.remove).toHaveBeenCalledWith([backend.upload.mock.calls[0]?.[0]]);
+  });
+});
+
+describe("adding a large photo", () => {
+  const save = async () => {
+    stubCanvas();
+    const onSaved = vi.fn();
+    show(
+      <MemoryUploadForm
+        familyId="family"
+        people={[]}
+        albums={[]}
+        files={[phonePhoto()]}
+        onSaved={onSaved}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save family memories" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    return backend.upload.mock.calls.map(([path]) => path as string);
+  };
+
+  it("records the photo together with its preview", async () => {
+    const [web, thumb] = await save();
+    expect(backend.rpc).toHaveBeenCalledWith(
+      "save_memory",
+      expect.objectContaining({
+        p_storage_path: web,
+        p_thumb_storage_path: thumb,
+        p_mime_type: "image/webp",
+      }),
+    );
+    expect(backend.remove).not.toHaveBeenCalled();
+  });
+
+  it("removes both files when the record is refused", async () => {
+    backend.rpc.mockResolvedValue(refused);
+    const paths = await save();
+    expect(paths).toHaveLength(2);
+    expect(backend.remove).toHaveBeenCalledWith(paths);
+  });
+});
+
+describe("changing a profile photo", () => {
+  const profile = {
+    id: "me",
+    display_name: "Lerato",
+    avatar_storage_path: "profiles/me/old.jpg",
+    avatar_url: null,
+    created_at: "",
+    updated_at: "",
+  };
+  const change = () => {
+    const onSaved = vi.fn();
+    show(<ProfileForm profile={profile} onSaved={onSaved} />);
+    fireEvent.change(screen.getByLabelText(/Profile photo/), { target: { files: [photo] } });
+    fireEvent.click(screen.getByRole("button", { name: "Save my profile" }));
+    return onSaved;
+  };
+
+  it("replaces the old private file", async () => {
+    const onSaved = change();
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(backend.upload.mock.calls[0]?.[0]).toMatch(/^profiles\/me\//);
+    expect(backend.remove).toHaveBeenCalledWith(["profiles/me/old.jpg"]);
+  });
+
+  it("removes the new file and keeps the old one when the profile is not saved", async () => {
+    backend.update.mockResolvedValue(refused);
+    const onSaved = change();
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't save your profile yet");
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(backend.remove.mock.calls).toEqual([[[backend.upload.mock.calls[0]?.[0]]]]);
   });
 });
 

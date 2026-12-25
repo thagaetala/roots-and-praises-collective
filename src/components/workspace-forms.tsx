@@ -8,20 +8,23 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { Database } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
+import { noLookups, useHeritageLookups, type Choice } from "@/hooks/use-heritage-lookups";
+import {
+  MAX_UPLOAD_BYTES,
+  originalFile,
+  photoFiles,
+  PhotoProblem,
+  savePortrait,
+  THUMB_EDGE,
+  uploadAndSave,
+  WEB_EDGE,
+} from "@/lib/heritage-files";
 import {
   birthOf,
-  certaintyLevels,
-  clanAffiliationTypes,
-  countries,
   dateFieldParts,
   dateFieldValue,
   deathOf,
   formatHeritageDate,
-  languages,
-  parentageTypes,
-  relationshipDetailLabel,
-  unionStatuses,
-  unionTypes,
   wouldCreateAncestryCycle,
   type FamilyLink,
   type Person,
@@ -31,8 +34,6 @@ type Clan = Database["public"]["Tables"]["clan_profiles"]["Row"];
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type PersonDraft = Partial<Database["public"]["Tables"]["persons"]["Insert"]>;
 type UploadResult = { added: number; skipped: number };
-
-const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 const controlClass =
   "min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring";
@@ -97,25 +98,37 @@ function Field({
   );
 }
 
+/** The choices of one list. A retired choice is only offered to a record that already uses it. */
+function ChoiceOptions({ choices, selected }: { choices: Choice[]; selected: string }) {
+  return choices
+    .filter((choice) => choice.is_active || choice.code === selected)
+    .map((choice) => (
+      <option key={choice.code} value={choice.code}>
+        {choice.label}
+      </option>
+    ));
+}
+
 /** Saves a new family's cover photo. Returns what went wrong, or null once it is saved. */
 async function saveCover(familyId: string, file: File): Promise<string | null> {
   if (!file.type.startsWith("image/")) return "The file you chose is not a photo.";
   if (file.size > MAX_UPLOAD_BYTES) return "The photo you chose is larger than 100 MB.";
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-110);
-  const storagePath = `${familyId}/${crypto.randomUUID()}-${safeName}`;
-  const { error: uploadError } = await supabase.storage
-    .from("heritage-media")
-    .upload(storagePath, file, { contentType: file.type, upsert: false });
-  if (uploadError) return "The photo could not be uploaded.";
-  const { error: coverError } = await supabase
-    .from("families")
-    .update({ cover_storage_path: storagePath })
-    .eq("id", familyId);
-  if (coverError) {
-    await supabase.storage.from("heritage-media").remove([storagePath]);
+  try {
+    const [cover] = await photoFiles(familyId, file, WEB_EDGE);
+    await uploadAndSave([cover], async () => {
+      // Asking for the row back turns a change that was refused into an error.
+      const { error } = await supabase
+        .from("families")
+        .update({ cover_storage_path: cover.path })
+        .eq("id", familyId)
+        .select("id")
+        .single();
+      if (error) throw error;
+    });
+    return null;
+  } catch {
     return "The photo could not be saved.";
   }
-  return null;
 }
 
 export function NewFamilyForm({
@@ -133,6 +146,7 @@ export function NewFamilyForm({
   const [birthPlace, setBirthPlace] = useState("");
   const [country, setCountry] = useState("ZA");
   const [coverFile, setCoverFile] = useState<File | null>(null);
+  const { data: lookups = noLookups } = useHeritageLookups();
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
@@ -214,11 +228,7 @@ export function NewFamilyForm({
           onChange={(event) => setCountry(event.target.value)}
           className={controlClass}
         >
-          {countries.map(([value, name]) => (
-            <option key={value} value={value}>
-              {name}
-            </option>
-          ))}
+          <ChoiceOptions choices={lookups.jurisdictions} selected={country} />
         </select>
       </Field>
       <Field label="A family saying or motto" htmlFor="family-motto">
@@ -285,6 +295,7 @@ export function PersonForm({
   const [clanType, setClanType] = useState(person?.clan_affiliation_type ?? "");
   const [praiseName, setPraiseName] = useState(person?.praise_name ?? "");
   const [culturalGroup, setCulturalGroup] = useState(person?.cultural_label ?? "");
+  const { data: lookups = noLookups } = useHeritageLookups();
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
@@ -449,11 +460,7 @@ export function PersonForm({
             className={controlClass}
           >
             <option value="">Not sure or not said</option>
-            {clanAffiliationTypes.map(([value, name]) => (
-              <option key={value} value={value}>
-                {name}
-              </option>
-            ))}
+            <ChoiceOptions choices={lookups.clan_affiliation_types} selected={clanType} />
           </select>
         </Field>
       </div>
@@ -504,14 +511,6 @@ export function PersonForm({
   );
 }
 
-function DetailOptions({ values }: { values: readonly string[] }) {
-  return values.map((value) => (
-    <option key={value} value={value}>
-      {relationshipDetailLabel(value)}
-    </option>
-  ));
-}
-
 export function RelationshipForm({
   familyId,
   people,
@@ -538,6 +537,7 @@ export function RelationshipForm({
   const [certainty, setCertainty] = useState(existing?.certainty ?? "confirmed");
   const [notes, setNotes] = useState(existing?.notes ?? "");
   const [error, setError] = useState("");
+  const { data: lookups = noLookups } = useHeritageLookups();
   const editingUnion = existing?.table === "unions";
   const mutation = useMutation({
     mutationFn: async () => {
@@ -682,7 +682,7 @@ export function RelationshipForm({
               className={controlClass}
             >
               <option value="">Not sure or not said</option>
-              <DetailOptions values={unionTypes} />
+              <ChoiceOptions choices={lookups.union_types} selected={unionType} />
             </select>
           </Field>
           <Field label="Status" htmlFor="relative-status">
@@ -692,7 +692,7 @@ export function RelationshipForm({
               onChange={(event) => setStatus(event.target.value)}
               className={controlClass}
             >
-              <DetailOptions values={unionStatuses} />
+              <ChoiceOptions choices={lookups.union_statuses} selected={status} />
             </select>
           </Field>
         </div>
@@ -704,7 +704,7 @@ export function RelationshipForm({
             onChange={(event) => setParentage(event.target.value)}
             className={controlClass}
           >
-            <DetailOptions values={parentageTypes} />
+            <ChoiceOptions choices={lookups.parentage_types} selected={parentage} />
           </select>
         </Field>
       )}
@@ -715,7 +715,7 @@ export function RelationshipForm({
           onChange={(event) => setCertainty(event.target.value)}
           className={controlClass}
         >
-          <DetailOptions values={certaintyLevels} />
+          <ChoiceOptions choices={lookups.certainty_levels} selected={certainty} />
         </select>
       </Field>
       <Field label="Connection notes" htmlFor="relative-notes">
@@ -744,6 +744,7 @@ export function ClanForm({
   const [name, setName] = useState(clan?.clan_name ?? "");
   const [description, setDescription] = useState(clan?.origin_story ?? "");
   const [language, setLanguage] = useState(clan?.language_code ?? "");
+  const { data: lookups = noLookups } = useHeritageLookups();
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
@@ -793,11 +794,7 @@ export function ClanForm({
           className={controlClass}
         >
           <option value="">Not said</option>
-          {languages.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
+          <ChoiceOptions choices={lookups.languages} selected={language} />
         </select>
       </Field>
       <Field label="What would you like your relatives to know?" htmlFor="clan-story">
@@ -1154,7 +1151,8 @@ export function InviteForm({
   );
 }
 
-const MAX_AVATAR_BYTES = 10 * 1024 * 1024;
+// Shown at most 72 pixels wide, so this stays sharp on every phone.
+const PROFILE_PHOTO_EDGE = 400;
 
 export function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: () => void }) {
   const [displayName, setDisplayName] = useState(profile.display_name);
@@ -1162,38 +1160,36 @@ export function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: (
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
-      const files = supabase.storage.from("heritage-media");
-      let photoPath = "";
-      if (photo) {
-        if (!photo.type.startsWith("image/")) throw new Error("Please choose a photo.");
-        if (photo.size > MAX_AVATAR_BYTES)
-          throw new Error("Please choose a photo smaller than 10 MB.");
-        const safeName = photo.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
-        photoPath = `profiles/${profile.id}/${crypto.randomUUID()}-${safeName}`;
-        const { error: uploadError } = await files.upload(photoPath, photo, {
-          contentType: photo.type,
-          upsert: false,
+      const save = async (photoPath?: string) => {
+        const { error: saveError } = await supabase
+          .from("profiles")
+          .update({
+            display_name: displayName.trim(),
+            ...(photoPath ? { avatar_storage_path: photoPath } : {}),
+          })
+          .eq("id", profile.id)
+          .select("id")
+          .single();
+        if (saveError) throw saveError;
+      };
+      if (photo)
+        await savePortrait({
+          folder: `profiles/${profile.id}`,
+          file: photo,
+          longestEdge: PROFILE_PHOTO_EDGE,
+          previousPath: profile.avatar_storage_path,
+          save,
         });
-        if (uploadError) throw new Error("We couldn't save that photo. Please try again.");
-      }
-      const { error: saveError } = await supabase
-        .from("profiles")
-        .update({
-          display_name: displayName.trim(),
-          ...(photoPath ? { avatar_storage_path: photoPath } : {}),
-        })
-        .eq("id", profile.id);
-      if (saveError) {
-        if (photoPath) await files.remove([photoPath]);
-        throw new Error("We couldn't save your profile yet. Please try again.");
-      }
-      if (photoPath && profile.avatar_storage_path)
-        await files.remove([profile.avatar_storage_path]);
+      else await save();
       return true;
     },
     onSuccess: onSaved,
     onError: (reason) =>
-      setError(reason instanceof Error ? reason.message : "We couldn't save your profile yet."),
+      setError(
+        reason instanceof PhotoProblem
+          ? reason.message
+          : "We couldn't save your profile yet. Please try again.",
+      ),
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1215,7 +1211,7 @@ export function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: (
       <Field
         label="Profile photo (optional)"
         htmlFor="profile-photo"
-        hint="JPG, PNG or WebP · up to 10 MB."
+        hint="JPG, PNG or WebP. Large photos are made smaller for you."
       >
         <Input
           id="profile-photo"
@@ -1278,31 +1274,30 @@ export function MemoryUploadForm({
               : extension === "docx"
                 ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 : "application/octet-stream");
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-110);
-        const storagePath = `${familyId}/${crypto.randomUUID()}-${safeName}`;
-        const { error: uploadError } = await supabase.storage
-          .from("heritage-media")
-          .upload(storagePath, file, { contentType, upsert: false });
-        if (uploadError) {
-          skipped += 1;
-          continue;
-        }
         const title = file.name.replace(/\.[^.]+$/, "");
-        // The file's record, its tag and a recording's oral history entry are saved together.
-        const { error: saveError } = await supabase.rpc("save_memory", {
-          p_family_id: familyId,
-          p_media_type: kind,
-          p_storage_path: storagePath,
-          p_title: title,
-          p_mime_type: contentType,
-          p_file_size_bytes: file.size,
-          p_caption: caption.trim(),
-          ...(personId === "none" ? {} : { p_person_id: personId }),
-          ...(albumId === "none" ? {} : { p_album_id: albumId }),
-          ...(recordingDate ? { p_event_date: recordingDate } : {}),
-        });
-        if (saveError) {
-          await supabase.storage.from("heritage-media").remove([storagePath]);
+        try {
+          const [stored, thumb] =
+            kind === "photo"
+              ? await photoFiles(familyId, file, WEB_EDGE, THUMB_EDGE)
+              : [originalFile(familyId, file, contentType)];
+          await uploadAndSave(thumb ? [stored, thumb] : [stored], async () => {
+            // The file's record, its tag and a recording's oral history entry are saved together.
+            const { error: saveError } = await supabase.rpc("save_memory", {
+              p_family_id: familyId,
+              p_media_type: kind,
+              p_storage_path: stored.path,
+              ...(thumb ? { p_thumb_storage_path: thumb.path } : {}),
+              p_title: title,
+              p_mime_type: stored.contentType,
+              p_file_size_bytes: stored.body.size,
+              p_caption: caption.trim(),
+              ...(personId === "none" ? {} : { p_person_id: personId }),
+              ...(albumId === "none" ? {} : { p_album_id: albumId }),
+              ...(recordingDate ? { p_event_date: recordingDate } : {}),
+            });
+            if (saveError) throw saveError;
+          });
+        } catch {
           skipped += 1;
           continue;
         }
@@ -1381,7 +1376,8 @@ export function MemoryUploadForm({
         </select>
       </Field>
       <p className="text-xs leading-5 text-muted-foreground">
-        Private file storage · up to 100 MB per item.
+        Private file storage · up to 100 MB per item. Large photos are made smaller before they are
+        saved, so keep your own copy of the originals.
       </p>
       <FormError message={error} />
       <SubmitButton busy={mutation.isPending}>Save family memories</SubmitButton>

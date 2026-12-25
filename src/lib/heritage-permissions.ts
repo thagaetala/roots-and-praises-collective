@@ -8,3 +8,5 @@ export function permissionsFor(role: FamilyRole) {
     canDelete: role === "owner",
   };
 }
+
+export type FamilyPermissions = ReturnType<typeof permissionsFor>;

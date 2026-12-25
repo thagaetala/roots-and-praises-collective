@@ -15,20 +15,22 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { PersonPortrait } from "@/components/person-portrait";
 import { RecordRemoval } from "@/components/record-removal";
+import { labelOf, noLookups, useHeritageLookups } from "@/hooks/use-heritage-lookups";
 import { supabase } from "@/integrations/supabase/client";
+import { PhotoProblem, savePortrait } from "@/lib/heritage-files";
 import {
   birthOf,
   deathOf,
   describeLifeDates,
   formatHeritageDate,
   yearsBetween,
-  relationshipDetailLabel,
   type FamilyLink,
   type Person,
   type Relatives,
 } from "@/lib/heritage-data";
 
-const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+// Enough for the enlarged photo in this panel on a sharp phone screen.
+const PORTRAIT_EDGE = 960;
 
 function relationWord(kind: keyof Relatives<Person>, gender: string) {
   const words = {
@@ -84,6 +86,7 @@ export function PersonProfile({
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [photoOpen, setPhotoOpen] = useState(false);
+  const { data: lookups = noLookups } = useHeritageLookups();
   const photoUrl = photoUrls[person.id] ?? null;
   const today = new Date();
   const birth = birthOf(person);
@@ -105,29 +108,29 @@ export function PersonProfile({
 
   const savePhoto = useMutation({
     mutationFn: async (file: File) => {
-      if (!file.type.startsWith("image/")) throw new Error("Please choose a photo.");
-      if (file.size > MAX_PHOTO_BYTES) throw new Error("Please choose a photo smaller than 10 MB.");
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
-      const storagePath = `${person.family_id}/people/${crypto.randomUUID()}-${safeName}`;
-      const { error: uploadError } = await supabase.storage
-        .from("heritage-media")
-        .upload(storagePath, file, { contentType: file.type, upsert: false });
-      if (uploadError) throw new Error("We couldn't save that photo. Please try again.");
-      const { error: saveError } = await supabase
-        .from("persons")
-        .update({ avatar_storage_path: storagePath })
-        .eq("id", person.id);
-      if (saveError) {
-        await supabase.storage.from("heritage-media").remove([storagePath]);
-        throw new Error("We couldn't save that photo. Please try again.");
-      }
-      // Editors may only remove files they uploaded, so an older photo from someone else can stay.
-      if (person.avatar_storage_path)
-        await supabase.storage.from("heritage-media").remove([person.avatar_storage_path]);
+      await savePortrait({
+        folder: `${person.family_id}/people`,
+        file,
+        longestEdge: PORTRAIT_EDGE,
+        previousPath: person.avatar_storage_path,
+        save: async (path) => {
+          const { error } = await supabase
+            .from("persons")
+            .update({ avatar_storage_path: path })
+            .eq("id", person.id)
+            .select("id")
+            .single();
+          if (error) throw error;
+        },
+      });
     },
     onSuccess: onPhotoSaved,
     onError: (reason) =>
-      toast.error(reason instanceof Error ? reason.message : "We couldn't save that photo."),
+      toast.error(
+        reason instanceof PhotoProblem
+          ? reason.message
+          : "We couldn't save that photo. Please try again.",
+      ),
   });
 
   return (
@@ -320,9 +323,20 @@ export function PersonProfile({
                     "Family member";
                   const name = `${firstName} ${connection.relationship_type === "parent" ? "is a parent of" : "is a partner of"} ${secondName}`;
                   const details = [
-                    connection.subtype === "biological" ? "" : connection.subtype,
-                    connection.status === "current" ? "" : connection.status,
-                    connection.certainty === "confirmed" ? "" : connection.certainty,
+                    connection.subtype === "biological"
+                      ? ""
+                      : labelOf(
+                          connection.table === "unions"
+                            ? lookups.union_types
+                            : lookups.parentage_types,
+                          connection.subtype,
+                        ),
+                    connection.status === "current"
+                      ? ""
+                      : labelOf(lookups.union_statuses, connection.status),
+                    connection.certainty === "confirmed"
+                      ? ""
+                      : labelOf(lookups.certainty_levels, connection.certainty),
                   ].filter(Boolean);
                   return (
                     <div
@@ -333,7 +347,7 @@ export function PersonProfile({
                       <div className="flex flex-wrap gap-2 text-xs">
                         {details.map((detail) => (
                           <span key={detail} className="rounded-full bg-secondary px-2 py-1">
-                            {relationshipDetailLabel(detail)}
+                            {detail}
                           </span>
                         ))}
                       </div>

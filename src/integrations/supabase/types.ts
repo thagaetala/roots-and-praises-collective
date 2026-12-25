@@ -1956,6 +1956,7 @@ export type Database = {
           p_mime_type: string
           p_person_id?: string
           p_storage_path: string
+          p_thumb_storage_path?: string
           p_title: string
         }
         Returns: string

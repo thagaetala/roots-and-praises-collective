@@ -221,6 +221,19 @@ Additional checks with temporary Owner and relative accounts in throwaway famili
 - Saves made the way the previously published app makes them still work and reach the new structure (direct requests).
 - Automated tests: all 102 pass. Not checked: a new sign-up with email confirmation, Google sign-in.
 
+## Loading, photo and upload regression — 2026-12-25
+
+Temporary Owner and relative accounts in throwaway families, at 1280×1800 and 320×693 unless noted. All test families and files were removed afterwards.
+
+- **FAM-01:** Pass (desktop only). **FAM-02:** not repeated; the test account was already confirmed.
+- **FAM-03 to FAM-05:** Pass — the family, Owner role and first person save in one step with a chosen country (South Africa is preselected). When saving the cover is refused, a warning shows, the family still opens and no file is left behind.
+- **MEM-01 to MEM-05:** Pass — an 8 MB photo is stored as a 1920 px photo and a 400 px preview, a sideways phone photo stays upright, and tapping a photo opens the larger one.
+- **MEM-06:** Pass — the database was made to refuse a photo and a recording: both were reported as skipped, and no stored file was left without a record.
+- Opening a family with 52 photos made one request for all private links (desktop only). An edit reloads only what it touched.
+- A 19 MB portrait and profile photo are made smaller and stored privately; the profile form has no web-address field.
+- Edits to people, links, clans, praises, events, roles and invitations show at once (desktop only). Joining opens the invited family; a removed relative falls back to their own family (phone only).
+- Automated tests: all 114 pass; lint has no errors and the production build succeeds. Not checked: a real iPhone, where photos are saved as JPEG because Safari cannot write WebP (covered by an automated test), and a new AI story.
+
 ## Release sign-off
 
 - [ ] All four flow results are **Pass**; no required check is Failed or Blocked.

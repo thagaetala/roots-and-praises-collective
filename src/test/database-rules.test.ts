@@ -4,15 +4,6 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  certaintyLevels,
-  clanAffiliationTypes,
-  countries,
-  languages,
-  parentageTypes,
-  unionStatuses,
-  unionTypes,
-} from "@/lib/heritage-data";
 
 // Runs the project's real migrations in an in-memory Postgres, so these tests
 // exercise the same access rules and triggers as the live database.
@@ -493,6 +484,20 @@ describe("family record rules in the database", () => {
     expect(await count("media WHERE web_storage_path LIKE $1", [`%${stranger}%`])).toBe(0);
   });
 
+  it("saves a photo with its preview", async () => {
+    await signInAs(editor);
+    await db.query(
+      "SELECT save_memory($1, 'photo', $2, 'Gogo', 'image/webp', 10, p_thumb_storage_path => $3)",
+      [familyA, `${familyA}/gogo.webp`, `${familyA}/gogo.thumb.webp`],
+    );
+    expect(
+      await count("media WHERE web_storage_path = $1 AND thumb_storage_path = $2", [
+        `${familyA}/gogo.webp`,
+        `${familyA}/gogo.thumb.webp`,
+      ]),
+    ).toBe(1);
+  });
+
   it("carries saves made by the previously published app into the new shape", async () => {
     await signInAs(outsider);
     const { rows } = await db.query<{ id: string }>(
@@ -580,13 +585,25 @@ describe("family record rules in the database", () => {
   });
 
   it.each([
-    ["parentage_types", "code", parentageTypes],
-    ["union_types", "code", unionTypes],
-    ["union_statuses", "code", unionStatuses],
-    ["certainty_levels", "code", certaintyLevels],
-    ["clan_affiliation_types", "code", clanAffiliationTypes.map(([code]) => code)],
-    ["languages", "code", languages.map(([code]) => code)],
-    ["jurisdictions", "country_code", countries.map(([code]) => code)],
+    ["parentage_types", "code", ["biological", "adoptive", "step", "foster", "guardian"]],
+    [
+      "union_types",
+      "code",
+      ["customary_marriage", "civil_marriage", "religious_marriage", "unmarried_partner"],
+    ],
+    ["union_statuses", "code", ["current", "former", "widowed", "separated"]],
+    ["certainty_levels", "code", ["confirmed", "oral_tradition", "uncertain", "disputed"]],
+    ["clan_affiliation_types", "code", ["paternal", "maternal", "marital", "adopted"]],
+    [
+      "languages",
+      "code",
+      ["en", "zu", "xh", "st", "tn", "nso", "ts", "ve", "ss", "nr", "af", "other"],
+    ],
+    [
+      "jurisdictions",
+      "country_code",
+      ["ZA", "BW", "NA", "ZW", "NG", "KE", "GH", "GB", "US", "OTHER"],
+    ],
   ])("offers exactly the choices saved in %s", async (table, column, offered) => {
     await signInAs(viewer);
     const { rows } = await db.query<{ code: string }>(`SELECT ${column} AS code FROM ${table}`);

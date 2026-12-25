@@ -292,72 +292,6 @@ export function yearsBetween(from: HeritageDate, to: HeritageDate) {
 
 export type Relatives<T> = { parents: T[]; partners: T[]; children: T[]; siblings: T[] };
 
-// These codes match the lookup lists in the database.
-export const parentageTypes = ["biological", "adoptive", "step", "foster", "guardian"] as const;
-export const unionTypes = [
-  "customary_marriage",
-  "civil_marriage",
-  "religious_marriage",
-  "unmarried_partner",
-] as const;
-export const unionStatuses = ["current", "former", "widowed", "separated"] as const;
-export const certaintyLevels = ["confirmed", "oral_tradition", "uncertain", "disputed"] as const;
-export const clanAffiliationTypes = [
-  ["paternal", "Through the father"],
-  ["maternal", "Through the mother"],
-  ["marital", "By marriage"],
-  ["adopted", "By adoption"],
-] as const;
-export const languages = [
-  ["nso", "Sepedi"],
-  ["tn", "Setswana"],
-  ["st", "Sesotho"],
-  ["zu", "isiZulu"],
-  ["xh", "isiXhosa"],
-  ["ve", "Tshivenda"],
-  ["ts", "Xitsonga"],
-  ["ss", "siSwati"],
-  ["nr", "isiNdebele"],
-  ["af", "Afrikaans"],
-  ["en", "English"],
-  ["other", "Another language"],
-] as const;
-export const countries = [
-  ["ZA", "South Africa"],
-  ["BW", "Botswana"],
-  ["NA", "Namibia"],
-  ["ZW", "Zimbabwe"],
-  ["NG", "Nigeria"],
-  ["KE", "Kenya"],
-  ["GH", "Ghana"],
-  ["GB", "United Kingdom"],
-  ["US", "United States"],
-  ["OTHER", "Another country"],
-] as const;
-
-export function relationshipDetailLabel(value: string) {
-  const labels: Record<string, string> = {
-    biological: "Biological",
-    adoptive: "Adoptive",
-    step: "Step",
-    foster: "Foster",
-    guardian: "Guardian",
-    customary_marriage: "Customary marriage",
-    civil_marriage: "Civil marriage",
-    religious_marriage: "Religious marriage",
-    unmarried_partner: "Unmarried partner",
-    current: "Current",
-    former: "Former",
-    widowed: "Widowed",
-    separated: "Separated",
-    confirmed: "Confirmed",
-    oral_tradition: "Oral tradition",
-    uncertain: "Uncertain",
-    disputed: "Disputed",
-  };
-  return labels[value] ?? value;
-}
-
 /** Whether making one person a parent of another would make someone their own ancestor. */
 export function wouldCreateAncestryCycle(
   parentId: string,
@@ -531,4 +465,14 @@ export function arrangeFamilyTree(people: { id: string }[], relationships: LinkE
     }
   }
   return { levels, positions };
+}
+
+/** A saved day such as "2026-12-25" written out for reading. */
+export function formatDate(date: string) {
+  const parsed = new Date(`${date}T12:00:00`);
+  return Number.isNaN(parsed.getTime())
+    ? date
+    : new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "short", year: "numeric" }).format(
+        parsed,
+      );
 }
