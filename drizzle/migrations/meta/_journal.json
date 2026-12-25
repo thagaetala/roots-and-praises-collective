@@ -99,6 +99,13 @@
       "when": 1798194504116,
       "tag": "0013_relationship_details_and_ancestry_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798208797578,
+      "tag": "0014_normalised_heritage_schema",
+      "breakpoints": true
     }
   ]
 }

@@ -54,6 +54,7 @@ import { permissionsFor, type FamilyRole } from "@/lib/heritage-permissions";
 import {
   buildTimeline,
   eventDateOf,
+  fileTitle,
   formatHeritageDate,
   getGenerationDepth,
   getRelatives,
@@ -1365,7 +1366,9 @@ export function HeritageApp({
                             >
                               <FileText className="size-4 shrink-0 text-primary" />
                               <span className="min-w-0 flex-1 truncate">
-                                {item.caption || "Family document"}
+                                {item.caption ||
+                                  fileTitle(item.web_storage_path) ||
+                                  "Family document"}
                               </span>
                               <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
                             </a>
@@ -2379,7 +2382,7 @@ function MemoryCard({
   album: AlbumRow | undefined;
   people: Person[];
 }) {
-  const name = item.caption || "A family memory";
+  const name = item.caption || fileTitle(item.web_storage_path) || "A family memory";
   const date = formatHeritageDate(eventDateOf(item));
   return (
     <article className="overflow-hidden rounded-2xl border border-border bg-card">

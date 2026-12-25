@@ -1,42 +1,10 @@
 -- Heritage Roots: normalised schema (BCNF/4NF).
--- Replaces the first-generation tables. Existing records are copied across in the
--- same transaction, so either everything moves or nothing changes. Accounts
--- (auth.users) and stored files are not touched.
+-- Built beside the first-generation columns so the published app keeps working until the
+-- updated one replaces it. Existing records are copied into the new shape and stay where they
+-- are. Everything the new app no longer uses is marked DEPRECATED at the end, together with the
+-- bridge_* triggers that carry the published app's saves across; all of it can then be dropped.
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA extensions;
-
--- 1. Set the existing records aside ------------------------------------------------
-
--- Stop rather than lose anything that has no place in the new layout.
-DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM public.relationships WHERE relationship_type IN ('sibling', 'other'))
-     OR EXISTS (SELECT 1 FROM public.praise_poetry WHERE person_id IS NOT NULL)
-     OR EXISTS (SELECT 1 FROM public.profiles WHERE NULLIF(avatar_url, '') IS NOT NULL) THEN
-    RAISE EXCEPTION 'Some saved records have no place in the new layout; nothing was changed';
-  END IF;
-END $$;
-
-CREATE TEMP TABLE old_profiles AS SELECT * FROM public.profiles;
-CREATE TEMP TABLE old_families AS SELECT * FROM public.families;
-CREATE TEMP TABLE old_family_roles AS SELECT * FROM public.family_roles;
-CREATE TEMP TABLE old_family_invites AS SELECT * FROM public.family_invites;
-CREATE TEMP TABLE old_clan_profiles AS SELECT * FROM public.clan_profiles;
-CREATE TEMP TABLE old_persons AS SELECT * FROM public.persons;
-CREATE TEMP TABLE old_relationships AS SELECT * FROM public.relationships;
-CREATE TEMP TABLE old_albums AS SELECT * FROM public.albums;
-CREATE TEMP TABLE old_media AS SELECT * FROM public.media;
-CREATE TEMP TABLE old_praise_poetry AS SELECT * FROM public.praise_poetry;
-CREATE TEMP TABLE old_oral_histories AS SELECT * FROM public.oral_histories;
-CREATE TEMP TABLE old_timeline_events AS SELECT * FROM public.timeline_events;
-CREATE TEMP TABLE old_family_stories AS SELECT * FROM public.family_stories;
-
-DROP TABLE public.relationships, public.praise_poetry, public.oral_histories, public.timeline_events,
-  public.family_stories, public.media, public.albums, public.clan_profiles, public.persons,
-  public.family_invites, public.family_roles, public.families, public.profiles;
-DROP FUNCTION public.create_family_space(text, text, text, text, date, text);
-DROP FUNCTION public.save_audio_memory(uuid, text, text, text, uuid, uuid, date);
-DROP FUNCTION public.prevent_circular_ancestry();
 
 -- 2. Lookup tables -----------------------------------------------------------------
 
@@ -86,65 +54,27 @@ INSERT INTO public.story_origins (code, label, sort_order) VALUES
 -- Family-scoped foreign keys always include family_id, so a record can only point at
 -- records of its own family.
 
-CREATE TABLE public.profiles (
-  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  display_name text NOT NULL DEFAULT '',
-  avatar_storage_path text,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
+ALTER TABLE public.profiles ADD COLUMN avatar_storage_path text;
 
-CREATE TABLE public.families (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  surname text NOT NULL CHECK (btrim(surname) <> ''),
-  motto text NOT NULL DEFAULT '',
-  description text NOT NULL DEFAULT '',
-  country_code text NOT NULL DEFAULT 'ZA' REFERENCES public.jurisdictions(country_code),
-  cover_storage_path text,
-  created_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
+ALTER TABLE public.families
+  ADD COLUMN country_code text NOT NULL DEFAULT 'ZA' REFERENCES public.jurisdictions(country_code),
+  ADD COLUMN cover_storage_path text;
 
-CREATE TABLE public.family_roles (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  family_id uuid NOT NULL REFERENCES public.families(id) ON DELETE CASCADE,
-  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-  role text NOT NULL CHECK (role IN ('owner', 'editor', 'viewer')),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (family_id, id),
-  CONSTRAINT family_roles_family_id_user_id_key UNIQUE (family_id, user_id)
-);
+ALTER TABLE public.family_roles ADD CONSTRAINT family_roles_family_id_id_key UNIQUE (family_id, id);
 
-CREATE TABLE public.family_invites (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  family_id uuid NOT NULL REFERENCES public.families(id) ON DELETE CASCADE,
-  token uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
-  role text NOT NULL DEFAULT 'viewer' CHECK (role IN ('editor', 'viewer')),
-  invited_email text,
-  created_by uuid NOT NULL REFERENCES public.profiles(id),
-  expires_at timestamptz NOT NULL DEFAULT (now() + interval '14 days'),
-  accepted_at timestamptz,
-  accepted_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (family_id, id)
-);
+ALTER TABLE public.family_invites
+  ADD CONSTRAINT family_invites_family_id_id_key UNIQUE (family_id, id),
+  ADD CONSTRAINT family_invites_accepted_by_fkey FOREIGN KEY (accepted_by) REFERENCES public.profiles(id) ON DELETE SET NULL NOT VALID;
 
-CREATE TABLE public.clan_profiles (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  family_id uuid NOT NULL REFERENCES public.families(id) ON DELETE CASCADE,
-  clan_name text NOT NULL CHECK (btrim(clan_name) <> ''),
-  clan_branch text NOT NULL DEFAULT '',
-  totem text NOT NULL DEFAULT '',
-  ancestral_village text NOT NULL DEFAULT '',
-  province text NOT NULL DEFAULT '',
-  traditional_leadership text NOT NULL DEFAULT '',
-  language_code text REFERENCES public.languages(code),
-  origin_story text NOT NULL DEFAULT '',
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (family_id, id)
-);
+ALTER TABLE public.clan_profiles
+  ADD COLUMN clan_branch text NOT NULL DEFAULT '',
+  ADD COLUMN totem text NOT NULL DEFAULT '',
+  ADD COLUMN ancestral_village text NOT NULL DEFAULT '',
+  ADD COLUMN province text NOT NULL DEFAULT '',
+  ADD COLUMN traditional_leadership text NOT NULL DEFAULT '',
+  ADD COLUMN language_code text REFERENCES public.languages(code),
+  ADD COLUMN origin_story text NOT NULL DEFAULT '',
+  ADD CONSTRAINT clan_profiles_family_id_id_key UNIQUE (family_id, id);
 
 CREATE TABLE public.clan_surname_variants (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -157,38 +87,29 @@ CREATE TABLE public.clan_surname_variants (
   FOREIGN KEY (family_id, clan_profile_id) REFERENCES public.clan_profiles(family_id, id) ON DELETE CASCADE
 );
 
-CREATE TABLE public.persons (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  family_id uuid NOT NULL REFERENCES public.families(id) ON DELETE CASCADE,
-  full_name text NOT NULL CHECK (btrim(full_name) <> ''),
-  surname text NOT NULL DEFAULT '',
-  maiden_surname text NOT NULL DEFAULT '',
-  praise_name text NOT NULL DEFAULT '',
-  gender text NOT NULL DEFAULT 'unspecified' CHECK (gender IN ('male', 'female', 'other', 'unspecified')),
-  is_living boolean NOT NULL DEFAULT true,
-  minor_override boolean DEFAULT NULL,
-  country_code text REFERENCES public.jurisdictions(country_code),
-  birth_year smallint CHECK (birth_year BETWEEN 1 AND 9999),
-  birth_month smallint CHECK (birth_month BETWEEN 1 AND 12),
-  birth_day smallint CHECK (birth_day BETWEEN 1 AND 31),
-  birth_precision_code text NOT NULL DEFAULT 'unknown' REFERENCES public.date_precisions(code),
-  birth_sort_date date,
-  death_year smallint CHECK (death_year BETWEEN 1 AND 9999),
-  death_month smallint CHECK (death_month BETWEEN 1 AND 12),
-  death_day smallint CHECK (death_day BETWEEN 1 AND 31),
-  death_precision_code text NOT NULL DEFAULT 'unknown' REFERENCES public.date_precisions(code),
-  death_sort_date date,
-  birth_place text NOT NULL DEFAULT '',
-  resting_place text NOT NULL DEFAULT '',
-  biography text NOT NULL DEFAULT '',
-  avatar_storage_path text,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (family_id, id),
-  CONSTRAINT persons_living_has_no_death_date CHECK (NOT (is_living = true AND (death_year IS NOT NULL OR death_month IS NOT NULL OR death_day IS NOT NULL))),
-  CONSTRAINT persons_birth_parts CHECK ((birth_month IS NULL OR birth_year IS NOT NULL) AND (birth_day IS NULL OR birth_month IS NOT NULL)),
-  CONSTRAINT persons_death_parts CHECK ((death_month IS NULL OR death_year IS NOT NULL) AND (death_day IS NULL OR death_month IS NOT NULL))
-);
+ALTER TABLE public.persons
+  ADD COLUMN maiden_surname text NOT NULL DEFAULT '',
+  ADD COLUMN is_living boolean NOT NULL DEFAULT true,
+  ADD COLUMN minor_override boolean DEFAULT NULL,
+  ADD COLUMN country_code text REFERENCES public.jurisdictions(country_code),
+  ADD COLUMN birth_year smallint CHECK (birth_year BETWEEN 1 AND 9999),
+  ADD COLUMN birth_month smallint CHECK (birth_month BETWEEN 1 AND 12),
+  ADD COLUMN birth_day smallint CHECK (birth_day BETWEEN 1 AND 31),
+  ADD COLUMN birth_precision_code text NOT NULL DEFAULT 'unknown' REFERENCES public.date_precisions(code),
+  ADD COLUMN birth_sort_date date,
+  ADD COLUMN death_year smallint CHECK (death_year BETWEEN 1 AND 9999),
+  ADD COLUMN death_month smallint CHECK (death_month BETWEEN 1 AND 12),
+  ADD COLUMN death_day smallint CHECK (death_day BETWEEN 1 AND 31),
+  ADD COLUMN death_precision_code text NOT NULL DEFAULT 'unknown' REFERENCES public.date_precisions(code),
+  ADD COLUMN death_sort_date date,
+  ADD COLUMN birth_place text NOT NULL DEFAULT '',
+  ADD COLUMN resting_place text NOT NULL DEFAULT '',
+  ADD COLUMN avatar_storage_path text,
+  ADD CONSTRAINT persons_family_id_id_key UNIQUE (family_id, id),
+  ADD CONSTRAINT persons_living_has_no_death_date CHECK (NOT (is_living = true AND (death_year IS NOT NULL OR death_month IS NOT NULL OR death_day IS NOT NULL))),
+  ADD CONSTRAINT persons_birth_parts CHECK ((birth_month IS NULL OR birth_year IS NOT NULL) AND (birth_day IS NULL OR birth_month IS NOT NULL)),
+  ADD CONSTRAINT persons_death_parts CHECK ((death_month IS NULL OR death_year IS NOT NULL) AND (death_day IS NULL OR death_month IS NOT NULL));
+ALTER TABLE public.persons ALTER COLUMN gender SET DEFAULT 'unspecified';
 
 -- The affiliation type may be left empty: families often know the clan but not the line it came through.
 CREATE TABLE public.person_clan_affiliations (
@@ -265,39 +186,25 @@ CREATE TABLE public.parent_child_links (
     REFERENCES public.union_partners(union_id, person_id) MATCH SIMPLE ON DELETE SET NULL (union_id)
 );
 
-CREATE TABLE public.albums (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  family_id uuid NOT NULL REFERENCES public.families(id) ON DELETE CASCADE,
-  title text NOT NULL,
-  description text NOT NULL DEFAULT '',
-  created_by uuid NOT NULL REFERENCES public.profiles(id),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (family_id, id)
-);
+ALTER TABLE public.albums ADD CONSTRAINT albums_family_id_id_key UNIQUE (family_id, id);
 
-CREATE TABLE public.media (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  family_id uuid NOT NULL REFERENCES public.families(id) ON DELETE CASCADE,
-  album_id uuid,
-  media_type text NOT NULL CHECK (media_type IN ('photo', 'audio', 'document')),
-  mime_type text NOT NULL DEFAULT 'application/octet-stream',
-  file_size_bytes bigint CHECK (file_size_bytes >= 0),
-  thumb_storage_path text,
-  web_storage_path text NOT NULL,
-  caption text NOT NULL DEFAULT '',
-  event_year smallint CHECK (event_year BETWEEN 1 AND 9999),
-  event_month smallint CHECK (event_month BETWEEN 1 AND 12),
-  event_day smallint CHECK (event_day BETWEEN 1 AND 31),
-  date_precision_code text NOT NULL DEFAULT 'unknown' REFERENCES public.date_precisions(code),
-  sort_date date,
-  uploaded_by uuid NOT NULL REFERENCES public.profiles(id),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (family_id, id),
-  CHECK ((event_month IS NULL OR event_year IS NOT NULL) AND (event_day IS NULL OR event_month IS NOT NULL)),
-  FOREIGN KEY (family_id, album_id) REFERENCES public.albums(family_id, id) ON DELETE SET NULL (album_id)
-);
+-- The old single-column links are replaced by ones that also check the family.
+ALTER TABLE public.media DROP CONSTRAINT media_album_id_fkey;
+ALTER TABLE public.media
+  ADD COLUMN mime_type text NOT NULL DEFAULT 'application/octet-stream',
+  ADD COLUMN file_size_bytes bigint CHECK (file_size_bytes >= 0),
+  ADD COLUMN thumb_storage_path text,
+  ADD COLUMN web_storage_path text,
+  ADD COLUMN event_year smallint CHECK (event_year BETWEEN 1 AND 9999),
+  ADD COLUMN event_month smallint CHECK (event_month BETWEEN 1 AND 12),
+  ADD COLUMN event_day smallint CHECK (event_day BETWEEN 1 AND 31),
+  ADD COLUMN date_precision_code text NOT NULL DEFAULT 'unknown' REFERENCES public.date_precisions(code),
+  ADD COLUMN sort_date date,
+  ADD COLUMN uploaded_by uuid REFERENCES public.profiles(id),
+  ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now(),
+  ADD CONSTRAINT media_family_id_id_key UNIQUE (family_id, id),
+  ADD CONSTRAINT media_date_parts CHECK ((event_month IS NULL OR event_year IS NOT NULL) AND (event_day IS NULL OR event_month IS NOT NULL)),
+  ADD CONSTRAINT media_album_fkey FOREIGN KEY (family_id, album_id) REFERENCES public.albums(family_id, id) ON DELETE SET NULL (album_id);
 
 CREATE TABLE public.media_person_tags (
   family_id uuid NOT NULL REFERENCES public.families(id) ON DELETE CASCADE,
@@ -308,53 +215,40 @@ CREATE TABLE public.media_person_tags (
   FOREIGN KEY (family_id, person_id) REFERENCES public.persons(family_id, id) ON DELETE CASCADE
 );
 
-CREATE TABLE public.praise_poetry (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  family_id uuid NOT NULL REFERENCES public.families(id) ON DELETE CASCADE,
-  clan_profile_id uuid,
-  poetry_type text NOT NULL CHECK (poetry_type IN ('dithoko', 'izithakazelo', 'clan_praises', 'family_motto')),
-  title text NOT NULL,
-  vernacular_text text NOT NULL,
-  translation_text text NOT NULL DEFAULT '',
-  language_code text REFERENCES public.languages(code),
-  audio_media_id uuid,
-  reciter_person_id uuid,
-  reciter_label text,
-  source_type_code text NOT NULL DEFAULT 'family_memory' REFERENCES public.source_types(code),
-  created_by uuid NOT NULL REFERENCES public.profiles(id),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (family_id, id),
-  CONSTRAINT praise_poetry_one_reciter CHECK (NOT (reciter_person_id IS NOT NULL AND reciter_label IS NOT NULL)),
-  FOREIGN KEY (family_id, clan_profile_id) REFERENCES public.clan_profiles(family_id, id) ON DELETE SET NULL (clan_profile_id),
-  FOREIGN KEY (family_id, audio_media_id) REFERENCES public.media(family_id, id) ON DELETE SET NULL (audio_media_id),
-  FOREIGN KEY (family_id, reciter_person_id) REFERENCES public.persons(family_id, id) ON DELETE SET NULL (reciter_person_id)
-);
+ALTER TABLE public.praise_poetry
+  ADD COLUMN clan_profile_id uuid,
+  ADD COLUMN vernacular_text text NOT NULL DEFAULT '',
+  ADD COLUMN translation_text text NOT NULL DEFAULT '',
+  ADD COLUMN language_code text REFERENCES public.languages(code),
+  ADD COLUMN audio_media_id uuid,
+  ADD COLUMN reciter_person_id uuid,
+  ADD COLUMN reciter_label text,
+  ADD COLUMN source_type_code text NOT NULL DEFAULT 'family_memory' REFERENCES public.source_types(code),
+  ADD CONSTRAINT praise_poetry_family_id_id_key UNIQUE (family_id, id),
+  ADD CONSTRAINT praise_poetry_one_reciter CHECK (NOT (reciter_person_id IS NOT NULL AND reciter_label IS NOT NULL)),
+  ADD CONSTRAINT praise_poetry_clan_fkey FOREIGN KEY (family_id, clan_profile_id) REFERENCES public.clan_profiles(family_id, id) ON DELETE SET NULL (clan_profile_id),
+  ADD CONSTRAINT praise_poetry_audio_fkey FOREIGN KEY (family_id, audio_media_id) REFERENCES public.media(family_id, id) ON DELETE SET NULL (audio_media_id),
+  ADD CONSTRAINT praise_poetry_reciter_fkey FOREIGN KEY (family_id, reciter_person_id) REFERENCES public.persons(family_id, id) ON DELETE SET NULL (reciter_person_id);
 
-CREATE TABLE public.oral_histories (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  family_id uuid NOT NULL REFERENCES public.families(id) ON DELETE CASCADE,
-  media_id uuid UNIQUE,
-  storyteller_person_id uuid,
-  title text NOT NULL,
-  summary text NOT NULL DEFAULT '',
-  transcript text NOT NULL DEFAULT '',
-  language_code text REFERENCES public.languages(code),
-  source_type_code text NOT NULL DEFAULT 'family_memory' REFERENCES public.source_types(code),
-  recorded_location text NOT NULL DEFAULT '',
-  era_year smallint CHECK (era_year BETWEEN 1 AND 9999),
-  era_month smallint CHECK (era_month BETWEEN 1 AND 12),
-  era_day smallint CHECK (era_day BETWEEN 1 AND 31),
-  date_precision_code text NOT NULL DEFAULT 'unknown' REFERENCES public.date_precisions(code),
-  sort_date date,
-  created_by uuid NOT NULL REFERENCES public.profiles(id),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (family_id, id),
-  CHECK ((era_month IS NULL OR era_year IS NOT NULL) AND (era_day IS NULL OR era_month IS NOT NULL)),
-  FOREIGN KEY (family_id, media_id) REFERENCES public.media(family_id, id) ON DELETE SET NULL (media_id),
-  FOREIGN KEY (family_id, storyteller_person_id) REFERENCES public.persons(family_id, id) ON DELETE SET NULL (storyteller_person_id)
-);
+ALTER TABLE public.oral_histories DROP CONSTRAINT oral_histories_media_id_fkey;
+ALTER TABLE public.oral_histories
+  ADD COLUMN storyteller_person_id uuid,
+  ADD COLUMN summary text NOT NULL DEFAULT '',
+  ADD COLUMN transcript text NOT NULL DEFAULT '',
+  ADD COLUMN language_code text REFERENCES public.languages(code),
+  ADD COLUMN source_type_code text NOT NULL DEFAULT 'family_memory' REFERENCES public.source_types(code),
+  ADD COLUMN recorded_location text NOT NULL DEFAULT '',
+  ADD COLUMN era_year smallint CHECK (era_year BETWEEN 1 AND 9999),
+  ADD COLUMN era_month smallint CHECK (era_month BETWEEN 1 AND 12),
+  ADD COLUMN era_day smallint CHECK (era_day BETWEEN 1 AND 31),
+  ADD COLUMN date_precision_code text NOT NULL DEFAULT 'unknown' REFERENCES public.date_precisions(code),
+  ADD COLUMN sort_date date,
+  ADD COLUMN created_by uuid REFERENCES public.profiles(id),
+  ADD CONSTRAINT oral_histories_family_id_id_key UNIQUE (family_id, id),
+  ADD CONSTRAINT oral_histories_media_id_key UNIQUE (media_id),
+  ADD CONSTRAINT oral_histories_date_parts CHECK ((era_month IS NULL OR era_year IS NOT NULL) AND (era_day IS NULL OR era_month IS NOT NULL)),
+  ADD CONSTRAINT oral_histories_media_fkey FOREIGN KEY (family_id, media_id) REFERENCES public.media(family_id, id) ON DELETE SET NULL (media_id),
+  ADD CONSTRAINT oral_histories_storyteller_fkey FOREIGN KEY (family_id, storyteller_person_id) REFERENCES public.persons(family_id, id) ON DELETE SET NULL (storyteller_person_id);
 
 CREATE TABLE public.oral_history_persons (
   family_id uuid NOT NULL REFERENCES public.families(id) ON DELETE CASCADE,
@@ -365,30 +259,20 @@ CREATE TABLE public.oral_history_persons (
   FOREIGN KEY (family_id, person_id) REFERENCES public.persons(family_id, id) ON DELETE CASCADE
 );
 
-CREATE TABLE public.timeline_events (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  family_id uuid NOT NULL REFERENCES public.families(id) ON DELETE CASCADE,
-  event_type text NOT NULL CHECK (event_type IN ('birth', 'death', 'marriage', 'relocation', 'milestone')),
-  title text NOT NULL,
-  description text NOT NULL DEFAULT '',
-  location text NOT NULL DEFAULT '',
-  event_year smallint CHECK (event_year BETWEEN 1 AND 9999),
-  event_month smallint CHECK (event_month BETWEEN 1 AND 12),
-  event_day smallint CHECK (event_day BETWEEN 1 AND 31),
-  date_precision_code text NOT NULL DEFAULT 'unknown' REFERENCES public.date_precisions(code),
-  sort_date date,
-  source_type_code text NOT NULL DEFAULT 'family_memory' REFERENCES public.source_types(code),
-  media_id uuid,
-  oral_history_id uuid,
-  created_by uuid NOT NULL REFERENCES public.profiles(id),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (family_id, id),
-  CONSTRAINT timeline_events_one_source_record CHECK (NOT (media_id IS NOT NULL AND oral_history_id IS NOT NULL)),
-  CHECK ((event_month IS NULL OR event_year IS NOT NULL) AND (event_day IS NULL OR event_month IS NOT NULL)),
-  FOREIGN KEY (family_id, media_id) REFERENCES public.media(family_id, id) ON DELETE SET NULL (media_id),
-  FOREIGN KEY (family_id, oral_history_id) REFERENCES public.oral_histories(family_id, id) ON DELETE SET NULL (oral_history_id)
-);
+ALTER TABLE public.timeline_events
+  ADD COLUMN event_year smallint CHECK (event_year BETWEEN 1 AND 9999),
+  ADD COLUMN event_month smallint CHECK (event_month BETWEEN 1 AND 12),
+  ADD COLUMN event_day smallint CHECK (event_day BETWEEN 1 AND 31),
+  ADD COLUMN date_precision_code text NOT NULL DEFAULT 'unknown' REFERENCES public.date_precisions(code),
+  ADD COLUMN sort_date date,
+  ADD COLUMN source_type_code text NOT NULL DEFAULT 'family_memory' REFERENCES public.source_types(code),
+  ADD COLUMN media_id uuid,
+  ADD COLUMN oral_history_id uuid,
+  ADD CONSTRAINT timeline_events_family_id_id_key UNIQUE (family_id, id),
+  ADD CONSTRAINT timeline_events_one_source_record CHECK (NOT (media_id IS NOT NULL AND oral_history_id IS NOT NULL)),
+  ADD CONSTRAINT timeline_events_date_parts CHECK ((event_month IS NULL OR event_year IS NOT NULL) AND (event_day IS NULL OR event_month IS NOT NULL)),
+  ADD CONSTRAINT timeline_events_media_fkey FOREIGN KEY (family_id, media_id) REFERENCES public.media(family_id, id) ON DELETE SET NULL (media_id),
+  ADD CONSTRAINT timeline_events_oral_history_fkey FOREIGN KEY (family_id, oral_history_id) REFERENCES public.oral_histories(family_id, id) ON DELETE SET NULL (oral_history_id);
 
 CREATE TABLE public.timeline_event_persons (
   family_id uuid NOT NULL REFERENCES public.families(id) ON DELETE CASCADE,
@@ -399,17 +283,10 @@ CREATE TABLE public.timeline_event_persons (
   FOREIGN KEY (family_id, person_id) REFERENCES public.persons(family_id, id) ON DELETE CASCADE
 );
 
-CREATE TABLE public.family_stories (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  family_id uuid NOT NULL REFERENCES public.families(id) ON DELETE CASCADE,
-  title text NOT NULL DEFAULT 'Our family story',
-  story_content text NOT NULL,
-  story_origin_code text NOT NULL DEFAULT 'human_written' REFERENCES public.story_origins(code),
-  created_by uuid NOT NULL REFERENCES public.profiles(id),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (family_id, id)
-);
+-- Every story the app has saved so far was written by AI, so that is the default for now.
+ALTER TABLE public.family_stories
+  ADD COLUMN story_origin_code text NOT NULL DEFAULT 'ai_draft' REFERENCES public.story_origins(code),
+  ADD CONSTRAINT family_stories_family_id_id_key UNIQUE (family_id, id);
 
 CREATE TABLE public.ai_generation_logs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -438,10 +315,9 @@ CREATE TABLE public.audit_logs (
 -- UNIQUE (family_id, id) already serves every lookup by family alone. Lookup codes are
 -- never changed or removed, so their referencing columns are not indexed.
 
-CREATE INDEX families_created_by_idx ON public.families (created_by);
-CREATE INDEX family_roles_user_idx ON public.family_roles (user_id, family_id);
+DROP INDEX public.persons_family_id_idx, public.clan_profiles_family_id_idx, public.praise_poetry_family_id_idx, public.albums_family_id_idx,
+  public.media_family_id_idx, public.media_album_id_idx, public.oral_histories_family_id_idx, public.oral_histories_media_id_idx;
 CREATE INDEX family_invites_family_created_idx ON public.family_invites (family_id, created_at DESC);
-CREATE INDEX family_invites_created_by_idx ON public.family_invites (created_by);
 CREATE INDEX family_invites_accepted_by_idx ON public.family_invites (accepted_by);
 CREATE INDEX clan_surname_variants_clan_idx ON public.clan_surname_variants (family_id, clan_profile_id);
 CREATE INDEX person_clan_affiliations_person_idx ON public.person_clan_affiliations (family_id, person_id);
@@ -453,7 +329,6 @@ CREATE INDEX parent_child_links_parent_idx ON public.parent_child_links (family_
 CREATE INDEX parent_child_links_child_idx ON public.parent_child_links (family_id, child_person_id);
 CREATE INDEX parent_child_links_union_idx ON public.parent_child_links (family_id, union_id);
 CREATE INDEX parent_child_links_union_parent_idx ON public.parent_child_links (union_id, parent_person_id);
-CREATE INDEX albums_created_by_idx ON public.albums (created_by);
 CREATE INDEX media_family_sort_idx ON public.media (family_id, sort_date DESC, id DESC);
 CREATE INDEX media_album_idx ON public.media (family_id, album_id);
 CREATE INDEX media_uploaded_by_idx ON public.media (uploaded_by);
@@ -462,7 +337,6 @@ CREATE INDEX media_person_tags_person_idx ON public.media_person_tags (family_id
 CREATE INDEX praise_poetry_clan_idx ON public.praise_poetry (family_id, clan_profile_id);
 CREATE INDEX praise_poetry_audio_idx ON public.praise_poetry (family_id, audio_media_id);
 CREATE INDEX praise_poetry_reciter_idx ON public.praise_poetry (family_id, reciter_person_id);
-CREATE INDEX praise_poetry_created_by_idx ON public.praise_poetry (created_by);
 CREATE INDEX oral_histories_family_sort_idx ON public.oral_histories (family_id, sort_date DESC, id DESC);
 CREATE INDEX oral_histories_media_idx ON public.oral_histories (family_id, media_id);
 CREATE INDEX oral_histories_storyteller_idx ON public.oral_histories (family_id, storyteller_person_id);
@@ -472,10 +346,8 @@ CREATE INDEX oral_history_persons_person_idx ON public.oral_history_persons (fam
 CREATE INDEX timeline_events_family_sort_idx ON public.timeline_events (family_id, sort_date DESC, id DESC);
 CREATE INDEX timeline_events_media_idx ON public.timeline_events (family_id, media_id);
 CREATE INDEX timeline_events_oral_history_idx ON public.timeline_events (family_id, oral_history_id);
-CREATE INDEX timeline_events_created_by_idx ON public.timeline_events (created_by);
 CREATE INDEX timeline_event_persons_event_idx ON public.timeline_event_persons (family_id, timeline_event_id);
 CREATE INDEX timeline_event_persons_person_idx ON public.timeline_event_persons (family_id, person_id);
-CREATE INDEX family_stories_created_by_idx ON public.family_stories (created_by);
 CREATE INDEX ai_generation_logs_family_created_idx ON public.ai_generation_logs (family_id, created_at DESC);
 CREATE INDEX ai_generation_logs_story_idx ON public.ai_generation_logs (family_id, story_id);
 CREATE INDEX ai_generation_logs_triggered_by_idx ON public.ai_generation_logs (triggered_by);
@@ -582,6 +454,10 @@ BEGIN
     NEW.created_by := OLD.created_by;
   ELSIF TG_ARGV[0] = 'uploaded_by' THEN
     NEW.uploaded_by := OLD.uploaded_by;
+    NEW.contributor_id := OLD.contributor_id;
+  ELSIF TG_ARGV[0] = 'oral_histories' THEN
+    NEW.created_by := OLD.created_by;
+    NEW.contributor_id := OLD.contributor_id;
   END IF;
   RETURN NEW;
 END;
@@ -653,7 +529,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.prevent_circular_ancestry()
+CREATE FUNCTION public.prevent_ancestry_loop()
 RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
@@ -733,18 +609,113 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.set_updated_at(), public.set_person_sort_dates(), public.set_event_sort_date(),
-  public.set_era_sort_date(), public.prevent_circular_ancestry(), public.remove_empty_union(), public.record_audit_log()
+  public.set_era_sort_date(), public.prevent_ancestry_loop(), public.remove_empty_union(), public.record_audit_log()
   FROM PUBLIC, anon, authenticated;
 
-CREATE TRIGGER prevent_family_creator_change BEFORE UPDATE ON public.families
-  FOR EACH ROW EXECUTE FUNCTION public.prevent_family_creator_change();
 CREATE TRIGGER set_sort_dates BEFORE INSERT OR UPDATE ON public.persons FOR EACH ROW EXECUTE FUNCTION public.set_person_sort_dates();
 CREATE TRIGGER set_sort_date BEFORE INSERT OR UPDATE ON public.media FOR EACH ROW EXECUTE FUNCTION public.set_event_sort_date();
 CREATE TRIGGER set_sort_date BEFORE INSERT OR UPDATE ON public.timeline_events FOR EACH ROW EXECUTE FUNCTION public.set_event_sort_date();
 CREATE TRIGGER set_sort_date BEFORE INSERT OR UPDATE ON public.oral_histories FOR EACH ROW EXECUTE FUNCTION public.set_era_sort_date();
-CREATE TRIGGER prevent_circular_ancestry BEFORE INSERT OR UPDATE ON public.parent_child_links
-  FOR EACH ROW EXECUTE FUNCTION public.prevent_circular_ancestry();
+CREATE TRIGGER prevent_ancestry_loop BEFORE INSERT OR UPDATE ON public.parent_child_links
+  FOR EACH ROW EXECUTE FUNCTION public.prevent_ancestry_loop();
 
+
+-- 7. Copy the existing records -----------------------------------------------------
+
+-- Any account that never got a profile gets one now.
+INSERT INTO public.profiles (id, display_name)
+  SELECT u.id, COALESCE(NULLIF(u.raw_user_meta_data ->> 'full_name', ''), NULLIF(u.raw_user_meta_data ->> 'name', ''), split_part(COALESCE(u.email, ''), '@', 1), '')
+    FROM auth.users AS u
+  ON CONFLICT (id) DO NOTHING;
+-- Creators used to have access without a role; give any who relied on that a real one.
+INSERT INTO public.family_roles (family_id, user_id, role)
+  SELECT id, created_by, 'owner' FROM public.families ON CONFLICT (family_id, user_id) DO NOTHING;
+
+UPDATE public.families SET cover_storage_path = cover_image_url WHERE cover_image_url IS NOT NULL;
+
+-- The groups the app has offered so far, with the language usually spoken in each.
+CREATE FUNCTION public.bridge_cultural_group(ethnic_group text, OUT label text, OUT language_code text)
+LANGUAGE sql IMMUTABLE
+SET search_path = public
+AS $$
+  SELECT g.label, g.code FROM (VALUES
+    ('pedi', 'Pedi / Sepedi', 'nso'), ('tswana', 'Tswana', 'tn'), ('zulu', 'Zulu', 'zu'), ('xhosa', 'Xhosa', 'xh'), ('venda', 'Venda', 've'),
+    ('tsonga', 'Tsonga', 'ts'), ('sotho', 'Sotho', 'st'), ('ndebele', 'Ndebele', 'nr'), ('swati', 'Swati', 'ss')) AS g(name, label, code)
+  WHERE g.name = ethnic_group
+$$;
+
+UPDATE public.clan_profiles SET origin_story = clan_description, language_code = (public.bridge_cultural_group(ethnic_group)).language_code;
+
+UPDATE public.persons SET
+  is_living = death_date IS NULL,
+  birth_year = extract(year FROM birth_date), birth_month = extract(month FROM birth_date), birth_day = extract(day FROM birth_date),
+  death_year = extract(year FROM death_date), death_month = extract(month FROM death_date), death_day = extract(day FROM death_date),
+  birth_place = concat_ws(', ', NULLIF(btrim(home_village), ''), NULLIF(btrim(town_city), ''), NULLIF(btrim(province), '')),
+  biography = concat_ws(E'\n\n', NULLIF(biography, ''), NULLIF(clan_description, '')),
+  avatar_storage_path = profile_photo_url;
+
+-- A clan written on a person becomes a clan of that family, once per name.
+INSERT INTO public.clan_profiles (family_id, clan_name)
+  SELECT DISTINCT ON (p.family_id, lower(btrim(p.clan_name))) p.family_id, btrim(p.clan_name)
+    FROM public.persons AS p
+   WHERE btrim(p.clan_name) <> ''
+     AND NOT EXISTS (SELECT 1 FROM public.clan_profiles AS c WHERE c.family_id = p.family_id AND lower(btrim(c.clan_name)) = lower(btrim(p.clan_name)))
+   ORDER BY p.family_id, lower(btrim(p.clan_name)), p.created_at;
+INSERT INTO public.person_clan_affiliations (family_id, person_id, clan_profile_id)
+  SELECT p.family_id, p.id, (SELECT c.id FROM public.clan_profiles AS c
+      WHERE c.family_id = p.family_id AND lower(btrim(c.clan_name)) = lower(btrim(p.clan_name)) ORDER BY c.created_at, c.id LIMIT 1)
+    FROM public.persons AS p WHERE btrim(p.clan_name) <> '';
+INSERT INTO public.person_cultural_affiliations (family_id, person_id, affiliation_label, language_code)
+  SELECT p.family_id, p.id, g.label, g.language_code
+    FROM public.persons AS p CROSS JOIN LATERAL public.bridge_cultural_group(p.ethnic_group) AS g WHERE g.label IS NOT NULL;
+
+-- Partner links become unions. The old "spouse" never said which kind of marriage, so that stays empty.
+INSERT INTO public.unions (id, family_id, union_type_code, status_code, certainty_code, notes, created_at)
+  SELECT DISTINCT ON (family_id, least(person_id, related_person_id), greatest(person_id, related_person_id))
+    id, family_id, CASE WHEN relationship_subtype = 'unmarried_partner' THEN 'unmarried_partner' END,
+    CASE WHEN relationship_subtype = 'former_spouse' THEN 'former' ELSE 'current' END, certainty, notes, created_at
+    FROM public.relationships WHERE relationship_type = 'spouse'
+   ORDER BY family_id, least(person_id, related_person_id), greatest(person_id, related_person_id), created_at;
+INSERT INTO public.union_partners (family_id, union_id, person_id)
+  SELECT r.family_id, r.id, partner.id
+    FROM public.relationships AS r JOIN public.unions AS u ON u.id = r.id
+    CROSS JOIN LATERAL (VALUES (r.person_id), (r.related_person_id)) AS partner(id);
+-- The same parent and child are linked once; an accidental second copy is dropped.
+INSERT INTO public.parent_child_links (id, family_id, parent_person_id, child_person_id, parentage_type_code, certainty_code, source_notes, created_at)
+  SELECT DISTINCT ON (parent_id, child_id) id, family_id, parent_id, child_id,
+    CASE WHEN relationship_subtype IN ('biological', 'adoptive', 'step', 'foster', 'guardian') THEN relationship_subtype ELSE 'biological' END,
+    certainty, notes, created_at
+    FROM (SELECT r.*, CASE WHEN relationship_type = 'parent' THEN person_id ELSE related_person_id END AS parent_id,
+                 CASE WHEN relationship_type = 'parent' THEN related_person_id ELSE person_id END AS child_id
+            FROM public.relationships AS r WHERE relationship_type IN ('parent', 'child')) AS links
+   ORDER BY parent_id, child_id, created_at;
+
+
+UPDATE public.media AS m SET
+  web_storage_path = m.storage_path, uploaded_by = m.contributor_id, updated_at = m.created_at,
+  event_year = extract(year FROM m.recording_date), event_month = extract(month FROM m.recording_date), event_day = extract(day FROM m.recording_date);
+UPDATE public.media AS m SET mime_type = COALESCE(o.metadata ->> 'mimetype', m.mime_type), file_size_bytes = (o.metadata ->> 'size')::bigint
+  FROM storage.objects AS o WHERE o.bucket_id = 'heritage-media' AND o.name = m.storage_path;
+ALTER TABLE public.media ALTER COLUMN web_storage_path SET NOT NULL, ALTER COLUMN uploaded_by SET NOT NULL;
+INSERT INTO public.media_person_tags (family_id, media_id, person_id)
+  SELECT family_id, id, person_id FROM public.media WHERE person_id IS NOT NULL;
+
+UPDATE public.praise_poetry SET vernacular_text = content;
+
+UPDATE public.oral_histories SET summary = description, created_by = contributor_id,
+  era_year = extract(year FROM recording_date), era_month = extract(month FROM recording_date), era_day = extract(day FROM recording_date);
+ALTER TABLE public.oral_histories ALTER COLUMN created_by SET NOT NULL;
+INSERT INTO public.oral_history_persons (family_id, oral_history_id, person_id)
+  SELECT family_id, id, person_id FROM public.oral_histories WHERE person_id IS NOT NULL;
+
+UPDATE public.timeline_events SET
+  event_year = extract(year FROM event_date), event_month = extract(month FROM event_date), event_day = extract(day FROM event_date);
+INSERT INTO public.timeline_event_persons (family_id, timeline_event_id, person_id)
+  SELECT family_id, id, person_id FROM public.timeline_events WHERE person_id IS NOT NULL;
+
+ALTER TABLE public.family_invites VALIDATE CONSTRAINT family_invites_accepted_by_fkey;
+
+-- These start after the copy, so it keeps every "last changed" time and is not logged as activity.
 DO $$
 DECLARE
   target text;
@@ -756,8 +727,10 @@ BEGIN
     'family_roles', 'family_invites', 'ai_generation_logs', 'audit_logs'] LOOP
     author := CASE
       WHEN target = 'media' THEN 'uploaded_by'
-      WHEN target IN ('albums', 'praise_poetry', 'oral_histories', 'timeline_events', 'family_stories', 'family_invites') THEN 'created_by'
+      WHEN target = 'oral_histories' THEN 'oral_histories'
+      WHEN target IN ('albums', 'praise_poetry', 'timeline_events', 'family_stories', 'family_invites') THEN 'created_by'
       ELSE '' END;
+    EXECUTE format('DROP TRIGGER IF EXISTS lock_record_family ON public.%I', target);
     EXECUTE format('CREATE TRIGGER lock_record_family BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.lock_record_family_and_attribution(%L)', target, author);
   END LOOP;
   FOREACH target IN ARRAY ARRAY['profiles', 'families', 'clan_profiles', 'persons', 'unions', 'parent_child_links', 'albums',
@@ -765,120 +738,6 @@ BEGIN
     EXECUTE format('CREATE TRIGGER set_updated_at BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.set_updated_at()', target);
   END LOOP;
 END $$;
-
--- 7. Copy the existing records -----------------------------------------------------
--- Ids, authors, dates added and invitation links stay the same.
-
-INSERT INTO public.profiles (id, display_name, created_at, updated_at)
-  SELECT id, display_name, created_at, updated_at FROM old_profiles;
--- Any account that never got a profile gets one now.
-INSERT INTO public.profiles (id, display_name)
-  SELECT u.id, COALESCE(NULLIF(u.raw_user_meta_data ->> 'full_name', ''), NULLIF(u.raw_user_meta_data ->> 'name', ''), split_part(COALESCE(u.email, ''), '@', 1), '')
-    FROM auth.users AS u
-  ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO public.families (id, surname, motto, description, cover_storage_path, created_by, created_at, updated_at)
-  SELECT id, COALESCE(NULLIF(btrim(surname), ''), 'Our family'), motto, description, cover_image_url, created_by, created_at, updated_at FROM old_families;
-INSERT INTO public.family_roles (id, family_id, user_id, role, created_at)
-  SELECT id, family_id, user_id, role, created_at FROM old_family_roles;
--- Creators used to have access without a role; give any who relied on that a real one.
-INSERT INTO public.family_roles (family_id, user_id, role)
-  SELECT id, created_by, 'owner' FROM old_families ON CONFLICT (family_id, user_id) DO NOTHING;
-INSERT INTO public.family_invites (id, family_id, token, role, invited_email, created_by, expires_at, accepted_at, accepted_by, created_at)
-  SELECT i.id, i.family_id, i.token, i.role, i.invited_email, i.created_by, i.expires_at, i.accepted_at, p.id, i.created_at
-    FROM old_family_invites AS i LEFT JOIN public.profiles AS p ON p.id = i.accepted_by;
-
-CREATE TEMP TABLE old_groups (ethnic_group text, label text, language_code text);
-INSERT INTO old_groups VALUES
-  ('pedi', 'Pedi / Sepedi', 'nso'), ('tswana', 'Tswana', 'tn'), ('zulu', 'Zulu', 'zu'), ('xhosa', 'Xhosa', 'xh'),
-  ('venda', 'Venda', 've'), ('tsonga', 'Tsonga', 'ts'), ('sotho', 'Sotho', 'st'), ('ndebele', 'Ndebele', 'nr'), ('swati', 'Swati', 'ss');
-
-INSERT INTO public.clan_profiles (id, family_id, clan_name, language_code, origin_story, created_at, updated_at)
-  SELECT c.id, c.family_id, c.clan_name, g.language_code, c.clan_description, c.created_at, c.updated_at
-    FROM old_clan_profiles AS c LEFT JOIN old_groups AS g USING (ethnic_group);
-
-INSERT INTO public.persons (id, family_id, full_name, surname, praise_name, gender, is_living,
-    birth_year, birth_month, birth_day, death_year, death_month, death_day,
-    birth_place, biography, avatar_storage_path, created_at, updated_at)
-  SELECT id, family_id, full_name, surname, praise_name, gender, death_date IS NULL,
-    extract(year FROM birth_date), extract(month FROM birth_date), extract(day FROM birth_date),
-    extract(year FROM death_date), extract(month FROM death_date), extract(day FROM death_date),
-    concat_ws(', ', NULLIF(btrim(home_village), ''), NULLIF(btrim(town_city), ''), NULLIF(btrim(province), '')),
-    concat_ws(E'\n\n', NULLIF(biography, ''), NULLIF(clan_description, '')),
-    profile_photo_url, created_at, updated_at
-    FROM old_persons;
-
--- A clan written on a person becomes a clan of that family, once per name.
-INSERT INTO public.clan_profiles (family_id, clan_name)
-  SELECT DISTINCT ON (p.family_id, lower(btrim(p.clan_name))) p.family_id, btrim(p.clan_name)
-    FROM old_persons AS p
-   WHERE btrim(p.clan_name) <> ''
-     AND NOT EXISTS (SELECT 1 FROM public.clan_profiles AS c WHERE c.family_id = p.family_id AND lower(btrim(c.clan_name)) = lower(btrim(p.clan_name)))
-   ORDER BY p.family_id, lower(btrim(p.clan_name)), p.created_at;
-INSERT INTO public.person_clan_affiliations (family_id, person_id, clan_profile_id)
-  SELECT p.family_id, p.id, (SELECT c.id FROM public.clan_profiles AS c
-      WHERE c.family_id = p.family_id AND lower(btrim(c.clan_name)) = lower(btrim(p.clan_name)) ORDER BY c.created_at, c.id LIMIT 1)
-    FROM old_persons AS p WHERE btrim(p.clan_name) <> '';
-INSERT INTO public.person_cultural_affiliations (family_id, person_id, affiliation_label, language_code)
-  SELECT p.family_id, p.id, g.label, g.language_code FROM old_persons AS p JOIN old_groups AS g USING (ethnic_group);
-
--- Partner links become unions. The old "spouse" never said which kind of marriage, so that stays empty.
-INSERT INTO public.unions (id, family_id, union_type_code, status_code, certainty_code, notes, created_at)
-  SELECT DISTINCT ON (family_id, least(person_id, related_person_id), greatest(person_id, related_person_id))
-    id, family_id, CASE WHEN relationship_subtype = 'unmarried_partner' THEN 'unmarried_partner' END,
-    CASE WHEN relationship_subtype = 'former_spouse' THEN 'former' ELSE 'current' END, certainty, notes, created_at
-    FROM old_relationships WHERE relationship_type = 'spouse'
-   ORDER BY family_id, least(person_id, related_person_id), greatest(person_id, related_person_id), created_at;
-INSERT INTO public.union_partners (family_id, union_id, person_id)
-  SELECT r.family_id, r.id, partner.id
-    FROM old_relationships AS r JOIN public.unions AS u ON u.id = r.id
-    CROSS JOIN LATERAL (VALUES (r.person_id), (r.related_person_id)) AS partner(id);
--- The same parent and child are linked once; an accidental second copy is dropped.
-INSERT INTO public.parent_child_links (id, family_id, parent_person_id, child_person_id, parentage_type_code, certainty_code, source_notes, created_at)
-  SELECT DISTINCT ON (parent_id, child_id) id, family_id, parent_id, child_id,
-    CASE WHEN relationship_subtype IN ('biological', 'adoptive', 'step', 'foster', 'guardian') THEN relationship_subtype ELSE 'biological' END,
-    certainty, notes, created_at
-    FROM (SELECT r.*, CASE WHEN relationship_type = 'parent' THEN person_id ELSE related_person_id END AS parent_id,
-                 CASE WHEN relationship_type = 'parent' THEN related_person_id ELSE person_id END AS child_id
-            FROM old_relationships AS r WHERE relationship_type IN ('parent', 'child')) AS links
-   ORDER BY parent_id, child_id, created_at;
-
-INSERT INTO public.albums (id, family_id, title, description, created_by, created_at, updated_at)
-  SELECT id, family_id, title, description, created_by, created_at, updated_at FROM old_albums;
-INSERT INTO public.media (id, family_id, album_id, media_type, mime_type, file_size_bytes, web_storage_path, caption,
-    event_year, event_month, event_day, uploaded_by, created_at)
-  SELECT m.id, m.family_id, m.album_id, m.media_type,
-    COALESCE(o.metadata ->> 'mimetype', 'application/octet-stream'), (o.metadata ->> 'size')::bigint, m.storage_path,
-    COALESCE(NULLIF(m.caption, ''), NULLIF(m.description, ''), m.title),
-    extract(year FROM m.recording_date), extract(month FROM m.recording_date), extract(day FROM m.recording_date),
-    m.contributor_id, m.created_at
-    FROM old_media AS m LEFT JOIN storage.objects AS o ON o.bucket_id = 'heritage-media' AND o.name = m.storage_path;
-INSERT INTO public.media_person_tags (family_id, media_id, person_id)
-  SELECT family_id, id, person_id FROM old_media WHERE person_id IS NOT NULL;
-
-INSERT INTO public.praise_poetry (id, family_id, poetry_type, title, vernacular_text, created_by, created_at, updated_at)
-  SELECT id, family_id, poetry_type, title, content, created_by, created_at, updated_at FROM old_praise_poetry;
-
-INSERT INTO public.oral_histories (id, family_id, media_id, title, summary, era_year, era_month, era_day, created_by, created_at, updated_at)
-  SELECT id, family_id, media_id, title, description, extract(year FROM recording_date), extract(month FROM recording_date),
-    extract(day FROM recording_date), contributor_id, created_at, updated_at FROM old_oral_histories;
-INSERT INTO public.oral_history_persons (family_id, oral_history_id, person_id)
-  SELECT family_id, id, person_id FROM old_oral_histories WHERE person_id IS NOT NULL;
-
-INSERT INTO public.timeline_events (id, family_id, event_type, title, description, location, event_year, event_month, event_day, created_by, created_at, updated_at)
-  SELECT id, family_id, event_type, title, description, location, extract(year FROM event_date), extract(month FROM event_date),
-    extract(day FROM event_date), created_by, created_at, updated_at FROM old_timeline_events;
-INSERT INTO public.timeline_event_persons (family_id, timeline_event_id, person_id)
-  SELECT family_id, id, person_id FROM old_timeline_events WHERE person_id IS NOT NULL;
-
--- Until now the app could only save stories written by AI.
-INSERT INTO public.family_stories (id, family_id, title, story_content, story_origin_code, created_by, created_at, updated_at)
-  SELECT id, family_id, title, story_content, 'ai_draft', created_by, created_at, updated_at FROM old_family_stories;
-
-DROP TABLE old_profiles, old_families, old_family_roles, old_family_invites, old_clan_profiles, old_persons, old_relationships,
-  old_albums, old_media, old_praise_poetry, old_oral_histories, old_timeline_events, old_family_stories, old_groups;
-
--- These two start after the copy, so the copy itself is not logged as activity.
 CREATE TRIGGER remove_empty_union AFTER DELETE ON public.union_partners FOR EACH ROW EXECUTE FUNCTION public.remove_empty_union();
 CREATE TRIGGER record_audit_log AFTER INSERT OR UPDATE OR DELETE ON public.persons FOR EACH ROW EXECUTE FUNCTION public.record_audit_log();
 CREATE TRIGGER record_audit_log AFTER INSERT OR UPDATE OR DELETE ON public.parent_child_links FOR EACH ROW EXECUTE FUNCTION public.record_audit_log();
@@ -890,6 +749,7 @@ CREATE TRIGGER record_audit_log AFTER INSERT OR UPDATE OR DELETE ON public.famil
 DO $$
 DECLARE
   target text;
+  policy_name text;
 BEGIN
   -- Lookups: any signed-in person reads them; only the platform changes them.
   FOREACH target IN ARRAY ARRAY['jurisdictions', 'languages', 'parentage_types', 'union_types', 'union_statuses', 'certainty_levels',
@@ -908,6 +768,12 @@ BEGIN
     EXECUTE format('REVOKE ALL ON public.%I FROM anon, authenticated', target);
     EXECUTE format('GRANT ALL ON public.%I TO service_role', target);
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', target);
+  END LOOP;
+
+  -- The previous policies on these tables are replaced by the ones below.
+  FOR target, policy_name IN SELECT p.tablename, p.policyname FROM pg_policies AS p
+     WHERE p.schemaname = 'public' AND p.policyname <> 'Signed-in people read this list' AND p.tablename <> 'relationships' LOOP
+    EXECUTE format('DROP POLICY %I ON public.%I', policy_name, target);
   END LOOP;
 
   -- Family records: relatives read, Owners and Editors add and change.
@@ -1096,8 +962,60 @@ $$;
 -- The functions below run with the caller's own access: the policies above decide. Each
 -- saves a record and its links together, so neither can exist without the other.
 
--- Adds a person, or changes only the fields given in p_person. The clan and cultural group
--- shown in the form are the person's first ones; any others are left alone.
+-- Sets the clan and cultural group a person's form shows: their first ones. Any others are left alone.
+CREATE FUNCTION public.set_person_affiliations(
+  p_family_id uuid,
+  p_person_id uuid,
+  p_clan_name text,
+  p_clan_affiliation_type text,
+  p_cultural_label text,
+  p_cultural_language text
+)
+RETURNS void
+LANGUAGE plpgsql SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+  clan_label text := btrim(COALESCE(p_clan_name, ''));
+  cultural text := btrim(COALESCE(p_cultural_label, ''));
+  clan_id uuid;
+  shown_id uuid;
+BEGIN
+  SELECT id INTO shown_id FROM public.person_clan_affiliations WHERE person_id = p_person_id ORDER BY created_at, id LIMIT 1;
+  IF clan_label = '' THEN
+    DELETE FROM public.person_clan_affiliations WHERE id = shown_id;
+  ELSE
+    SELECT id INTO clan_id FROM public.clan_profiles
+     WHERE family_id = p_family_id AND lower(btrim(clan_name)) = lower(clan_label) ORDER BY created_at, id LIMIT 1;
+    IF clan_id IS NULL THEN
+      INSERT INTO public.clan_profiles (family_id, clan_name) VALUES (p_family_id, clan_label) RETURNING id INTO clan_id;
+    END IF;
+    IF shown_id IS NULL THEN
+      INSERT INTO public.person_clan_affiliations (family_id, person_id, clan_profile_id, affiliation_type_code)
+      VALUES (p_family_id, p_person_id, clan_id, p_clan_affiliation_type);
+    ELSIF EXISTS (SELECT 1 FROM public.person_clan_affiliations WHERE person_id = p_person_id AND id <> shown_id
+        AND clan_profile_id = clan_id AND affiliation_type_code IS NOT DISTINCT FROM p_clan_affiliation_type) THEN
+      DELETE FROM public.person_clan_affiliations WHERE id = shown_id;
+    ELSE
+      UPDATE public.person_clan_affiliations SET clan_profile_id = clan_id, affiliation_type_code = p_clan_affiliation_type WHERE id = shown_id;
+    END IF;
+  END IF;
+
+  SELECT id INTO shown_id FROM public.person_cultural_affiliations WHERE person_id = p_person_id ORDER BY created_at, id LIMIT 1;
+  IF cultural = '' THEN
+    DELETE FROM public.person_cultural_affiliations WHERE id = shown_id;
+  ELSIF shown_id IS NULL THEN
+    INSERT INTO public.person_cultural_affiliations (family_id, person_id, affiliation_label, language_code)
+    VALUES (p_family_id, p_person_id, cultural, p_cultural_language);
+  ELSIF EXISTS (SELECT 1 FROM public.person_cultural_affiliations WHERE person_id = p_person_id AND id <> shown_id AND affiliation_label = cultural) THEN
+    DELETE FROM public.person_cultural_affiliations WHERE id = shown_id;
+  ELSE
+    UPDATE public.person_cultural_affiliations SET affiliation_label = cultural, language_code = p_cultural_language WHERE id = shown_id;
+  END IF;
+END;
+$$;
+
+-- Adds a person, or changes only the fields given in p_person.
 CREATE FUNCTION public.save_person(
   p_family_id uuid,
   p_person jsonb,
@@ -1114,10 +1032,6 @@ AS $$
 DECLARE
   person public.persons;
   saved_id uuid;
-  clan_label text := btrim(COALESCE(p_clan_name, ''));
-  cultural text := btrim(COALESCE(p_cultural_label, ''));
-  clan_id uuid;
-  shown_id uuid;
 BEGIN
   IF p_person_id IS NULL THEN
     person := jsonb_populate_record(jsonb_populate_record(NULL::public.persons, '{"surname":"","maiden_surname":"","praise_name":"","gender":"unspecified","is_living":true,"birth_place":"","resting_place":"","biography":""}'::jsonb), p_person);
@@ -1144,38 +1058,7 @@ BEGIN
     END IF;
   END IF;
 
-  SELECT id INTO shown_id FROM public.person_clan_affiliations WHERE person_id = saved_id ORDER BY created_at, id LIMIT 1;
-  IF clan_label = '' THEN
-    DELETE FROM public.person_clan_affiliations WHERE id = shown_id;
-  ELSE
-    SELECT id INTO clan_id FROM public.clan_profiles
-     WHERE family_id = p_family_id AND lower(btrim(clan_name)) = lower(clan_label) ORDER BY created_at, id LIMIT 1;
-    IF clan_id IS NULL THEN
-      INSERT INTO public.clan_profiles (family_id, clan_name) VALUES (p_family_id, clan_label) RETURNING id INTO clan_id;
-    END IF;
-    IF shown_id IS NULL THEN
-      INSERT INTO public.person_clan_affiliations (family_id, person_id, clan_profile_id, affiliation_type_code)
-      VALUES (p_family_id, saved_id, clan_id, p_clan_affiliation_type);
-    ELSIF EXISTS (SELECT 1 FROM public.person_clan_affiliations WHERE person_id = saved_id AND id <> shown_id
-        AND clan_profile_id = clan_id AND affiliation_type_code IS NOT DISTINCT FROM p_clan_affiliation_type) THEN
-      DELETE FROM public.person_clan_affiliations WHERE id = shown_id;
-    ELSE
-      UPDATE public.person_clan_affiliations SET clan_profile_id = clan_id, affiliation_type_code = p_clan_affiliation_type WHERE id = shown_id;
-    END IF;
-  END IF;
-
-  SELECT id INTO shown_id FROM public.person_cultural_affiliations WHERE person_id = saved_id ORDER BY created_at, id LIMIT 1;
-  IF cultural = '' THEN
-    DELETE FROM public.person_cultural_affiliations WHERE id = shown_id;
-  ELSIF shown_id IS NULL THEN
-    INSERT INTO public.person_cultural_affiliations (family_id, person_id, affiliation_label, language_code)
-    VALUES (p_family_id, saved_id, cultural, p_cultural_language);
-  ELSIF EXISTS (SELECT 1 FROM public.person_cultural_affiliations WHERE person_id = saved_id AND id <> shown_id AND affiliation_label = cultural) THEN
-    DELETE FROM public.person_cultural_affiliations WHERE id = shown_id;
-  ELSE
-    UPDATE public.person_cultural_affiliations SET affiliation_label = cultural, language_code = p_cultural_language WHERE id = shown_id;
-  END IF;
-
+  PERFORM public.set_person_affiliations(p_family_id, saved_id, p_clan_name, p_clan_affiliation_type, p_cultural_label, p_cultural_language);
   RETURN saved_id;
 END;
 $$;
@@ -1230,7 +1113,7 @@ DECLARE
   new_history_id uuid;
 BEGIN
   INSERT INTO public.media (family_id, album_id, media_type, mime_type, file_size_bytes, web_storage_path, caption, event_year, event_month, event_day, uploaded_by)
-  VALUES (p_family_id, p_album_id, p_media_type, p_mime_type, p_file_size_bytes, p_storage_path, COALESCE(NULLIF(btrim(p_caption), ''), p_title),
+  VALUES (p_family_id, p_album_id, p_media_type, p_mime_type, p_file_size_bytes, p_storage_path, btrim(COALESCE(p_caption, '')),
     extract(year FROM p_event_date), extract(month FROM p_event_date), extract(day FROM p_event_date), auth.uid())
   RETURNING id INTO new_media_id;
   IF p_person_id IS NOT NULL THEN
@@ -1307,6 +1190,7 @@ $$;
 REVOKE EXECUTE ON FUNCTION
   public.ensure_own_profile(),
   public.create_family_space(text, text, text, text, text, date, text),
+  public.set_person_affiliations(uuid, uuid, text, text, text, text),
   public.save_person(uuid, jsonb, uuid, text, text, text, text),
   public.create_union(uuid, uuid, uuid, text, text, text, text),
   public.save_memory(uuid, text, text, text, text, bigint, text, uuid, uuid, date),
@@ -1316,9 +1200,190 @@ REVOKE EXECUTE ON FUNCTION
 GRANT EXECUTE ON FUNCTION
   public.ensure_own_profile(),
   public.create_family_space(text, text, text, text, text, date, text),
+  public.set_person_affiliations(uuid, uuid, text, text, text, text),
   public.save_person(uuid, jsonb, uuid, text, text, text, text),
   public.create_union(uuid, uuid, uuid, text, text, text, text),
   public.save_memory(uuid, text, text, text, text, bigint, text, uuid, uuid, date),
   public.save_timeline_event(uuid, text, text, date, text, text, uuid),
   public.is_person_minor(uuid)
   TO authenticated, service_role;
+
+-- 10. Bridge from the published app ------------------------------------------------
+-- Until the updated app is published, the live one still saves into the old columns. These
+-- triggers copy such saves into the new shape. Remove them together with the old columns.
+
+CREATE FUNCTION public.bridge_previous_columns()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+  is_new boolean := TG_OP = 'INSERT';
+BEGIN
+  IF TG_TABLE_NAME = 'families' THEN
+    IF NEW.cover_image_url IS NOT NULL AND (is_new OR NEW.cover_image_url IS DISTINCT FROM OLD.cover_image_url) THEN
+      NEW.cover_storage_path := NEW.cover_image_url;
+    END IF;
+  ELSIF TG_TABLE_NAME = 'clan_profiles' THEN
+    IF NEW.clan_description <> '' AND (is_new OR NEW.clan_description <> OLD.clan_description) THEN
+      NEW.origin_story := NEW.clan_description;
+    END IF;
+    IF NEW.ethnic_group <> 'other' AND (is_new OR NEW.ethnic_group <> OLD.ethnic_group) THEN
+      NEW.language_code := (public.bridge_cultural_group(NEW.ethnic_group)).language_code;
+    END IF;
+  ELSIF TG_TABLE_NAME = 'persons' THEN
+    IF (is_new AND NEW.birth_date IS NOT NULL) OR (NOT is_new AND NEW.birth_date IS DISTINCT FROM OLD.birth_date) THEN
+      NEW.birth_year := extract(year FROM NEW.birth_date);
+      NEW.birth_month := extract(month FROM NEW.birth_date);
+      NEW.birth_day := extract(day FROM NEW.birth_date);
+      NEW.birth_precision_code := 'unknown';
+    END IF;
+    IF (is_new AND NEW.death_date IS NOT NULL) OR (NOT is_new AND NEW.death_date IS DISTINCT FROM OLD.death_date) THEN
+      NEW.is_living := NEW.death_date IS NULL;
+      NEW.death_year := extract(year FROM NEW.death_date);
+      NEW.death_month := extract(month FROM NEW.death_date);
+      NEW.death_day := extract(day FROM NEW.death_date);
+      NEW.death_precision_code := 'unknown';
+    END IF;
+    IF (is_new AND concat(NEW.home_village, NEW.town_city, NEW.province) <> '')
+       OR (NOT is_new AND (NEW.home_village, NEW.town_city, NEW.province) IS DISTINCT FROM (OLD.home_village, OLD.town_city, OLD.province)) THEN
+      NEW.birth_place := concat_ws(', ', NULLIF(btrim(NEW.home_village), ''), NULLIF(btrim(NEW.town_city), ''), NULLIF(btrim(NEW.province), ''));
+    END IF;
+    IF NEW.profile_photo_url IS NOT NULL AND (is_new OR NEW.profile_photo_url IS DISTINCT FROM OLD.profile_photo_url) THEN
+      NEW.avatar_storage_path := NEW.profile_photo_url;
+    END IF;
+  ELSIF TG_TABLE_NAME = 'media' THEN
+    NEW.web_storage_path := COALESCE(NEW.web_storage_path, NEW.storage_path);
+    NEW.storage_path := COALESCE(NEW.storage_path, NEW.web_storage_path);
+    NEW.uploaded_by := COALESCE(NEW.uploaded_by, NEW.contributor_id);
+    NEW.contributor_id := NEW.uploaded_by;
+    IF NEW.recording_date IS NOT NULL AND NEW.event_year IS NULL THEN
+      NEW.event_year := extract(year FROM NEW.recording_date);
+      NEW.event_month := extract(month FROM NEW.recording_date);
+      NEW.event_day := extract(day FROM NEW.recording_date);
+    END IF;
+  ELSIF TG_TABLE_NAME = 'oral_histories' THEN
+    NEW.created_by := COALESCE(NEW.created_by, NEW.contributor_id);
+    NEW.contributor_id := NEW.created_by;
+    NEW.summary := COALESCE(NULLIF(NEW.summary, ''), NEW.description);
+    IF NEW.recording_date IS NOT NULL AND NEW.era_year IS NULL THEN
+      NEW.era_year := extract(year FROM NEW.recording_date);
+      NEW.era_month := extract(month FROM NEW.recording_date);
+      NEW.era_day := extract(day FROM NEW.recording_date);
+    END IF;
+  ELSIF TG_TABLE_NAME = 'praise_poetry' THEN
+    NEW.vernacular_text := COALESCE(NULLIF(NEW.vernacular_text, ''), NEW.content);
+  ELSIF TG_TABLE_NAME = 'timeline_events' THEN
+    IF NEW.event_date IS NOT NULL AND NEW.event_year IS NULL THEN
+      NEW.event_year := extract(year FROM NEW.event_date);
+      NEW.event_month := extract(month FROM NEW.event_date);
+      NEW.event_day := extract(day FROM NEW.event_date);
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE FUNCTION public.bridge_previous_links()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'media' THEN
+    INSERT INTO public.media_person_tags (family_id, media_id, person_id) VALUES (NEW.family_id, NEW.id, NEW.person_id);
+  ELSIF TG_TABLE_NAME = 'oral_histories' THEN
+    INSERT INTO public.oral_history_persons (family_id, oral_history_id, person_id) VALUES (NEW.family_id, NEW.id, NEW.person_id);
+  ELSIF TG_TABLE_NAME = 'timeline_events' THEN
+    INSERT INTO public.timeline_event_persons (family_id, timeline_event_id, person_id) VALUES (NEW.family_id, NEW.id, NEW.person_id);
+  ELSE
+    PERFORM public.set_person_affiliations(NEW.family_id, NEW.id, NEW.clan_name, NULL, g.label, g.language_code)
+      FROM public.bridge_cultural_group(NEW.ethnic_group) AS g;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+CREATE FUNCTION public.bridge_previous_relationships()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF TG_OP <> 'INSERT' THEN
+    DELETE FROM public.parent_child_links WHERE id = OLD.id;
+    DELETE FROM public.unions WHERE id = OLD.id;
+  END IF;
+  IF TG_OP <> 'DELETE' THEN
+    IF NEW.relationship_type IN ('parent', 'child') THEN
+      INSERT INTO public.parent_child_links (id, family_id, parent_person_id, child_person_id, parentage_type_code, certainty_code, source_notes)
+      VALUES (NEW.id, NEW.family_id,
+        CASE WHEN NEW.relationship_type = 'parent' THEN NEW.person_id ELSE NEW.related_person_id END,
+        CASE WHEN NEW.relationship_type = 'parent' THEN NEW.related_person_id ELSE NEW.person_id END,
+        CASE WHEN NEW.relationship_subtype IN ('biological', 'adoptive', 'step', 'foster', 'guardian') THEN NEW.relationship_subtype ELSE 'biological' END,
+        NEW.certainty, NEW.notes)
+      ON CONFLICT (parent_person_id, child_person_id) DO NOTHING;
+    ELSIF NEW.relationship_type = 'spouse' THEN
+      INSERT INTO public.unions (id, family_id, union_type_code, status_code, certainty_code, notes)
+      VALUES (NEW.id, NEW.family_id, CASE WHEN NEW.relationship_subtype = 'unmarried_partner' THEN 'unmarried_partner' END,
+        CASE WHEN NEW.relationship_subtype = 'former_spouse' THEN 'former' ELSE 'current' END, NEW.certainty, NEW.notes);
+      INSERT INTO public.union_partners (family_id, union_id, person_id)
+      VALUES (NEW.family_id, NEW.id, NEW.person_id), (NEW.family_id, NEW.id, NEW.related_person_id);
+    END IF;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.bridge_previous_columns(), public.bridge_previous_links(), public.bridge_previous_relationships(),
+  public.bridge_cultural_group(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.bridge_cultural_group(text) TO authenticated, service_role;
+
+CREATE TRIGGER bridge_previous_columns BEFORE INSERT OR UPDATE ON public.families FOR EACH ROW EXECUTE FUNCTION public.bridge_previous_columns();
+CREATE TRIGGER bridge_previous_columns BEFORE INSERT OR UPDATE ON public.clan_profiles FOR EACH ROW EXECUTE FUNCTION public.bridge_previous_columns();
+CREATE TRIGGER bridge_previous_columns BEFORE INSERT OR UPDATE ON public.persons FOR EACH ROW EXECUTE FUNCTION public.bridge_previous_columns();
+CREATE TRIGGER bridge_previous_columns BEFORE INSERT ON public.media FOR EACH ROW EXECUTE FUNCTION public.bridge_previous_columns();
+CREATE TRIGGER bridge_previous_columns BEFORE INSERT ON public.oral_histories FOR EACH ROW EXECUTE FUNCTION public.bridge_previous_columns();
+CREATE TRIGGER bridge_previous_columns BEFORE INSERT ON public.praise_poetry FOR EACH ROW EXECUTE FUNCTION public.bridge_previous_columns();
+CREATE TRIGGER bridge_previous_columns BEFORE INSERT ON public.timeline_events FOR EACH ROW EXECUTE FUNCTION public.bridge_previous_columns();
+CREATE TRIGGER bridge_previous_links AFTER INSERT ON public.media FOR EACH ROW WHEN (NEW.person_id IS NOT NULL) EXECUTE FUNCTION public.bridge_previous_links();
+CREATE TRIGGER bridge_previous_links AFTER INSERT ON public.oral_histories FOR EACH ROW WHEN (NEW.person_id IS NOT NULL) EXECUTE FUNCTION public.bridge_previous_links();
+CREATE TRIGGER bridge_previous_links AFTER INSERT ON public.timeline_events FOR EACH ROW WHEN (NEW.person_id IS NOT NULL) EXECUTE FUNCTION public.bridge_previous_links();
+CREATE TRIGGER bridge_previous_links_added AFTER INSERT ON public.persons FOR EACH ROW
+  WHEN (NEW.clan_name <> '' OR NEW.ethnic_group <> 'other') EXECUTE FUNCTION public.bridge_previous_links();
+CREATE TRIGGER bridge_previous_links_changed AFTER UPDATE ON public.persons FOR EACH ROW
+  WHEN (NEW.clan_name <> OLD.clan_name OR NEW.ethnic_group <> OLD.ethnic_group) EXECUTE FUNCTION public.bridge_previous_links();
+CREATE TRIGGER bridge_previous_relationships AFTER INSERT OR UPDATE OR DELETE ON public.relationships
+  FOR EACH ROW EXECUTE FUNCTION public.bridge_previous_relationships();
+
+COMMENT ON TABLE public.relationships IS 'DEPRECATED: replaced by parent_child_links, unions and union_partners';
+COMMENT ON COLUMN public.profiles.avatar_url IS 'DEPRECATED: replaced by avatar_storage_path';
+COMMENT ON COLUMN public.families.cover_image_url IS 'DEPRECATED: replaced by cover_storage_path';
+COMMENT ON COLUMN public.clan_profiles.clan_description IS 'DEPRECATED: replaced by origin_story';
+COMMENT ON COLUMN public.clan_profiles.ethnic_group IS 'DEPRECATED: replaced by language_code';
+COMMENT ON COLUMN public.persons.birth_date IS 'DEPRECATED: replaced by birth_year, birth_month and birth_day';
+COMMENT ON COLUMN public.persons.death_date IS 'DEPRECATED: replaced by death_year, death_month and death_day';
+COMMENT ON COLUMN public.persons.home_village IS 'DEPRECATED: replaced by birth_place';
+COMMENT ON COLUMN public.persons.town_city IS 'DEPRECATED: replaced by birth_place';
+COMMENT ON COLUMN public.persons.province IS 'DEPRECATED: replaced by birth_place';
+COMMENT ON COLUMN public.persons.profile_photo_url IS 'DEPRECATED: replaced by avatar_storage_path';
+COMMENT ON COLUMN public.persons.clan_name IS 'DEPRECATED: replaced by person_clan_affiliations';
+COMMENT ON COLUMN public.persons.clan_description IS 'DEPRECATED: replaced by biography';
+COMMENT ON COLUMN public.persons.ethnic_group IS 'DEPRECATED: replaced by person_cultural_affiliations';
+COMMENT ON COLUMN public.media.storage_path IS 'DEPRECATED: replaced by web_storage_path';
+COMMENT ON COLUMN public.media.contributor_id IS 'DEPRECATED: replaced by uploaded_by';
+COMMENT ON COLUMN public.media.person_id IS 'DEPRECATED: replaced by media_person_tags';
+COMMENT ON COLUMN public.media.title IS 'DEPRECATED: replaced by caption';
+COMMENT ON COLUMN public.media.description IS 'DEPRECATED: replaced by caption';
+COMMENT ON COLUMN public.media.recording_date IS 'DEPRECATED: replaced by event_year, event_month and event_day';
+COMMENT ON COLUMN public.praise_poetry.content IS 'DEPRECATED: replaced by vernacular_text';
+COMMENT ON COLUMN public.praise_poetry.person_id IS 'DEPRECATED: no longer used by the app';
+COMMENT ON COLUMN public.oral_histories.description IS 'DEPRECATED: replaced by summary';
+COMMENT ON COLUMN public.oral_histories.contributor_id IS 'DEPRECATED: replaced by created_by';
+COMMENT ON COLUMN public.oral_histories.person_id IS 'DEPRECATED: replaced by oral_history_persons';
+COMMENT ON COLUMN public.oral_histories.recording_date IS 'DEPRECATED: replaced by era_year, era_month and era_day';
+COMMENT ON COLUMN public.timeline_events.event_date IS 'DEPRECATED: replaced by event_year, event_month and event_day';
+COMMENT ON COLUMN public.timeline_events.person_id IS 'DEPRECATED: replaced by timeline_event_persons';
+COMMENT ON FUNCTION public.create_family_space(text, text, text, text, date, text) IS 'DEPRECATED: used only by the previously published app';
+COMMENT ON FUNCTION public.save_audio_memory(uuid, text, text, text, uuid, uuid, date) IS 'DEPRECATED: used only by the previously published app';
+ALTER FUNCTION public.create_family_space(text, text, text, text, date, text) SET search_path = public;

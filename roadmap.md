@@ -13,3 +13,5 @@
 - [x] Let Owners revoke unused invitations, change collaborator roles, and remove collaborators.
 - [x] Lock saved records to their family and contributor, and let only Owners change a family's name, motto, note and cover.
 - [x] Add editable relationship details, safe link removal, Owner-only person deletion, and circular-ancestry safeguards; verify on desktop and phone.
+- [x] Move family records onto the normalised structure (lookups, parent links, unions, clan and cultural belonging, partly known dates, change history) without losing saved records.
+- [ ] Remove the old family tables' leftovers — waiting for the owner to publish the updated app and allow incompatible database changes in Settings → Agent permissions.

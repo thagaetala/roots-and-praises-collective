@@ -30,6 +30,10 @@ export type HeritageDate = {
   precision: string;
 };
 
+/** The name a stored file was uploaded with, without its folder, id and ending. */
+export const fileTitle = (path: string) =>
+  (path.split("/").pop() ?? "").replace(/^[0-9a-f-]{36}-/i, "").replace(/\.[^.]+$/, "");
+
 /** A person together with the clan and cultural group their record shows first. */
 export type Person = Tables["persons"]["Row"] & {
   clan_name: string;

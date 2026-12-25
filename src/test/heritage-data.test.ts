@@ -12,6 +12,7 @@ import {
   wouldCreateAncestryCycle,
   dateFieldParts,
   dateFieldValue,
+  fileTitle,
   formatHeritageDate,
   toFamilyLinks,
   type HeritageDate,
@@ -52,6 +53,10 @@ describe("family navigation", () => {
       },
     );
   });
+});
+
+it("names an uncaptioned memory after its uploaded file", () => {
+  expect(fileTitle("f/48b12b6c-77ed-4aea-aa7f-7e71e6c9641c-Gogo_1960.v2.jpg")).toBe("Gogo_1960.v2");
 });
 
 describe("connections and ancestry", () => {

@@ -493,6 +493,59 @@ describe("family record rules in the database", () => {
     expect(await count("media WHERE web_storage_path LIKE $1", [`%${stranger}%`])).toBe(0);
   });
 
+  it("carries saves made by the previously published app into the new shape", async () => {
+    await signInAs(outsider);
+    const { rows } = await db.query<{ id: string }>(
+      "SELECT create_family_space(p_surname => 'Old', p_motto => '', p_description => '', p_self_name => 'Me', p_home_village => 'Matlala') AS id",
+    );
+    const family = rows[0]?.id;
+    const { rows: added } = await db.query<{ id: string }>(
+      `INSERT INTO persons (family_id, full_name, death_date, clan_name, ethnic_group, town_city)
+       VALUES ($1, 'Gogo', '2001-04-05', 'Bakone', 'pedi', 'Marble Hall') RETURNING id`,
+      [family],
+    );
+    const gogo = added[0]?.id;
+    await db.query(
+      `INSERT INTO relationships (family_id, person_id, related_person_id, relationship_type)
+       SELECT $1, id, $2, 'child' FROM persons WHERE full_name = 'Me' AND family_id = $1`,
+      [family, gogo],
+    );
+    await db.query("SELECT save_audio_memory($1, 'a.mp3', 'Voice', '', $2, NULL, '1999-05-01')", [
+      family,
+      gogo,
+    ]);
+    await db.query(
+      "INSERT INTO praise_poetry (family_id, created_by, title, content) VALUES ($1, $2, 'T', 'Words')",
+      [family, outsider],
+    );
+    const { rows: seen } = await db.query(
+      `SELECT p.is_living, p.death_sort_date::text AS died, p.birth_place,
+         (SELECT c.clan_name FROM person_clan_affiliations a JOIN clan_profiles c ON c.id = a.clan_profile_id WHERE a.person_id = p.id) AS clan,
+         (SELECT language_code FROM person_cultural_affiliations WHERE person_id = p.id) AS language,
+         (SELECT x.full_name FROM parent_child_links l JOIN persons x ON x.id = l.child_person_id WHERE l.parent_person_id = p.id) AS child,
+         (SELECT m.web_storage_path FROM media_person_tags t JOIN media m ON m.id = t.media_id WHERE t.person_id = p.id) AS file,
+         (SELECT h.created_by FROM oral_history_persons t JOIN oral_histories h ON h.id = t.oral_history_id WHERE t.person_id = p.id) AS author,
+         (SELECT vernacular_text FROM praise_poetry WHERE family_id = p.family_id) AS words,
+         (SELECT birth_place FROM persons WHERE full_name = 'Me' AND family_id = p.family_id) AS home
+       FROM persons p WHERE id = $1`,
+      [gogo],
+    );
+    expect(seen).toEqual([
+      {
+        is_living: false,
+        died: "2001-04-05",
+        birth_place: "Marble Hall",
+        clan: "Bakone",
+        language: "nso",
+        child: "Me",
+        file: "a.mp3",
+        author: outsider,
+        words: "Words",
+        home: "Matlala",
+      },
+    ]);
+  });
+
   it("logs changes for the Owner only, and nobody can write the log", async () => {
     await signInAs(editor);
     const [person = ""] = await addPeople(familyA, "Naledi");

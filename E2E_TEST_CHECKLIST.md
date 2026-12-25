@@ -207,6 +207,20 @@ These are additional checks, not a replacement sign-off for the four account flo
 - Automated tests: all 61 tests pass, including insert/update ancestry, both parent/child directions, self-links, cross-family endpoints, biological/adoptive/step/foster/guardian links, and Owner/Editor/Viewer deletion permissions. Latest compilation check passes; lint has zero errors and six pre-existing UI export warnings. Independent review found no critical or high issues.
 - Cleanup: removed the temporary family and confirmed its person and relationship rows were gone.
 
+## Normalised database regression — 2026-12-25
+
+Additional checks with temporary Owner and relative accounts in throwaway families, at 1280×1800 and 320×693 unless noted. No real family content was edited; every previously saved value was compared before and after and is unchanged.
+
+- Family creation saves country, birthplace, motto and cover together and opens the new family.
+- People save with clan, cultural group, praise name and "passed away" with or without a death date. A year-only birth date survives an unrelated edit.
+- Adoptive and disputed parent links and a customary, separated partnership save and can be edited; circular ancestry and duplicate parent links are refused with a readable message.
+- Several clans, a recited praise, a tagged event, a tagged photo and recording, a portrait and a private profile photo save and display. No section scrolls sideways.
+- An invited Editor joins, adds a person and removes a partnership, but cannot delete people, rename the family, read the change history, write logs or promote themselves. A Viewer sees no editing controls and direct saves are refused.
+- Files (direct requests): Editor deletes only their own uploads; Owner deletes any; a profile photo stops being visible once two people no longer share a family.
+- AI story (desktop only): generation stays blocked without consent; the story is saved and logged with who asked and which model.
+- Saves made the way the previously published app makes them still work and reach the new structure (direct requests).
+- Automated tests: all 102 pass. Not checked: a new sign-up with email confirmation, Google sign-in.
+
 ## Release sign-off
 
 - [ ] All four flow results are **Pass**; no required check is Failed or Blocked.

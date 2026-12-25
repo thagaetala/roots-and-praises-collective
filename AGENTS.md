@@ -30,4 +30,8 @@ use the editor.
 <!-- LOVABLE:END -->
 
 - Store private family records in Lovable Cloud and enforce collaborator access with row-level security.
-- Give every family content table (not roles or invitations) the `lock_record_family` update trigger, because access policies cannot compare the old and new family and would let an Editor of two families move rows between them.
+- Give every family-scoped table the `lock_record_family` update trigger, because access policies cannot compare the old and new family and would let an Editor of two families move rows between them.
+- Keep the family schema normalised: fixed choices live in lookup tables keyed by `code`, and every family-scoped foreign key includes `family_id`, so a record can only point inside its own family.
+- Grant access only through `family_roles` (policies use `accessible_family_ids`), never through `created_by`, so removing a role removes all access.
+- Save a record together with its links or tags through a security-invoker database function, so neither can exist alone and row-level security still decides.
+- Do not read or write columns and tables marked DEPRECATED in the database; they and the `bridge_*` triggers exist only for the previously published app and are to be dropped after the updated app is published.
