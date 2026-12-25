@@ -1320,7 +1320,7 @@ export function MemoryUploadForm({
         <p className="text-sm font-semibold">
           {files.length} {files.length === 1 ? "file" : "files"} selected
         </p>
-        <p className="mt-1 break-words text-xs text-muted-foreground">
+        <p className="mt-1 wrap-anywhere text-xs text-muted-foreground">
           {files.map((file) => file.name).join(" · ")}
         </p>
       </div>

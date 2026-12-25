@@ -77,7 +77,7 @@ function MemberCard({ data }: NodeProps<MemberNode>) {
           <PersonPortrait name={person.full_name} photoUrl={data.photoUrl} className="size-12" />
           <span className="min-w-0 flex-1">
             <span
-              className="line-clamp-2 text-[15px] font-semibold leading-5 break-words text-foreground"
+              className="line-clamp-2 text-[15px] font-semibold leading-5 wrap-anywhere text-foreground"
               title={person.full_name}
             >
               {person.full_name}

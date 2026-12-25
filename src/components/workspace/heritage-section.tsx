@@ -43,8 +43,8 @@ export function HeritageSection({
                   <p className="text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground">
                     Clan identity{language ? ` · ${language}` : ""}
                   </p>
-                  <h2 className="heritage-display mt-2 break-words text-4xl">{clan.clan_name}</h2>
-                  <p className="mt-3 max-w-3xl whitespace-pre-line break-words leading-7 text-muted-foreground">
+                  <h2 className="heritage-display mt-2 wrap-anywhere text-4xl">{clan.clan_name}</h2>
+                  <p className="mt-3 max-w-3xl whitespace-pre-line wrap-anywhere leading-7 text-muted-foreground">
                     {clan.origin_story || "Your family's account of this name can live here."}
                   </p>
                 </div>
@@ -114,8 +114,8 @@ export function HeritageSection({
                     ? `Recited by ${entry.reciter_label}`
                     : "Shared by our family"}
               </p>
-              <h3 className="heritage-display mt-3 break-words pr-9 text-2xl">{entry.title}</h3>
-              <div className="mt-5 whitespace-pre-wrap break-words font-serif text-base leading-8 text-foreground/85">
+              <h3 className="heritage-display mt-3 wrap-anywhere pr-9 text-2xl">{entry.title}</h3>
+              <div className="mt-5 whitespace-pre-wrap wrap-anywhere font-serif text-base leading-8 text-foreground/85">
                 {entry.vernacular_text}
               </div>
             </article>
@@ -148,7 +148,7 @@ export function HeritageSection({
               .map((person) => (
                 <article
                   key={person.id}
-                  className="break-words rounded-2xl border border-border bg-card px-5 py-4"
+                  className="wrap-anywhere rounded-2xl border border-border bg-card px-5 py-4"
                 >
                   <h4 className="font-semibold">{person.full_name}</h4>
                   {person.clan_name && (

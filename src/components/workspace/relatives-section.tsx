@@ -1,6 +1,7 @@
 import {
   Copy,
   Crown,
+  History,
   LockKeyhole,
   MailPlus,
   PencilLine,
@@ -8,12 +9,17 @@ import {
   ShieldCheck,
   UsersRound,
 } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { CollaboratorControls, RevokeInviteButton } from "@/components/collaborator-controls";
 import { Button } from "@/components/ui/button";
 import type { DialogRequest } from "@/components/workspace/workspace-dialog";
 import { PageHeading, RoleIcon } from "@/components/workspace/shared";
-import { useFamilyUpdates, type FamilyWorkspace } from "@/hooks/use-family-workspace";
+import {
+  useFamilyHistory,
+  useFamilyUpdates,
+  type FamilyWorkspace,
+} from "@/hooks/use-family-workspace";
 import { formatDate } from "@/lib/heritage-data";
 import type { FamilyPermissions } from "@/lib/heritage-permissions";
 
@@ -116,7 +122,7 @@ export function RelativesSection({
                       )}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="break-words text-sm font-semibold sm:truncate">
+                      <p className="wrap-anywhere text-sm font-semibold sm:truncate">
                         {memberName}
                         {member.user_id === userId && (
                           <span className="ml-2 text-xs font-normal text-muted-foreground">
@@ -221,6 +227,65 @@ export function RelativesSection({
           </div>
         </section>
       </div>
+      {permissions.canManageCollaborators && <ChangeHistory data={data} />}
+    </section>
+  );
+}
+
+const CHANGES_PER_STEP = 10;
+
+/** What happened to the family's people, links and roles. Only Owners can read it. */
+function ChangeHistory({ data }: { data: FamilyWorkspace }) {
+  const [count, setCount] = useState(CHANGES_PER_STEP);
+  const history = useFamilyHistory(data.family.id, count);
+  return (
+    <section className="mt-7 min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-7">
+      <div className="mb-5 flex items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
+          <History className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="font-semibold">Recent changes</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Who changed people, family links and roles. Only Owners can see this.
+          </p>
+        </div>
+      </div>
+      {history.data?.changes.length ? (
+        <ul className="divide-y divide-border">
+          {history.data.changes.map((change) => (
+            <li key={change.id} className="wrap-anywhere py-3 text-sm first:pt-0">
+              {change.summary}
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {data.memberProfiles.find((member) => member.id === change.actor_user_id)
+                  ?.display_name || "A family relative"}
+                {" · "}
+                {formatDate(change.created_at.slice(0, 10))}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {history.isPending
+            ? "Gathering recent changes…"
+            : history.isError
+              ? "We couldn't load the recent changes."
+              : "Nothing has changed yet."}
+        </p>
+      )}
+      {(history.data?.hasOlder || history.isError) && (
+        <Button
+          variant="outline"
+          className="mt-4 h-11 rounded-xl"
+          disabled={history.isFetching}
+          onClick={() =>
+            history.isError ? void history.refetch() : setCount(count + CHANGES_PER_STEP)
+          }
+        >
+          {history.isError ? "Try again" : "Show older changes"}
+        </Button>
+      )}
     </section>
   );
 }
@@ -251,7 +316,7 @@ function InviteCard({
     <article className="min-w-0 rounded-xl border border-border p-4">
       <div className="flex min-w-0 items-center justify-between gap-2">
         <p
-          className="min-w-0 break-words text-sm font-semibold sm:truncate"
+          className="min-w-0 wrap-anywhere text-sm font-semibold sm:truncate"
           title={invite.invited_email || undefined}
         >
           {invite.invited_email || "Shared invitation link"}

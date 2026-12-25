@@ -234,6 +234,11 @@ Temporary Owner and relative accounts in throwaway families, at 1280×1800 and 3
 - Edits to people, links, clans, praises, events, roles and invitations show at once (desktop only). Joining opens the invited family; a removed relative falls back to their own family (phone only).
 - Automated tests: all 114 pass; lint has no errors and the production build succeeds. Not checked: a real iPhone, where photos are saved as JPEG because Safari cannot write WebP (covered by an automated test), and a new AI story.
 
+## Phone layout and change history — 2026-12-25
+
+- Measured 109 views (all eight sections, their forms, person profiles and confirmations) at 320, 360, 390, 430, 768 and 1024 px, with 66- and 82-character unbroken names. Forms were measured at 320, 390 and 768 px. Before the fix, the home page, timeline, person profile, upload form and "remove link" confirmation scrolled sideways; afterwards none did.
+- An Owner sees **Recent changes** on Family relatives, can load older ones, and sees a newly added person there straight away. Reading it is limited to Owners by the database (covered by an automated test).
+
 ## Release sign-off
 
 - [ ] All four flow results are **Pass**; no required check is Failed or Blocked.

@@ -77,7 +77,7 @@ export function OverviewSection({
     background: `conic-gradient(var(--color-primary) ${(completed / checkItems.length) * 360}deg, var(--color-secondary) 0deg)`,
   };
   return (
-    <section>
+    <section className="wrap-anywhere">
       <div className="relative overflow-hidden rounded-[2rem] bg-primary px-6 py-8 text-primary-foreground sm:px-9 sm:py-10">
         <div className="absolute -right-10 -top-32 size-72 rounded-full border border-primary-foreground/10" />
         <div className="absolute -right-2 -top-20 size-52 rounded-full border border-primary-foreground/10" />
@@ -85,7 +85,7 @@ export function OverviewSection({
           className={`relative grid grid-cols-1 gap-6 ${data.coverUrl ? "sm:grid-cols-[minmax(0,1fr)_minmax(230px,300px)]" : ""}`}
         >
           <div className="flex min-w-0 flex-col justify-between gap-6">
-            <div className="min-w-0 break-words">
+            <div className="min-w-0 wrap-anywhere">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary-foreground/65">
                 {data.family.surname ? `${data.family.surname} family` : "Your family space"}
               </p>
@@ -296,7 +296,7 @@ export function OverviewSection({
                 {recentEvents.slice(0, 2).map((event) => (
                   <div key={event.key} className="flex gap-3">
                     <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent-foreground/60" />
-                    <div className="min-w-0 break-words">
+                    <div className="min-w-0 wrap-anywhere">
                       <p className="text-sm font-medium">{event.title}</p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {event.year}

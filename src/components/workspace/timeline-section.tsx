@@ -31,7 +31,7 @@ export function TimelineSection({
       {timeline.length ? (
         <div className="relative ml-3 max-w-4xl border-l border-border pl-7 sm:ml-6 sm:pl-10">
           {timeline.map((item) => (
-            <article key={item.key} className="relative break-words pb-9 last:pb-0">
+            <article key={item.key} className="relative wrap-anywhere pb-9 last:pb-0">
               <span className="absolute -left-[34px] top-1 grid size-5 place-items-center rounded-full border-4 border-background bg-primary sm:-left-[47px]" />
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">
                 {item.year} · {item.kind}

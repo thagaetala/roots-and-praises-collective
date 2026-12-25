@@ -59,12 +59,12 @@ function ConfirmButton({
       }}
     >
       <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
-      <AlertDialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl p-5 sm:rounded-2xl sm:p-7">
+      <AlertDialogContent className="max-h-[90vh] wrap-anywhere w-[calc(100%-2rem)] overflow-y-auto rounded-2xl p-5 sm:rounded-2xl sm:p-7">
         <AlertDialogHeader className="min-w-0 text-left">
-          <AlertDialogTitle className="heritage-display break-words text-2xl">
+          <AlertDialogTitle className="heritage-display wrap-anywhere text-2xl">
             {title}
           </AlertDialogTitle>
-          <AlertDialogDescription className="break-words leading-6">
+          <AlertDialogDescription className="wrap-anywhere leading-6">
             {description}
           </AlertDialogDescription>
         </AlertDialogHeader>

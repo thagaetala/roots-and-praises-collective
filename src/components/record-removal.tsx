@@ -66,12 +66,12 @@ export function RecordRemoval({
           {label}
         </Button>
       </AlertDialogTrigger>
-      <AlertDialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl p-5">
+      <AlertDialogContent className="max-h-[90vh] wrap-anywhere w-[calc(100%-2rem)] overflow-y-auto rounded-2xl p-5">
         <AlertDialogHeader>
           <AlertDialogTitle>
             {person ? `Permanently delete ${name}?` : "Remove this family link?"}
           </AlertDialogTitle>
-          <AlertDialogDescription className="break-words">
+          <AlertDialogDescription className="wrap-anywhere">
             {person
               ? "This permanently deletes this person's details and all their family connections. Memories stay in the family but are no longer tagged to this person. This cannot be undone. Their sign-in account is not deleted."
               : `Remove ${name}? Neither person will be deleted. Their details and memories stay in the family.`}

@@ -87,7 +87,7 @@ export function MemoriesSection({
             type="button"
             onClick={() => onAlbumChange(album.id)}
             aria-pressed={albumId === album.id}
-            className={`min-h-10 max-w-full break-words rounded-full px-4 py-1.5 text-sm font-medium ${albumId === album.id ? "bg-primary text-primary-foreground" : "border border-border bg-card text-muted-foreground"}`}
+            className={`min-h-10 max-w-full wrap-anywhere rounded-full px-4 py-1.5 text-sm font-medium ${albumId === album.id ? "bg-primary text-primary-foreground" : "border border-border bg-card text-muted-foreground"}`}
           >
             {album.title}
           </button>
@@ -147,7 +147,7 @@ export function MemoriesSection({
                 return (
                   <article
                     key={history.id}
-                    className="break-words rounded-2xl border border-border bg-card p-4"
+                    className="wrap-anywhere rounded-2xl border border-border bg-card p-4"
                   >
                     <p className="text-sm font-semibold">{history.title}</p>
                     {history.summary && (
@@ -259,7 +259,7 @@ function MemoryCard({
               aria-describedby={undefined}
               className="max-h-[95svh] w-[calc(100%-1.5rem)] max-w-5xl overflow-y-auto rounded-2xl p-4 sm:p-6"
             >
-              <DialogTitle className="heritage-display break-words pr-8 text-xl leading-snug">
+              <DialogTitle className="heritage-display wrap-anywhere pr-8 text-xl leading-snug">
                 {name}
               </DialogTitle>
               <img
@@ -279,7 +279,7 @@ function MemoryCard({
           </div>
         )}
       </div>
-      <div className="break-words p-4">
+      <div className="wrap-anywhere p-4">
         <div className="flex items-center justify-between gap-2">
           <p className="line-clamp-3 min-w-0 text-sm font-semibold">{name}</p>
           {item.media_type === "audio" ? (

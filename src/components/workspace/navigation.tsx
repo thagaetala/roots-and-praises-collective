@@ -148,7 +148,7 @@ export function WorkspaceHeader({
                   aria-hidden="true"
                   className="flex min-h-11 items-center gap-0.5 py-0.5 sm:hidden"
                 >
-                  <span className="line-clamp-2 min-w-0 break-words text-[15px] min-[360px]:text-base font-semibold leading-tight">
+                  <span className="line-clamp-2 min-w-0 wrap-anywhere text-[15px] min-[360px]:text-base font-semibold leading-tight">
                     {surname || "Our family"}
                   </span>
                   <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
@@ -170,7 +170,7 @@ export function WorkspaceHeader({
               <>
                 <p className="hidden text-xs text-muted-foreground sm:block">YOUR FAMILY SPACE</p>
                 <h1
-                  className="line-clamp-2 break-words text-base font-semibold leading-tight sm:mt-0.5 sm:block sm:truncate sm:leading-normal"
+                  className="line-clamp-2 wrap-anywhere text-base font-semibold leading-tight sm:mt-0.5 sm:block sm:truncate sm:leading-normal"
                   title={surname ? `${surname} family` : "Our family"}
                 >
                   {surname || "Our family"}

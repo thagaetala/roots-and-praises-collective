@@ -48,7 +48,7 @@ export function ProfileSection({
               <p className="text-xs font-semibold uppercase tracking-[0.13em] text-primary">
                 Shown to family collaborators
               </p>
-              <h2 className="heritage-display mt-1 break-words text-2xl sm:text-3xl">
+              <h2 className="heritage-display mt-1 wrap-anywhere text-2xl sm:text-3xl">
                 {profile?.display_name || "Your name"}
               </h2>
             </div>
@@ -60,7 +60,7 @@ export function ProfileSection({
             </div>
             <div className="rounded-xl bg-secondary/55 p-4">
               <p className="text-xs text-muted-foreground">Family space</p>
-              <p className="mt-1 break-words font-semibold">
+              <p className="mt-1 wrap-anywhere font-semibold">
                 {data.family.surname || "Our family"}
               </p>
             </div>

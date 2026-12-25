@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSignedFiles } from "@/hooks/use-signed-files";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
@@ -169,12 +169,43 @@ function useFamilyResource<Name extends FamilyResource>(familyId: string, resour
   });
 }
 
+const historyKey = (familyId: string) => ["family", familyId, "history"];
+// Every change to these is written to the family's change history.
+const recordedInHistory: FamilyResource[] = ["people", "parentLinks", "unions", "collaborators"];
+
+/**
+ * The latest changes to a family's people, links and roles, newest first. Only its Owners can
+ * read them, so this is loaded where they are shown and not with the rest of the family.
+ */
+export function useFamilyHistory(familyId: string, count: number) {
+  return useQuery({
+    queryKey: [...historyKey(familyId), count],
+    queryFn: async () => {
+      // One more than is shown tells whether there are older ones.
+      const rows = rowsOf(
+        await supabase
+          .from("audit_logs")
+          .select("id, actor_user_id, summary, created_at")
+          .eq("family_id", familyId)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .limit(count + 1),
+      );
+      return { changes: rows.slice(0, count), hasOlder: rows.length > count };
+    },
+    staleTime: STALE_AFTER_MS,
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** Reloads, or changes at once and then reloads, only the parts of a family an edit touched. */
 export function useFamilyUpdates(familyId: string) {
   const queryClient = useQueryClient();
   const refresh = (...resources: FamilyResource[]) => {
     for (const resource of resources)
       void queryClient.invalidateQueries({ queryKey: recordsKey(familyId, resource) });
+    if (resources.some((resource) => recordedInHistory.includes(resource)))
+      void queryClient.invalidateQueries({ queryKey: historyKey(familyId) });
   };
   return {
     refresh,

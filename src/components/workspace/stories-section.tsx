@@ -57,10 +57,10 @@ export function StoriesSection({
               <p className="text-xs font-semibold uppercase tracking-[0.13em] text-primary">
                 Kept with care · {formatDate(story.created_at.slice(0, 10))}
               </p>
-              <h2 className="heritage-display mt-3 break-words text-3xl sm:text-4xl">
+              <h2 className="heritage-display mt-3 wrap-anywhere text-3xl sm:text-4xl">
                 {story.title}
               </h2>
-              <div className="mt-6 max-w-3xl whitespace-pre-wrap break-words font-serif text-base leading-8 text-foreground/85">
+              <div className="mt-6 max-w-3xl whitespace-pre-wrap wrap-anywhere font-serif text-base leading-8 text-foreground/85">
                 {story.story_content}
               </div>
             </article>

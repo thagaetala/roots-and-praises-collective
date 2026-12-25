@@ -82,7 +82,7 @@ export function WorkspaceDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl p-5 sm:max-w-xl sm:p-7">
+      <DialogContent className="max-h-[90vh] wrap-anywhere overflow-y-auto rounded-2xl p-5 sm:max-w-xl sm:p-7">
         <DialogHeader className="mb-2 pr-7 text-left">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
             {data.family.surname || "Your family"}

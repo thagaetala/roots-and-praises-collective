@@ -142,7 +142,7 @@ export function PersonProfile({
     >
       <SheetContent
         side="right"
-        className="w-full max-w-full overflow-y-auto p-0 sm:max-w-md"
+        className="w-full max-w-full wrap-anywhere overflow-y-auto p-0 sm:max-w-md"
         aria-describedby="person-profile-summary"
       >
         <div className="border-b border-border bg-secondary/40 px-5 pb-6 pt-12 sm:px-7">
@@ -165,7 +165,7 @@ export function PersonProfile({
               <PersonPortrait name={person.full_name} photoUrl={null} className="size-20 text-xl" />
             )}
             <div className="min-w-0">
-              <SheetTitle className="heritage-display text-2xl leading-tight break-words">
+              <SheetTitle className="heritage-display text-2xl leading-tight wrap-anywhere">
                 {person.full_name}
               </SheetTitle>
               <SheetDescription id="person-profile-summary" className="mt-1">
@@ -343,7 +343,7 @@ export function PersonProfile({
                       key={connection.key}
                       className="min-w-0 space-y-2 rounded-xl border border-border p-3"
                     >
-                      <p className="break-words text-sm">{name}</p>
+                      <p className="wrap-anywhere text-sm">{name}</p>
                       <div className="flex flex-wrap gap-2 text-xs">
                         {details.map((detail) => (
                           <span key={detail} className="rounded-full bg-secondary px-2 py-1">
@@ -352,7 +352,7 @@ export function PersonProfile({
                         ))}
                       </div>
                       {connection.notes && (
-                        <p className="whitespace-pre-line break-words text-sm text-muted-foreground">
+                        <p className="whitespace-pre-line wrap-anywhere text-sm text-muted-foreground">
                           {connection.notes}
                         </p>
                       )}
