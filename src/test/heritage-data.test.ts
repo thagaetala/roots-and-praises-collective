@@ -9,6 +9,8 @@ import {
   getGenerationDepth,
   getRelatives,
   yearsBetween,
+  wouldCreateAncestryCycle,
+  relationshipDetailLabel,
 } from "@/lib/heritage-data";
 
 describe("family navigation", () => {
@@ -29,6 +31,85 @@ describe("family navigation", () => {
         section: "memories",
       },
     );
+  });
+});
+
+describe("relationship details and ancestry", () => {
+  const links = [
+    {
+      id: "one",
+      person_id: "grandparent",
+      related_person_id: "parent",
+      relationship_type: "parent",
+    },
+    { id: "two", person_id: "child", related_person_id: "parent", relationship_type: "child" },
+  ];
+  it("blocks a grandchild becoming the grandparent's parent, from either direction", () => {
+    expect(
+      wouldCreateAncestryCycle(
+        { person_id: "child", related_person_id: "grandparent", relationship_type: "parent" },
+        links,
+      ),
+    ).toBe(true);
+    expect(
+      wouldCreateAncestryCycle(
+        { person_id: "grandparent", related_person_id: "child", relationship_type: "child" },
+        links,
+      ),
+    ).toBe(true);
+  });
+  it("allows another parent and an unchanged edited connection", () => {
+    expect(
+      wouldCreateAncestryCycle(
+        { person_id: "adoptive-parent", related_person_id: "child", relationship_type: "parent" },
+        links,
+      ),
+    ).toBe(false);
+    expect(wouldCreateAncestryCycle(links[0]!, links, "one")).toBe(false);
+  });
+  it("blocks self-links but does not treat partners as ancestry", () => {
+    expect(
+      wouldCreateAncestryCycle(
+        { person_id: "child", related_person_id: "child", relationship_type: "spouse" },
+        links,
+      ),
+    ).toBe(true);
+    expect(
+      wouldCreateAncestryCycle(
+        { person_id: "child", related_person_id: "grandparent", relationship_type: "spouse" },
+        links,
+      ),
+    ).toBe(false);
+  });
+  it("keeps multiple parent subtypes and former partners in the relative list", () => {
+    const people = [{ id: "child" }, { id: "bio" }, { id: "adoptive" }, { id: "former" }];
+    const relations = [
+      {
+        person_id: "bio",
+        related_person_id: "child",
+        relationship_type: "parent",
+        relationship_subtype: "biological",
+      },
+      {
+        person_id: "adoptive",
+        related_person_id: "child",
+        relationship_type: "parent",
+        relationship_subtype: "adoptive",
+      },
+      {
+        person_id: "child",
+        related_person_id: "former",
+        relationship_type: "spouse",
+        relationship_subtype: "former_spouse",
+      },
+    ];
+    expect(getRelatives("child", people, relations).parents).toEqual([
+      { id: "bio" },
+      { id: "adoptive" },
+    ]);
+    expect(getRelatives("child", people, relations).partners).toEqual([{ id: "former" }]);
+    expect(relationshipDetailLabel("former_spouse")).toBe("Former spouse");
+    expect(relationshipDetailLabel("oral_tradition")).toBe("Oral tradition");
   });
 });
 

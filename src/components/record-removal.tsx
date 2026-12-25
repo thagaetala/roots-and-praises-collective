@@ -1,0 +1,106 @@
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogTrigger,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from "@/components/ui/alert-dialog";
+import { supabase } from "@/integrations/supabase/client";
+
+export function RecordRemoval({
+  table,
+  id,
+  familyId,
+  name,
+  onRemoved,
+}: {
+  table: "persons" | "relationships";
+  id: string;
+  familyId: string;
+  name: string;
+  onRemoved: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const person = table === "persons";
+  const label = person ? "Delete person" : "Remove link";
+  const mutation = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase
+        .from(table)
+        .delete()
+        .eq("id", id)
+        .eq("family_id", familyId)
+        .select("id");
+      if (error || !data?.length)
+        throw new Error("Nothing was removed. Please reload and try again.");
+    },
+    onSuccess: () => {
+      setOpen(false);
+      onRemoved();
+    },
+  });
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!mutation.isPending) {
+          mutation.reset();
+          setOpen(next);
+        }
+      }}
+    >
+      <AlertDialogTrigger asChild>
+        <Button
+          variant="outline"
+          className="h-11 rounded-xl text-destructive"
+          aria-label={`${label}: ${name}`}
+        >
+          {label}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl p-5">
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {person ? `Permanently delete ${name}?` : "Remove this family link?"}
+          </AlertDialogTitle>
+          <AlertDialogDescription className="break-words">
+            {person
+              ? "This permanently deletes this person's details and all their family connections. Memories stay in the family but are no longer tagged to this person. This cannot be undone. Their sign-in account is not deleted."
+              : `Remove ${name}? Neither person will be deleted. Their details and memories stay in the family.`}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {mutation.isError && (
+          <p role="alert" className="text-sm text-destructive">
+            Nothing was removed. Please reload and try again.
+          </p>
+        )}
+        <AlertDialogFooter className="gap-2">
+          <AlertDialogCancel disabled={mutation.isPending} className="mt-0 h-11">
+            Cancel
+          </AlertDialogCancel>
+          <AlertDialogAction
+            disabled={mutation.isPending}
+            onClick={(event) => {
+              event.preventDefault();
+              mutation.mutate();
+            }}
+            className="h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            {mutation.isPending
+              ? "Removing…"
+              : person
+                ? "Permanently delete person"
+                : "Confirm remove link"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

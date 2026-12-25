@@ -12,3 +12,4 @@
 - [ ] Fill the tree with relatives — waiting for the owner to choose between sending their own relatives, a separate sample family, or adding people themselves.
 - [x] Let Owners revoke unused invitations, change collaborator roles, and remove collaborators.
 - [x] Lock saved records to their family and contributor, and let only Owners change a family's name, motto, note and cover.
+- [x] Add editable relationship details, safe link removal, Owner-only person deletion, and circular-ancestry safeguards; verify on desktop and phone.

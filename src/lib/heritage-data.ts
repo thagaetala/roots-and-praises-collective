@@ -176,6 +176,59 @@ export function yearsBetween(from: string | null | undefined, to: string | null 
 
 export type Relatives<T> = { parents: T[]; partners: T[]; children: T[]; siblings: T[] };
 
+export const ancestrySubtypes = ["biological", "adoptive", "step", "foster", "guardian"] as const;
+export const partnerSubtypes = ["spouse", "former_spouse", "unmarried_partner"] as const;
+
+export function relationshipDetailLabel(value: string) {
+  const labels: Record<string, string> = {
+    biological: "Biological",
+    adoptive: "Adoptive",
+    step: "Step",
+    foster: "Foster",
+    guardian: "Guardian",
+    spouse: "Spouse",
+    former_spouse: "Former spouse",
+    unmarried_partner: "Unmarried partner",
+    confirmed: "Confirmed",
+    oral_tradition: "Oral tradition",
+    uncertain: "Uncertain",
+  };
+  return labels[value] ?? value;
+}
+
+/** Exclude the edited edge and follow descendants, with a visited set for legacy loops. */
+export function wouldCreateAncestryCycle(
+  candidate: RelationshipRecord,
+  relationships: (RelationshipRecord & { id?: string })[],
+  editingId?: string,
+) {
+  if (candidate.person_id === candidate.related_person_id) return true;
+  if (candidate.relationship_type !== "parent" && candidate.relationship_type !== "child")
+    return false;
+  const parent =
+    candidate.relationship_type === "parent" ? candidate.person_id : candidate.related_person_id;
+  const child =
+    candidate.relationship_type === "parent" ? candidate.related_person_id : candidate.person_id;
+  const descendants = new Map<string, string[]>();
+  for (const edge of relationships) {
+    if (editingId && edge.id === editingId) continue;
+    if (edge.relationship_type !== "parent" && edge.relationship_type !== "child") continue;
+    const p = edge.relationship_type === "parent" ? edge.person_id : edge.related_person_id;
+    const c = edge.relationship_type === "parent" ? edge.related_person_id : edge.person_id;
+    descendants.set(p, [...(descendants.get(p) ?? []), c]);
+  }
+  const pending = [child];
+  const visited = new Set<string>();
+  while (pending.length) {
+    const id = pending.pop();
+    if (!id || visited.has(id)) continue;
+    if (id === parent) return true;
+    visited.add(id);
+    pending.push(...(descendants.get(id) ?? []));
+  }
+  return false;
+}
+
 /**
  * Everyone directly connected to one person. A connection saved from either side counts,
  * and people who share a parent are siblings even when nobody saved that link.

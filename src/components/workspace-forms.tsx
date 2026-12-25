@@ -8,8 +8,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { Database } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  ancestrySubtypes,
+  partnerSubtypes,
+  relationshipDetailLabel,
+  wouldCreateAncestryCycle,
+} from "@/lib/heritage-data";
 
 type Person = Database["public"]["Tables"]["persons"]["Row"];
+type Relationship = Database["public"]["Tables"]["relationships"]["Row"];
 type Clan = Database["public"]["Tables"]["clan_profiles"]["Row"];
 type Family = Database["public"]["Tables"]["families"]["Row"];
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
@@ -425,34 +432,70 @@ export function RelationshipForm({
   familyId,
   people,
   initialFirst,
+  relationship: existing,
+  relationships,
   onSaved,
 }: {
   familyId: string;
   people: Person[];
   initialFirst?: string;
+  relationship?: Relationship;
+  relationships: Relationship[];
   onSaved: () => void;
 }) {
-  const [first, setFirst] = useState(initialFirst ?? "");
-  const [second, setSecond] = useState("");
-  const [relationship, setRelationship] = useState("parent");
+  const [first, setFirst] = useState(existing?.person_id ?? initialFirst ?? "");
+  const [second, setSecond] = useState(existing?.related_person_id ?? "");
+  const [relationship, setRelationship] = useState(existing?.relationship_type ?? "parent");
+  const [subtype, setSubtype] = useState(existing?.relationship_subtype ?? "biological");
+  const [certainty, setCertainty] = useState(existing?.certainty ?? "confirmed");
+  const [notes, setNotes] = useState(existing?.notes ?? "");
+  const subtypes = relationship === "spouse" ? partnerSubtypes : ancestrySubtypes;
+  const contextualSubtype = subtypes.some((value) => value === subtype)
+    ? subtype
+    : relationship === "spouse"
+      ? "spouse"
+      : "biological";
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
       if (!first || !second || first === second)
         throw new Error("Choose two different family members.");
-      const { error: saveError } = await supabase.from("relationships").insert({
+      const draft = {
         family_id: familyId,
         person_id: first,
         related_person_id: second,
         relationship_type: relationship,
-      });
+        relationship_subtype:
+          relationship === "sibling" || relationship === "other" ? subtype : contextualSubtype,
+        certainty,
+        notes: notes.trim(),
+      };
+      if (wouldCreateAncestryCycle(draft, relationships, existing?.id))
+        throw new Error(
+          "This connection would create circular ancestry. A person cannot be their own ancestor.",
+        );
+      const result = existing
+        ? await supabase
+            .from("relationships")
+            .update(draft)
+            .eq("id", existing.id)
+            .eq("family_id", familyId)
+            .select("id")
+        : await supabase.from("relationships").insert(draft).select("id");
+      const saveError = result.error;
       if (saveError) throw saveError;
+      if (!result.data?.length)
+        throw new Error("This connection was not saved. Please reload and try again.");
       return true;
     },
     onSuccess: onSaved,
     onError: (reason) =>
       setError(
-        reason instanceof Error && reason.message.includes("different")
+        reason &&
+          typeof reason === "object" &&
+          "message" in reason &&
+          typeof reason.message === "string" &&
+          /different|circular ancestry|not saved/.test(reason.message)
           ? reason.message
           : "We couldn't connect those family members. Please try again.",
       ),
@@ -489,8 +532,11 @@ export function RelationshipForm({
         >
           <option value="parent">Is a parent of</option>
           <option value="child">Is a child of</option>
-          <option value="spouse">Is a spouse of</option>
+          <option value="spouse">Is a partner of</option>
           <option value="sibling">Is a sibling of</option>
+          {existing?.relationship_type === "other" && (
+            <option value="other">Another connection</option>
+          )}
         </select>
       </Field>
       <Field label="Second family member" htmlFor="relative-second">
@@ -508,6 +554,44 @@ export function RelationshipForm({
             </option>
           ))}
         </select>
+      </Field>
+      {(relationship === "parent" || relationship === "child" || relationship === "spouse") && (
+        <Field label="Relationship subtype" htmlFor="relative-subtype">
+          <select
+            id="relative-subtype"
+            value={contextualSubtype}
+            onChange={(event) => setSubtype(event.target.value)}
+            className={controlClass}
+          >
+            {subtypes.map((value) => (
+              <option key={value} value={value}>
+                {relationshipDetailLabel(value)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <Field label="Certainty" htmlFor="relative-certainty">
+        <select
+          id="relative-certainty"
+          value={certainty}
+          onChange={(event) => setCertainty(event.target.value)}
+          className={controlClass}
+        >
+          {["confirmed", "oral_tradition", "uncertain"].map((value) => (
+            <option key={value} value={value}>
+              {relationshipDetailLabel(value)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Connection notes" htmlFor="relative-notes">
+        <Textarea
+          id="relative-notes"
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+          className="rounded-xl"
+        />
       </Field>
       <FormError message={error} />
       <SubmitButton busy={mutation.isPending}>Save family connection</SubmitButton>

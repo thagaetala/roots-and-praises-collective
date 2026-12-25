@@ -584,28 +584,37 @@ export type Database = {
       }
       relationships: {
         Row: {
+          certainty: string
           created_at: string
           family_id: string
           id: string
+          notes: string
           person_id: string
           related_person_id: string
+          relationship_subtype: string
           relationship_type: string
         }
         ComputedFields: never
         Insert: {
+          certainty?: string
           created_at?: string
           family_id: string
           id?: string
+          notes?: string
           person_id: string
           related_person_id: string
+          relationship_subtype?: string
           relationship_type: string
         }
         Update: {
+          certainty?: string
           created_at?: string
           family_id?: string
           id?: string
+          notes?: string
           person_id?: string
           related_person_id?: string
+          relationship_subtype?: string
           relationship_type?: string
         }
         Relationships: [

@@ -191,6 +191,22 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 **Re-run after database hardening (2026-12-24):** AI-01 to AI-06 pass at 1280×1800 with a newly generated story read by the Viewer; AI-01, AI-02 and AI-06 pass at 320×693, where no story was generated.
 **Evidence/notes:**
 
+## Relationship management regression — 2026-12-25
+
+These are additional checks, not a replacement sign-off for the four account flows above. Used an isolated six-person test family and temporary Owner, Editor, and Viewer sessions; no real family content was edited. All checks below passed at 1280×1800 and 320×693 in Chromium unless noted.
+
+- Editor adds an adoptive parent with Oral tradition certainty and connection notes; the biological parent link remains unchanged.
+- Editor edits the link to Foster and Uncertain; notes, subtype, and certainty survive a reload.
+- Canceling Remove link preserves the connection. Confirming it removes only that link, retaining both people and the original ancestry links.
+- A grandchild-to-grandparent parent link shows a readable circular-ancestry error in the form and saves nothing.
+- A former-spouse link saves, displays its badge, and can be removed. The phone profile has no horizontal overflow.
+- Editor has no Delete person control; a direct Editor delete request changes no person rows.
+- Owner's Delete person confirmation warns about permanent deletion. Cancel keeps the person; confirming removes them and closes their profile.
+- Viewer reads subtype, certainty and notes but sees no add, edit, remove-link or delete-person controls; a direct Viewer removal changes no rows.
+- Live API: circular ancestry is refused even when bypassing the form. Simultaneous reversed parent links save exactly one and reject the other (desktop-independent API check).
+- Automated tests: all 61 tests pass, including insert/update ancestry, both parent/child directions, self-links, cross-family endpoints, biological/adoptive/step/foster/guardian links, and Owner/Editor/Viewer deletion permissions. Latest compilation check passes; lint has zero errors and six pre-existing UI export warnings. Independent review found no critical or high issues.
+- Cleanup: removed the temporary family and confirmed its person and relationship rows were gone.
+
 ## Release sign-off
 
 - [ ] All four flow results are **Pass**; no required check is Failed or Blocked.

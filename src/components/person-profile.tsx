@@ -14,16 +14,19 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { PersonPortrait } from "@/components/person-portrait";
+import { RecordRemoval } from "@/components/record-removal";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import {
   describeLifeDates,
   formatHeritageDate,
   yearsBetween,
+  relationshipDetailLabel,
   type Relatives,
 } from "@/lib/heritage-data";
 
 type Person = Database["public"]["Tables"]["persons"]["Row"];
+type Relationship = Database["public"]["Tables"]["relationships"]["Row"];
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
@@ -49,6 +52,12 @@ export function PersonProfile({
   relatives,
   photoUrls,
   canEdit,
+  canDelete,
+  connections,
+  people,
+  onEditConnection,
+  onConnectionRemoved,
+  onPersonDeleted,
   onOpenPerson,
   onOpenTimeline,
   onClose,
@@ -60,6 +69,12 @@ export function PersonProfile({
   relatives: Relatives<Person>;
   photoUrls: Record<string, string>;
   canEdit: boolean;
+  canDelete: boolean;
+  connections: Relationship[];
+  people: Person[];
+  onEditConnection: (relationship: Relationship) => void;
+  onConnectionRemoved: () => void;
+  onPersonDeleted: () => void;
   onOpenPerson: (personId: string) => void;
   onOpenTimeline: () => void;
   onClose: () => void;
@@ -282,6 +297,70 @@ export function PersonProfile({
                 No one is connected to {person.full_name} yet.
               </p>
             )}
+            {connections.length > 0 && (
+              <div className="mt-5 space-y-3">
+                <h4 className="text-sm font-medium">Saved links</h4>
+                {connections.map((connection) => {
+                  const firstName =
+                    people.find((p) => p.id === connection.person_id)?.full_name ?? "Family member";
+                  const secondName =
+                    people.find((p) => p.id === connection.related_person_id)?.full_name ??
+                    "Family member";
+                  const words: Record<string, string> = {
+                    parent: "is a parent of",
+                    child: "is a child of",
+                    spouse: "is a partner of",
+                    sibling: "is a sibling of",
+                    other: "is connected to",
+                  };
+                  const name = `${firstName} ${words[connection.relationship_type] ?? "is connected to"} ${secondName}`;
+                  return (
+                    <div
+                      key={connection.id}
+                      className="min-w-0 space-y-2 rounded-xl border border-border p-3"
+                    >
+                      <p className="break-words text-sm">{name}</p>
+                      <div className="flex flex-wrap gap-2 text-xs">
+                        {connection.relationship_subtype !== "biological" && (
+                          <span className="rounded-full bg-secondary px-2 py-1">
+                            {relationshipDetailLabel(connection.relationship_subtype)}
+                          </span>
+                        )}
+                        {connection.certainty !== "confirmed" && (
+                          <span className="rounded-full bg-secondary px-2 py-1">
+                            {relationshipDetailLabel(connection.certainty)}
+                          </span>
+                        )}
+                      </div>
+                      {connection.notes && (
+                        <p className="whitespace-pre-line break-words text-sm text-muted-foreground">
+                          {connection.notes}
+                        </p>
+                      )}
+                      {canEdit && (
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="outline"
+                            className="h-11 rounded-xl"
+                            aria-label={`Edit link: ${name}`}
+                            onClick={() => onEditConnection(connection)}
+                          >
+                            Edit
+                          </Button>
+                          <RecordRemoval
+                            table="relationships"
+                            id={connection.id}
+                            familyId={person.family_id}
+                            name={name}
+                            onRemoved={onConnectionRemoved}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           {(person.biography || person.clan_description) && (
@@ -302,6 +381,17 @@ export function PersonProfile({
                   {person.clan_description}
                 </p>
               )}
+            </section>
+          )}
+          {canDelete && (
+            <section className="border-t border-border pt-5">
+              <RecordRemoval
+                table="persons"
+                id={person.id}
+                familyId={person.family_id}
+                name={person.full_name}
+                onRemoved={onPersonDeleted}
+              />
             </section>
           )}
         </div>

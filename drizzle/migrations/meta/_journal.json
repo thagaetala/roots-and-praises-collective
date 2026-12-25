@@ -92,6 +92,13 @@
       "when": 1798116104100,
       "tag": "0012_lock_record_family_and_attribution",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798194504116,
+      "tag": "0013_relationship_details_and_ancestry_guard",
+      "breakpoints": true
     }
   ]
 }

@@ -176,4 +176,115 @@ describe("family record rules in the database", () => {
     ]);
     expect(rows).toEqual([{ family: familyA }]);
   });
+
+  it("rejects circular ancestry on insert and update, including child-direction edges", async () => {
+    await signInAs(editor);
+    const { rows: people } = await db.query<{ id: string }>(
+      "INSERT INTO persons (family_id, full_name) VALUES ($1, 'Grandparent'), ($1, 'Parent'), ($1, 'Grandchild') RETURNING id",
+      [familyA],
+    );
+    const g = people[0]!.id,
+      p = people[1]!.id,
+      c = people[2]!.id;
+    await db.query(
+      "INSERT INTO relationships (family_id,person_id,related_person_id,relationship_type) VALUES ($1,$2,$3,'parent'),($1,$4,$3,'child')",
+      [familyA, g, p, c],
+    );
+    await expect(
+      db.query(
+        "INSERT INTO relationships (family_id,person_id,related_person_id,relationship_type) VALUES ($1,$2,$3,'parent')",
+        [familyA, c, g],
+      ),
+    ).rejects.toThrow("circular ancestry");
+    await expect(
+      db.query(
+        "INSERT INTO relationships (family_id,person_id,related_person_id,relationship_type) VALUES ($1,$2,$3,'child')",
+        [familyA, g, c],
+      ),
+    ).rejects.toThrow("circular ancestry");
+    const { rows } = await db.query<{ id: string }>(
+      "INSERT INTO relationships (family_id,person_id,related_person_id,relationship_type,relationship_subtype) VALUES ($1,$2,$3,'spouse','former_spouse') RETURNING id",
+      [familyA, c, g],
+    );
+    await expect(
+      db.query("UPDATE relationships SET relationship_type='parent' WHERE id=$1", [rows[0]!.id]),
+    ).rejects.toThrow("circular ancestry");
+  });
+
+  it.each(["biological", "adoptive", "step", "foster", "guardian"])(
+    "adds a %s parent without overwriting another link",
+    async (subtype) => {
+      await signInAs(editor);
+      const { rows } = await db.query<{ id: string }>(
+        "INSERT INTO persons (family_id,full_name) VALUES ($1,'Parent'),($1,'Child') RETURNING id",
+        [familyA],
+      );
+      const { rows: links } = await db.query(
+        "INSERT INTO relationships (family_id,person_id,related_person_id,relationship_type,relationship_subtype,certainty,notes) VALUES ($1,$2,$3,'parent','biological','confirmed',''),($1,$2,$3,'parent',$4,'oral_tradition','Remembered') RETURNING relationship_subtype, certainty, notes",
+        [familyA, rows[0]!.id, rows[1]!.id, subtype],
+      );
+      expect(links).toEqual([
+        { relationship_subtype: "biological", certainty: "confirmed", notes: "" },
+        { relationship_subtype: subtype, certainty: "oral_tradition", notes: "Remembered" },
+      ]);
+    },
+  );
+
+  it("lets Editors remove a link, not a person, while Viewers cannot remove links", async () => {
+    await signInAs(editor);
+    const id = recordIds["relationships"]!;
+    const { rows: endpoints } = await db.query<{ person_id: string; related_person_id: string }>(
+      "SELECT person_id,related_person_id FROM relationships WHERE id=$1",
+      [id],
+    );
+    await db.exec("RESET ROLE");
+    const viewer = "33333333-0000-4000-8000-000000000003";
+    await db.query("INSERT INTO auth.users(id,email) VALUES ($1,'v@test')", [viewer]);
+    await db.query("INSERT INTO family_roles(family_id,user_id,role) VALUES ($1,$2,'viewer')", [
+      familyA,
+      viewer,
+    ]);
+    await signInAs(viewer);
+    expect(
+      (await db.query("DELETE FROM relationships WHERE id=$1 RETURNING id", [id])).rows,
+    ).toEqual([]);
+    await signInAs(editor);
+    expect(
+      (await db.query("DELETE FROM relationships WHERE id=$1 RETURNING id", [id])).rows,
+    ).toEqual([{ id }]);
+    const a = endpoints[0]!.person_id,
+      b = endpoints[0]!.related_person_id;
+    expect(
+      (await db.query("SELECT id FROM persons WHERE id IN ($1,$2)", [a, b])).rows,
+    ).toHaveLength(2);
+    expect((await db.query("DELETE FROM persons WHERE id=$1 RETURNING id", [a])).rows).toEqual([]);
+    await signInAs(owner);
+    expect((await db.query("DELETE FROM persons WHERE id=$1 RETURNING id", [a])).rows).toEqual([
+      { id: a },
+    ]);
+  });
+
+  it("rejects self-links and endpoints from another family", async () => {
+    await signInAs(editor);
+    const { rows: a } = await db.query<{ id: string }>(
+      "INSERT INTO persons(family_id,full_name) VALUES ($1,'A') RETURNING id",
+      [familyA],
+    );
+    const { rows: b } = await db.query<{ id: string }>(
+      "INSERT INTO persons(family_id,full_name) VALUES ($1,'B') RETURNING id",
+      [familyB],
+    );
+    await expect(
+      db.query(
+        "INSERT INTO relationships(family_id,person_id,related_person_id,relationship_type) VALUES ($1,$2,$2,'parent')",
+        [familyA, a[0]!.id],
+      ),
+    ).rejects.toThrow("different");
+    await expect(
+      db.query(
+        "INSERT INTO relationships(family_id,person_id,related_person_id,relationship_type) VALUES ($1,$2,$3,'parent')",
+        [familyA, a[0]!.id, b[0]!.id],
+      ),
+    ).rejects.toThrow("from this family");
+  });
 });

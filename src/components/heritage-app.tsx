@@ -182,6 +182,7 @@ export function HeritageApp({
   const [dialog, setDialog] = useState<DialogMode>(null);
   const [editingPerson, setEditingPerson] = useState<Person | undefined>();
   const [connectFrom, setConnectFrom] = useState("");
+  const [editingRelationship, setEditingRelationship] = useState<Relationship | undefined>();
   const [moreOpen, setMoreOpen] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [acceptingInvite, setAcceptingInvite] = useState(Boolean(inviteToken));
@@ -869,6 +870,7 @@ export function HeritageApp({
                     className="h-11 rounded-xl"
                     onClick={() => {
                       setConnectFrom("");
+                      setEditingRelationship(undefined);
                       setDialog("relationship");
                     }}
                     disabled={data.people.length < 2}
@@ -1655,6 +1657,21 @@ export function HeritageApp({
           relatives={getRelatives(openPerson.id, data.people, data.relationships)}
           photoUrls={data.personPhotos}
           canEdit={permissions.canEdit}
+          canDelete={permissions.canDelete}
+          people={data.people}
+          connections={data.relationships.filter(
+            (link) => link.person_id === openPerson.id || link.related_person_id === openPerson.id,
+          )}
+          onEditConnection={(link) => {
+            setEditingRelationship(link);
+            setConnectFrom("");
+            setDialog("relationship");
+          }}
+          onConnectionRemoved={finishEdit("Family link removed. Both people are still here.")}
+          onPersonDeleted={() => {
+            onPersonChange("");
+            finishEdit("Person deleted. Family memories have been kept.")();
+          }}
           onOpenPerson={(id) => onPersonChange(id)}
           onOpenTimeline={() => onPersonChange("", "timeline")}
           onClose={() => onPersonChange("")}
@@ -1664,6 +1681,7 @@ export function HeritageApp({
           }}
           onAddConnection={() => {
             setConnectFrom(openPerson.id);
+            setEditingRelationship(undefined);
             setDialog("relationship");
           }}
           onPhotoSaved={finishEdit("Photo saved.")}
@@ -1697,8 +1715,10 @@ export function HeritageApp({
             )}
             {dialog === "relationship" && (
               <RelationshipForm
-                key={connectFrom || "new-connection"}
+                key={editingRelationship?.id ?? (connectFrom || "new-connection")}
                 familyId={familyId}
+                {...(editingRelationship ? { relationship: editingRelationship } : {})}
+                relationships={data.relationships}
                 {...(connectFrom ? { initialFirst: connectFrom } : {})}
                 people={data.people}
                 onSaved={finishEdit("Family connection saved.")}
