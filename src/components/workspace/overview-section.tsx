@@ -299,7 +299,7 @@ export function OverviewSection({
                     <div className="min-w-0 wrap-anywhere">
                       <p className="text-sm font-medium">{event.title}</p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {event.year}
+                        {event.date || "Date not known"}
                         {event.location ? ` · ${event.location}` : ""}
                       </p>
                     </div>

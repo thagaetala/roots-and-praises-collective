@@ -1,7 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
+import { ApproximateDatePicker, ChoiceCards } from "@/components/approximate-date-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,13 +22,18 @@ import {
 } from "@/lib/heritage-files";
 import {
   birthOf,
-  dateFieldParts,
-  dateFieldValue,
   deathOf,
-  formatHeritageDate,
+  describeLifeDates,
+  findSimilarPeople,
+  isMinor,
+  noDate,
+  readDateDraft,
+  toDateDraft,
   wouldCreateAncestryCycle,
+  type DateChoice,
   type FamilyLink,
   type FamilyUnion,
+  type HeritageDate,
   type Person,
 } from "@/lib/heritage-data";
 
@@ -99,6 +105,14 @@ function Field({
   );
 }
 
+/** The parts of a date as the timeline and memory saving functions take them. */
+const eventDateInput = (date: HeritageDate) => ({
+  ...(date.year === null ? {} : { p_event_year: date.year }),
+  ...(date.month === null ? {} : { p_event_month: date.month }),
+  ...(date.day === null ? {} : { p_event_day: date.day }),
+  p_date_precision: date.precision,
+});
+
 /** The choices of one list. A retired choice is only offered to a record that already uses it. */
 function ChoiceOptions({ choices, selected }: { choices: Choice[]; selected: string }) {
   return choices
@@ -143,20 +157,23 @@ export function NewFamilyForm({
   const [motto, setMotto] = useState("");
   const [description, setDescription] = useState("");
   const [fullName, setFullName] = useState(profileName);
-  const [birthDate, setBirthDate] = useState("");
+  const [birth, setBirth] = useState(noDate);
   const [birthPlace, setBirthPlace] = useState("");
   const [country, setCountry] = useState("ZA");
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const { data: lookups = noLookups } = useHeritageLookups();
   const [error, setError] = useState("");
   const mutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (birthDate: HeritageDate) => {
       const { data: familyId, error: createError } = await supabase.rpc("create_family_space", {
         p_surname: surname.trim(),
         p_motto: motto.trim(),
         p_description: description.trim(),
         p_self_name: fullName.trim(),
-        ...(birthDate ? { p_birth_date: birthDate } : {}),
+        ...(birthDate.year === null ? {} : { p_birth_year: birthDate.year }),
+        ...(birthDate.month === null ? {} : { p_birth_month: birthDate.month }),
+        ...(birthDate.day === null ? {} : { p_birth_day: birthDate.day }),
+        p_birth_precision: birthDate.precision,
         p_birth_place: birthPlace.trim(),
         p_country_code: country,
       });
@@ -177,8 +194,9 @@ export function NewFamilyForm({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
-    mutation.mutate();
+    const { date, problem } = readDateDraft(birth);
+    setError(problem ? `Your birth date: ${problem}` : "");
+    if (date) mutation.mutate(date);
   };
   return (
     <form onSubmit={submit} className="space-y-4">
@@ -202,26 +220,21 @@ export function NewFamilyForm({
           className="h-12 rounded-xl"
         />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Your birth date" htmlFor="family-self-birth">
-          <Input
-            id="family-self-birth"
-            type="date"
-            value={birthDate}
-            onChange={(event) => setBirthDate(event.target.value)}
-            className="h-12 rounded-xl"
-          />
-        </Field>
-        <Field label="Your birthplace or home village" htmlFor="family-village">
-          <Input
-            id="family-village"
-            value={birthPlace}
-            onChange={(event) => setBirthPlace(event.target.value)}
-            placeholder="Optional"
-            className="h-12 rounded-xl"
-          />
-        </Field>
-      </div>
+      <ApproximateDatePicker
+        id="family-self-birth"
+        label="Your birth date"
+        value={birth}
+        onChange={setBirth}
+      />
+      <Field label="Your birthplace or home village" htmlFor="family-village">
+        <Input
+          id="family-village"
+          value={birthPlace}
+          onChange={(event) => setBirthPlace(event.target.value)}
+          placeholder="Optional"
+          className="h-12 rounded-xl"
+        />
+      </Field>
       <Field label="Your family’s country" htmlFor="family-country">
         <select
           id="family-country"
@@ -269,27 +282,50 @@ export function NewFamilyForm({
   );
 }
 
+type MinorAnswer = "auto" | "minor" | "adult";
+
+/** Names someone in the family who may be the person being added. Nothing is ever merged. */
+function SimilarPeople({ people }: { people: Person[] }) {
+  return (
+    <ul className="mt-2 space-y-1">
+      {people.slice(0, 3).map((person) => (
+        <li key={person.id}>
+          <span className="font-semibold">{person.full_name}</span>
+          {[describeLifeDates(person), person.clan_name, person.birth_place]
+            .filter(Boolean)
+            .map((detail) => ` · ${detail}`)
+            .join("")}
+        </li>
+      ))}
+      {people.length > 3 && <li>and {people.length - 3} more</li>}
+    </ul>
+  );
+}
+
 export function PersonForm({
   familyId,
+  familyCountry,
+  people,
   person,
   clanNames,
   onSaved,
 }: {
   familyId: string;
+  familyCountry: string;
+  people: Person[];
   person?: Person;
   clanNames: string[];
   onSaved: () => void;
 }) {
-  const savedBirth = person ? birthOf(person) : null;
-  const savedDeath = person ? deathOf(person) : null;
-  const savedBirthField = savedBirth ? dateFieldValue(savedBirth) : "";
-  const savedDeathField = savedDeath ? dateFieldValue(savedDeath) : "";
   const [fullName, setFullName] = useState(person?.full_name ?? "");
   const [surname, setSurname] = useState(person?.surname ?? "");
   const [gender, setGender] = useState(person?.gender ?? "unspecified");
-  const [birthDate, setBirthDate] = useState(savedBirthField);
+  const [birth, setBirth] = useState(person ? toDateDraft(birthOf(person)) : noDate);
   const [passedAway, setPassedAway] = useState(person ? !person.is_living : false);
-  const [deathDate, setDeathDate] = useState(savedDeathField);
+  const [death, setDeath] = useState(person ? toDateDraft(deathOf(person)) : noDate);
+  const [minor, setMinor] = useState<MinorAnswer>(
+    person?.minor_override == null ? "auto" : person.minor_override ? "minor" : "adult",
+  );
   const [birthPlace, setBirthPlace] = useState(person?.birth_place ?? "");
   const [biography, setBiography] = useState(person?.biography ?? "");
   const [clanName, setClanName] = useState(person?.clan_name ?? "");
@@ -298,10 +334,25 @@ export function PersonForm({
   const [culturalGroup, setCulturalGroup] = useState(person?.cultural_label ?? "");
   const { data: lookups = noLookups } = useHeritageLookups();
   const [error, setError] = useState("");
+  const [askedAboutSimilar, setAskedAboutSimilar] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const similarQuestion = useRef<HTMLDivElement>(null);
+  const similar = person ? [] : findSimilarPeople({ full_name: fullName, surname }, people);
+  const asking = askedAboutSimilar && similar.length > 0;
+  useEffect(() => {
+    if (asking) similarQuestion.current?.focus();
+  }, [asking]);
+
+  const country = person?.country_code ?? familyCountry;
+  const ageOfMajority =
+    lookups.jurisdictions.find((place) => place.code === country)?.minor_age_threshold ?? 18;
+  const birthDate = readDateDraft(birth).date ?? null;
+  // An exact birth date answers the question by itself.
+  const canChooseMinor = !passedAway && birthDate?.precision !== "exact";
+  const minorByDate = birthDate === null || isMinor(birthDate, ageOfMajority);
+
   const mutation = useMutation({
-    mutationFn: async () => {
-      const birth = dateFieldParts(birthDate);
-      const death = dateFieldParts(passedAway ? deathDate : "");
+    mutationFn: async (dates: { birth: HeritageDate; death: HeritageDate }) => {
       const draft: PersonDraft = {
         full_name: fullName.trim(),
         surname: surname.trim(),
@@ -310,23 +361,15 @@ export function PersonForm({
         birth_place: birthPlace.trim(),
         biography: biography.trim(),
         praise_name: praiseName.trim(),
-        // A partly known date can't be shown in the date field, so it is only replaced when changed.
-        ...(birthDate !== savedBirthField
-          ? {
-              birth_year: birth.year,
-              birth_month: birth.month,
-              birth_day: birth.day,
-              birth_precision_code: "unknown",
-            }
-          : {}),
-        ...(!passedAway || deathDate !== savedDeathField
-          ? {
-              death_year: death.year,
-              death_month: death.month,
-              death_day: death.day,
-              death_precision_code: "unknown",
-            }
-          : {}),
+        minor_override: canChooseMinor && minor !== "auto" ? minor === "minor" : null,
+        birth_year: dates.birth.year,
+        birth_month: dates.birth.month,
+        birth_day: dates.birth.day,
+        birth_precision_code: dates.birth.precision,
+        death_year: dates.death.year,
+        death_month: dates.death.month,
+        death_day: dates.death.day,
+        death_precision_code: dates.death.precision,
       };
       const language = culturalGroups[culturalGroup];
       const result = await supabase.rpc("save_person", {
@@ -347,27 +390,53 @@ export function PersonForm({
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
-    mutation.mutate();
+    const born = readDateDraft(birth);
+    // Someone living never keeps a date of passing.
+    const died = readDateDraft(passedAway ? death : noDate);
+    setError(
+      born.problem
+        ? `Birth date: ${born.problem}`
+        : died.problem
+          ? `Date of passing: ${died.problem}`
+          : "",
+    );
+    if (!born.date || !died.date) return;
+    if (similar.length && !asking) setAskedAboutSimilar(true);
+    else mutation.mutate({ birth: born.date, death: died.date });
   };
   return (
     <form onSubmit={submit} className="space-y-4">
       <Field label="Full name" htmlFor="person-name">
         <Input
           id="person-name"
+          ref={nameInput}
           autoFocus
           value={fullName}
-          onChange={(event) => setFullName(event.target.value)}
+          onChange={(event) => {
+            setFullName(event.target.value);
+            setAskedAboutSimilar(false);
+          }}
           required
           className="h-12 rounded-xl"
         />
       </Field>
+      <div role="status">
+        {similar.length > 0 && !asking && (
+          <div className="rounded-xl bg-secondary px-4 py-3 text-sm leading-6">
+            You may already have this person in your family:
+            <SimilarPeople people={similar} />
+          </div>
+        )}
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Surname" htmlFor="person-surname">
           <Input
             id="person-surname"
             value={surname}
-            onChange={(event) => setSurname(event.target.value)}
+            onChange={(event) => {
+              setSurname(event.target.value);
+              setAskedAboutSimilar(false);
+            }}
             className="h-12 rounded-xl"
           />
         </Field>
@@ -385,40 +454,12 @@ export function PersonForm({
           </select>
         </Field>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field
-          label="Birth date"
-          htmlFor="person-birth"
-          {...(savedBirth && !savedBirthField && savedBirth.year !== null
-            ? { hint: `Saved as ${formatHeritageDate(savedBirth)}` }
-            : {})}
-        >
-          <Input
-            id="person-birth"
-            type="date"
-            value={birthDate}
-            onChange={(event) => setBirthDate(event.target.value)}
-            className="h-12 rounded-xl"
-          />
-        </Field>
-        {passedAway && (
-          <Field
-            label="Death date (if known)"
-            htmlFor="person-death"
-            {...(savedDeath && !savedDeathField && savedDeath.year !== null
-              ? { hint: `Saved as ${formatHeritageDate(savedDeath)}` }
-              : {})}
-          >
-            <Input
-              id="person-death"
-              type="date"
-              value={deathDate}
-              onChange={(event) => setDeathDate(event.target.value)}
-              className="h-12 rounded-xl"
-            />
-          </Field>
-        )}
-      </div>
+      <ApproximateDatePicker
+        id="person-birth"
+        label="Birth date"
+        value={birth}
+        onChange={setBirth}
+      />
       <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
         <input
           type="checkbox"
@@ -428,6 +469,52 @@ export function PersonForm({
         />
         This person has passed away
       </label>
+      {passedAway ? (
+        <ApproximateDatePicker
+          id="person-death"
+          label="Date of passing"
+          value={death}
+          onChange={setDeath}
+        />
+      ) : (
+        <>
+          {death.choice !== "unknown" && (
+            <p role="status" className="rounded-xl bg-secondary px-4 py-3 text-sm leading-6">
+              Someone living has no date of passing, so the one entered here will not be kept.
+            </p>
+          )}
+          {canChooseMinor ? (
+            <fieldset className="min-w-0 space-y-2">
+              <legend className="mb-2 text-sm font-medium leading-none">
+                Are they under {ageOfMajority}?
+              </legend>
+              <ChoiceCards
+                name="person-minor"
+                className="grid-cols-1 min-[420px]:grid-cols-3"
+                options={[
+                  { value: "auto", label: "Auto" },
+                  { value: "minor", label: `Minor (<${ageOfMajority})` },
+                  { value: "adult", label: "Adult" },
+                ]}
+                value={minor}
+                onChange={setMinor}
+              />
+              {minor === "auto" && (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  {minorByDate
+                    ? "Auto counts them as a minor for now, because the birth date does not yet show they are an adult."
+                    : "Auto counts them as an adult, going by the birth date."}
+                </p>
+              )}
+            </fieldset>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Counted as {minorByDate ? `a minor (under ${ageOfMajority})` : "an adult"}, going by
+              the birth date.
+            </p>
+          )}
+        </>
+      )}
       <Field label="Birthplace or home village" htmlFor="person-place">
         <Input
           id="person-place"
@@ -505,8 +592,35 @@ export function PersonForm({
         />
       </Field>
       <FormError message={error} />
+      {asking && (
+        <div
+          ref={similarQuestion}
+          tabIndex={-1}
+          role="group"
+          aria-labelledby="similar-question"
+          className="rounded-xl border border-primary/40 bg-secondary px-4 py-3 text-sm leading-6 outline-none"
+        >
+          <p id="similar-question" className="font-semibold">
+            Is {fullName.trim()} someone new?
+          </p>
+          <p>Your family already has a person with the same or a similar name:</p>
+          <SimilarPeople people={similar} />
+          <p className="mt-2">Relatives often share a name, so you can add both.</p>
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-3 h-11 rounded-xl"
+            onClick={() => {
+              setAskedAboutSimilar(false);
+              nameInput.current?.focus();
+            }}
+          >
+            Go back and check
+          </Button>
+        </div>
+      )}
       <SubmitButton busy={mutation.isPending}>
-        {person ? "Save family member" : "Add family member"}
+        {person ? "Save family member" : asking ? "Yes, add as a new person" : "Add family member"}
       </SubmitButton>
     </form>
   );
@@ -1098,17 +1212,17 @@ export function TimelineForm({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [type, setType] = useState("milestone");
-  const [date, setDate] = useState("");
+  const [when, setWhen] = useState({ ...noDate, choice: "exact" as DateChoice });
   const [location, setLocation] = useState("");
   const [personId, setPersonId] = useState("none");
   const [error, setError] = useState("");
   const mutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (date: HeritageDate) => {
       const { error: saveError } = await supabase.rpc("save_timeline_event", {
         p_family_id: familyId,
         p_title: title.trim(),
         p_event_type: type,
-        p_event_date: date,
+        ...eventDateInput(date),
         p_description: description.trim(),
         p_location: location.trim(),
         ...(personId === "none" ? {} : { p_person_id: personId }),
@@ -1121,8 +1235,9 @@ export function TimelineForm({
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
-    mutation.mutate();
+    const { date, problem } = readDateDraft(when);
+    setError(problem ? `When it happened: ${problem}` : "");
+    if (date) mutation.mutate(date);
   };
   return (
     <form onSubmit={submit} className="space-y-4">
@@ -1148,26 +1263,15 @@ export function TimelineForm({
           <option value="relocation">A move or new home</option>
         </select>
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="When" htmlFor="event-date">
-          <Input
-            id="event-date"
-            type="date"
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-            required
-            className="h-12 rounded-xl"
-          />
-        </Field>
-        <Field label="Where" htmlFor="event-place">
-          <Input
-            id="event-place"
-            value={location}
-            onChange={(event) => setLocation(event.target.value)}
-            className="h-12 rounded-xl"
-          />
-        </Field>
-      </div>
+      <ApproximateDatePicker id="event-date" label="When" value={when} onChange={setWhen} />
+      <Field label="Where" htmlFor="event-place">
+        <Input
+          id="event-place"
+          value={location}
+          onChange={(event) => setLocation(event.target.value)}
+          className="h-12 rounded-xl"
+        />
+      </Field>
       <Field label="Related person (optional)" htmlFor="event-person">
         <select
           id="event-person"
@@ -1423,10 +1527,10 @@ export function MemoryUploadForm({
   const [caption, setCaption] = useState("");
   const [personId, setPersonId] = useState("none");
   const [albumId, setAlbumId] = useState("none");
-  const [recordingDate, setRecordingDate] = useState("");
+  const [when, setWhen] = useState(noDate);
   const [error, setError] = useState("");
   const mutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (date: HeritageDate) => {
       let added = 0;
       let skipped = 0;
       for (const file of files) {
@@ -1470,7 +1574,7 @@ export function MemoryUploadForm({
               p_caption: caption.trim(),
               ...(personId === "none" ? {} : { p_person_id: personId }),
               ...(albumId === "none" ? {} : { p_album_id: albumId }),
-              ...(recordingDate ? { p_event_date: recordingDate } : {}),
+              ...eventDateInput(date),
             });
             if (saveError) throw saveError;
           });
@@ -1488,8 +1592,9 @@ export function MemoryUploadForm({
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
-    mutation.mutate();
+    const { date, problem } = readDateDraft(when);
+    setError(problem ? `Recording or memory date: ${problem}` : "");
+    if (date) mutation.mutate(date);
   };
   return (
     <form onSubmit={submit} className="space-y-4">
@@ -1511,6 +1616,12 @@ export function MemoryUploadForm({
           className="min-h-24 rounded-xl"
         />
       </Field>
+      <ApproximateDatePicker
+        id="memory-date"
+        label="Recording or memory date"
+        value={when}
+        onChange={setWhen}
+      />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Tag a family member" htmlFor="memory-person">
           <select
@@ -1527,31 +1638,22 @@ export function MemoryUploadForm({
             ))}
           </select>
         </Field>
-        <Field label="Recording or memory date" htmlFor="memory-date">
-          <Input
-            id="memory-date"
-            type="date"
-            value={recordingDate}
-            onChange={(event) => setRecordingDate(event.target.value)}
-            className="h-12 rounded-xl"
-          />
+        <Field label="Add to an album" htmlFor="memory-album">
+          <select
+            id="memory-album"
+            value={albumId}
+            onChange={(event) => setAlbumId(event.target.value)}
+            className={controlClass}
+          >
+            <option value="none">Family memories</option>
+            {albums.map((album) => (
+              <option key={album.id} value={album.id}>
+                {album.title}
+              </option>
+            ))}
+          </select>
         </Field>
       </div>
-      <Field label="Add to an album" htmlFor="memory-album">
-        <select
-          id="memory-album"
-          value={albumId}
-          onChange={(event) => setAlbumId(event.target.value)}
-          className={controlClass}
-        >
-          <option value="none">Family memories</option>
-          {albums.map((album) => (
-            <option key={album.id} value={album.id}>
-              {album.title}
-            </option>
-          ))}
-        </select>
-      </Field>
       <p className="text-xs leading-5 text-muted-foreground">
         Private file storage · up to 100 MB per item. Large photos are made smaller before they are
         saved, so keep your own copy of the originals.

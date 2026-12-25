@@ -169,8 +169,9 @@ export function toFamilyLinks(
 
 export type TimelineItem = {
   key: string;
+  /** Empty for an event nobody can date; those come last. */
   sortDate: string;
-  year: string;
+  date: string;
   title: string;
   description: string;
   kind: string;
@@ -187,7 +188,7 @@ export function buildTimeline(data: {
       items.push({
         key: `${person.id}-birth`,
         sortDate: person.birth_sort_date,
-        year: describeYear(birthOf(person)),
+        date: formatHeritageDate(birthOf(person)),
         title: `${person.full_name} was born`,
         description: "A new name began its place in the family story.",
         kind: "Birth",
@@ -197,7 +198,7 @@ export function buildTimeline(data: {
       items.push({
         key: `${person.id}-death`,
         sortDate: person.death_sort_date,
-        year: describeYear(deathOf(person)),
+        date: formatHeritageDate(deathOf(person)),
         title: `Remembering ${person.full_name}`,
         description: "Their place in the family is remembered.",
         kind: "In remembrance",
@@ -205,22 +206,24 @@ export function buildTimeline(data: {
       });
   }
   for (const event of data.events) {
-    if (!event.sort_date) continue;
     const related = data.people
       .filter((person) => event.person_ids.includes(person.id))
       .map((person) => person.full_name)
       .join(", ");
     items.push({
       key: event.id,
-      sortDate: event.sort_date,
-      year: describeYear(eventDateOf(event)),
+      sortDate: event.sort_date ?? "",
+      date: formatHeritageDate(eventDateOf(event)),
       title: related ? `${event.title} · ${related}` : event.title,
       description: event.description,
       kind: event.event_type,
       location: event.location,
     });
   }
-  return items.sort((first, second) => second.sortDate.localeCompare(first.sortDate));
+  return items.sort(
+    (first, second) =>
+      second.sortDate.localeCompare(first.sortDate) || first.title.localeCompare(second.title),
+  );
 }
 
 type Pair = readonly [string, string];
@@ -277,47 +280,171 @@ export function getGenerationDepth(
   return Math.max(0, ...levels.values());
 }
 
-const monthNames = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
+export const fullMonthNames = [
+  "January",
+  "February",
+  "March",
+  "April",
   "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
 ] as const;
 
-/** Formats a saved date as exactly as it is known: "19 Sep 1977", "Sep 1977", "1970s" or "About 1940". */
+/**
+ * Writes a saved date only as exactly as it is known: "19 Sep 1977", "Sep 1977", "1977", "1970s",
+ * "c. 1977", or nothing when it is unknown.
+ */
 export function formatHeritageDate({ year, month, day, precision }: HeritageDate) {
-  if (year === null) return "";
-  if (precision === "decade" || precision === "circa") return describeYear({ year, precision });
-  return [day, month === null ? "" : monthNames[month - 1], year].filter(Boolean).join(" ");
-}
-
-function describeYear({ year, precision }: Pick<HeritageDate, "year" | "precision">) {
-  if (year === null) return "";
+  if (year === null || precision === "unknown") return "";
   if (precision === "decade") return `${Math.floor(year / 10) * 10}s`;
-  return precision === "circa" ? `About ${year}` : String(year);
-}
-
-/** The value a date field shows for a fully known date, or "" when only part of it is known. */
-export function dateFieldValue({ year, month, day, precision }: HeritageDate) {
-  if (year === null || month === null || day === null || precision !== "exact") return "";
+  if (precision === "circa") return `c. ${year}`;
+  if (precision === "year") return String(year);
   return [
-    String(year).padStart(4, "0"),
-    ...[month, day].map((n) => String(n).padStart(2, "0")),
-  ].join("-");
+    precision === "month" ? "" : day,
+    month === null ? "" : fullMonthNames[month - 1]?.slice(0, 3),
+    year,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
-/** The parts of a date field's value, all empty when nothing was entered. */
-export function dateFieldParts(value: string) {
-  const [year = null, month = null, day = null] = value ? value.split("-").map(Number) : [];
-  return { year, month, day };
+/** The four answers a family can give when asked for a date. */
+export type DateChoice = "exact" | "year" | "decade" | "unknown";
+
+/** A date while it is being filled in: what has been typed so far, finished or not. */
+export type DateDraft = {
+  choice: DateChoice;
+  day: string;
+  month: string;
+  year: string;
+  /** The year is a good guess rather than a certainty. */
+  about: boolean;
+};
+
+export const noDate: DateDraft = { choice: "unknown", day: "", month: "", year: "", about: false };
+
+/** The picker's starting point for a saved date. */
+export function toDateDraft({ year, month, day, precision }: HeritageDate): DateDraft {
+  if (year === null) return noDate;
+  return {
+    choice:
+      precision === "decade" ? "decade" : ["year", "circa"].includes(precision) ? "year" : "exact",
+    day: day?.toString() ?? "",
+    month: month?.toString() ?? "",
+    year: String(year),
+    about: precision === "circa",
+  };
+}
+
+/** The first year of the decade a typed year belongs to, or null until it is a whole year. */
+export const decadeOf = (year: string) =>
+  /^[1-9]\d{3}$/.test(year) ? Math.floor(Number(year) / 10) * 10 : null;
+
+const daysInMonth = (year: number, month: number) =>
+  new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+/** The date to save, or a sentence saying what is still missing or cannot be right. */
+export function readDateDraft({
+  choice,
+  day,
+  month,
+  year,
+  about,
+}: DateDraft): { date: HeritageDate; problem?: undefined } | { date?: undefined; problem: string } {
+  if (choice === "unknown")
+    return { date: { year: null, month: null, day: null, precision: "unknown" } };
+  const decade = decadeOf(year);
+  if (choice === "decade")
+    return decade === null
+      ? { problem: "choose a decade, or choose “Not sure”." }
+      : { date: { year: decade, month: null, day: null, precision: "decade" } };
+  if (!year) return { problem: "add the year, or choose “Not sure”." };
+  if (decade === null) return { problem: "write the year with four digits, such as 1942." };
+  const known = { year: Number(year), month: null, day: null };
+  if (choice === "year") return { date: { ...known, precision: about ? "circa" : "year" } };
+  if (!month)
+    return {
+      problem:
+        "choose the month, or choose “Year or approximate year” when you only know the year.",
+    };
+  const named = { ...known, month: Number(month) };
+  if (!day) return { date: { ...named, precision: "month" } };
+  const last = daysInMonth(named.year, named.month);
+  if (!/^\d{1,2}$/.test(day) || Number(day) < 1 || Number(day) > last)
+    return {
+      problem: `${fullMonthNames[named.month - 1]} ${year} has days 1 to ${last}. Check the day.`,
+    };
+  return { date: { ...named, day: Number(day), precision: "exact" } };
+}
+
+/**
+ * Whether a living person counts as a minor. A vague birth date counts from the latest day it
+ * could mean, and an unknown one counts as a minor, exactly as the database's is_person_minor does.
+ */
+export function isMinor(birth: HeritageDate, ageOfMajority: number, today = new Date()) {
+  if (birth.year === null) return true;
+  const { precision } = birth;
+  const year =
+    precision === "circa"
+      ? birth.year + 5
+      : precision === "decade"
+        ? Math.floor(birth.year / 10) * 10 + 9
+        : birth.year;
+  const vague = precision === "circa" || precision === "decade" || birth.month === null;
+  const month = vague ? 12 : (birth.month ?? 12);
+  const day = (vague ? null : birth.day) ?? daysInMonth(year, month);
+  const adultYear = year + ageOfMajority;
+  const adultOn = [adultYear, month, Math.min(day, daysInMonth(adultYear, month))] as const;
+  const now = [today.getFullYear(), today.getMonth() + 1, today.getDate()] as const;
+  const order = ([y, m, d]: readonly [number, number, number]) => y * 10_000 + m * 100 + d;
+  return order(adultOn) > order(now);
+}
+
+type NamedPerson = Pick<Tables["persons"]["Row"], "full_name" | "surname">;
+
+const wordsOf = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** The three-letter pieces the database's name search also compares. */
+const trigramsOf = (words: string[]) =>
+  new Set(
+    words.flatMap((word) =>
+      Array.from({ length: word.length + 1 }, (_, at) => `  ${word} `.slice(at, at + 3)),
+    ),
+  );
+
+/** People already in the family whose name matches or closely resembles the one being added. */
+export function findSimilarPeople<T extends NamedPerson>(added: NamedPerson, people: T[]): T[] {
+  const nameWords = (person: NamedPerson) => [
+    ...new Set([...wordsOf(person.full_name), ...wordsOf(person.surname)]),
+  ];
+  const addedWords = nameWords(added);
+  if (!wordsOf(added.full_name).length) return [];
+  return people.filter((person) => {
+    const words = nameWords(person);
+    const surnames = new Set([...wordsOf(added.surname), ...wordsOf(person.surname)]);
+    // Relatives share a surname, so on its own that says nothing about being the same person.
+    const given = (own: string[], other: string[]) =>
+      own.filter((word) => !(surnames.has(word) && other.includes(word)));
+    const [first, second] = [given(addedWords, words), given(words, addedWords)];
+    const shared = first.filter((word) => second.includes(word));
+    const [shorter, longer] =
+      addedWords.length <= words.length ? [addedWords, words] : [words, addedWords];
+    if (shorter.every((word) => longer.includes(word)))
+      return shared.length > 0 || shorter.length === longer.length;
+    const [pieces, others] = [trigramsOf(first), trigramsOf(second)];
+    const common = [...pieces].filter((piece) => others.has(piece)).length;
+    return common / (pieces.size + others.size - common) > 0.4;
+  });
 }
 
 /** The line shown for a person's life: both dates, only a birth, only a death, or nothing. */
@@ -332,7 +459,7 @@ export function describeLifeDates(person: LifeDates) {
 
 /** Whole years between two fully known dates, or null when either is vague, missing or out of order. */
 export function yearsBetween(from: HeritageDate, to: HeritageDate) {
-  if (!dateFieldValue(from) || !dateFieldValue(to)) return null;
+  if ([from, to].some((date) => date.precision !== "exact" || date.day === null)) return null;
   let years = Number(to.year) - Number(from.year);
   if (
     Number(to.month) < Number(from.month) ||

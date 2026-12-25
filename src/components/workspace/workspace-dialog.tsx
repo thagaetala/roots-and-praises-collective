@@ -99,6 +99,8 @@ export function WorkspaceDialog({
             key={request.person?.id ?? "new-person"}
             familyId={familyId}
             {...(request.person ? { person: request.person } : {})}
+            people={data.people}
+            familyCountry={data.family.country_code}
             clanNames={data.clans.map((clan) => clan.clan_name)}
             onSaved={saved("Family member saved.", "people", "clans")}
           />

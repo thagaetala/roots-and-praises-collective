@@ -1899,7 +1899,11 @@ export type Database = {
         | {
             Args: {
               p_birth_date?: string
+              p_birth_day?: number
+              p_birth_month?: number
               p_birth_place?: string
+              p_birth_precision?: string
+              p_birth_year?: number
               p_country_code?: string
               p_description?: string
               p_motto?: string
@@ -1949,7 +1953,11 @@ export type Database = {
         Args: {
           p_album_id?: string
           p_caption?: string
+          p_date_precision?: string
           p_event_date?: string
+          p_event_day?: number
+          p_event_month?: number
+          p_event_year?: number
           p_family_id: string
           p_file_size_bytes: number
           p_media_type: string
@@ -1975,9 +1983,13 @@ export type Database = {
       }
       save_timeline_event: {
         Args: {
+          p_date_precision?: string
           p_description?: string
-          p_event_date: string
+          p_event_date?: string
+          p_event_day?: number
+          p_event_month?: number
           p_event_type: string
+          p_event_year?: number
           p_family_id: string
           p_location?: string
           p_person_id?: string

@@ -34,7 +34,7 @@ export function TimelineSection({
             <article key={item.key} className="relative wrap-anywhere pb-9 last:pb-0">
               <span className="absolute -left-[34px] top-1 grid size-5 place-items-center rounded-full border-4 border-background bg-primary sm:-left-[47px]" />
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">
-                {item.year} · {item.kind}
+                {item.date || "Date not known"} · {item.kind}
               </p>
               <h2 className="heritage-display mt-2 text-2xl">{item.title}</h2>
               {item.description && (

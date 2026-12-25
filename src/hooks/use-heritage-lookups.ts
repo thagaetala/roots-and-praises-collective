@@ -15,7 +15,10 @@ const codeTables = [
   "clan_affiliation_types",
 ] as const;
 
-export type HeritageLookups = Record<(typeof codeTables)[number] | "jurisdictions", Choice[]>;
+export type HeritageLookups = Record<(typeof codeTables)[number], Choice[]> & {
+  /** Countries, each with the age at which someone there is an adult. */
+  jurisdictions: (Choice & { minor_age_threshold: number })[];
+};
 
 /** Stands in until the lists have loaded. */
 export const noLookups: HeritageLookups = {
@@ -42,13 +45,14 @@ async function loadLookups(): Promise<HeritageLookups> {
   const readCountries = async () => {
     const { data, error } = await supabase
       .from("jurisdictions")
-      .select("country_code, country_name")
+      .select("country_code, country_name, minor_age_threshold")
       .order("country_name");
     if (error) throw error;
     const countries = data.map((row) => ({
       code: row.country_code,
       label: row.country_name,
       is_active: true,
+      minor_age_threshold: row.minor_age_threshold,
     }));
     // "Another country" belongs at the end, not among the A's.
     return [
