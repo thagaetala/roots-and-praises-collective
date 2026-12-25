@@ -53,7 +53,7 @@ export function TreeSection({
     (relation) => shownIds.has(relation.person_id) && shownIds.has(relation.related_person_id),
   );
   const openPerson = data.people.find((person) => person.id === personId);
-  const generationDepth = getGenerationDepth(data.people, data.relationships);
+  const generationDepth = getGenerationDepth(data.people, data.parentLinks);
   return (
     <>
       <section>
@@ -132,7 +132,7 @@ export function TreeSection({
       {openPerson && (
         <PersonProfile
           person={openPerson}
-          relatives={getRelatives(openPerson.id, data.people, data.relationships)}
+          relatives={getRelatives(openPerson.id, data.people, data.parentLinks, data.unions)}
           photoUrls={data.personPhotos}
           canEdit={permissions.canEdit}
           canDelete={permissions.canDelete}

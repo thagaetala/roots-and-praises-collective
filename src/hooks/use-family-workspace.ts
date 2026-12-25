@@ -256,6 +256,8 @@ export type FamilyWorkspace = {
   personPhotos: Record<string, string>;
   roles: FamilyRecords["collaborators"];
   relationships: FamilyLink[];
+  parentLinks: FamilyRecords["parentLinks"];
+  unions: FamilyRecords["unions"];
   clans: FamilyRecords["clans"];
   poetry: FamilyRecords["poetry"];
   albums: FamilyRecords["albums"];
@@ -345,6 +347,8 @@ export function useFamilyWorkspace(family: Family | undefined, userId: string) {
       ),
       roles: collaborators.data,
       relationships: toFamilyLinks(parentLinks.data, unions.data),
+      parentLinks: parentLinks.data,
+      unions: unions.data,
       clans: clans.data,
       poetry: poetry.data,
       albums: albums.data,

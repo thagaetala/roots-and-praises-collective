@@ -27,6 +27,7 @@ import {
   formatHeritageDate,
   wouldCreateAncestryCycle,
   type FamilyLink,
+  type FamilyUnion,
   type Person,
 } from "@/lib/heritage-data";
 
@@ -517,6 +518,7 @@ export function RelationshipForm({
   initialFirst,
   relationship: existing,
   relationships,
+  unions = [],
   onSaved,
 }: {
   familyId: string;
@@ -524,6 +526,7 @@ export function RelationshipForm({
   initialFirst?: string;
   relationship?: FamilyLink;
   relationships: FamilyLink[];
+  unions?: FamilyUnion[];
   onSaved: () => void;
 }) {
   const [first, setFirst] = useState(existing?.person_id ?? initialFirst ?? "");
@@ -536,43 +539,55 @@ export function RelationshipForm({
   const [status, setStatus] = useState(existing?.status || "current");
   const [certainty, setCertainty] = useState(existing?.certainty ?? "confirmed");
   const [notes, setNotes] = useState(existing?.notes ?? "");
+  const [unionId, setUnionId] = useState(existing?.unionId ?? "");
+  const [startYear, setStartYear] = useState(existing?.startYear?.toString() ?? "");
+  const [endYear, setEndYear] = useState(existing?.endYear?.toString() ?? "");
   const [error, setError] = useState("");
   const { data: lookups = noLookups } = useHeritageLookups();
   const editingUnion = existing?.table === "unions";
+  const parentId = relationship === "child" ? second : first;
+  const eligibleUnions = unions.filter((union) =>
+    union.union_partners.some((partner) => partner.person_id === parentId),
+  );
   const mutation = useMutation({
     mutationFn: async () => {
       if (!first || !second || first === second)
         throw new Error("Choose two different family members.");
       if (relationship === "spouse") {
-        const result = editingUnion
-          ? await supabase
-              .from("unions")
-              .update({
-                union_type_code: unionType || null,
-                status_code: status,
-                certainty_code: certainty,
-                notes: notes.trim(),
-              })
-              .eq("id", existing.id)
-              .eq("family_id", familyId)
-              .select("id")
-          : await supabase.rpc("create_union", {
-              p_family_id: familyId,
-              p_first_person_id: first,
-              p_second_person_id: second,
-              ...(unionType ? { p_union_type: unionType } : {}),
-              p_status: status,
-              p_certainty: certainty,
-              p_notes: notes.trim(),
-            });
+        const start = startYear ? Number(startYear) : null;
+        const end = endYear ? Number(endYear) : null;
+        if (
+          [start, end].some(
+            (year) => year !== null && (!Number.isInteger(year) || year < 1 || year > 9999),
+          ) ||
+          (start !== null && end !== null && end < start)
+        )
+          throw new Error(
+            "The end year cannot be before the start year. Use years from 1 to 9999.",
+          );
+        const result = await supabase.rpc("save_union", {
+          p_family_id: familyId,
+          p_first_person_id: first,
+          p_second_person_id: second,
+          ...(editingUnion ? { p_union_id: existing.id } : {}),
+          ...(unionType ? { p_union_type: unionType } : {}),
+          p_status: status,
+          p_certainty: certainty,
+          p_notes: notes.trim(),
+          ...(start !== null ? { p_start_year: start } : {}),
+          ...(end !== null ? { p_end_year: end } : {}),
+        });
         if (result.error) throw result.error;
         if (!result.data?.length)
           throw new Error("This connection was not saved. Please reload and try again.");
         return true;
       }
       const [parentId, childId] = relationship === "parent" ? [first, second] : [second, first];
+      if (unionId && !eligibleUnions.some((union) => union.id === unionId))
+        throw new Error("Choose a partnership that includes this parent, or leave it unlinked.");
       const draft = {
         family_id: familyId,
+        union_id: unionId || null,
         parent_person_id: parentId,
         child_person_id: childId,
         parentage_type_code: parentage,
@@ -608,7 +623,9 @@ export function RelationshipForm({
           typeof reason === "object" &&
           "message" in reason &&
           typeof reason.message === "string" &&
-          /different|circular ancestry|not saved|already parent/.test(reason.message)
+          /different|circular ancestry|own ancestor|not saved|already parent|end year|includes this parent/.test(
+            reason.message,
+          )
           ? reason.message
           : "We couldn't connect those family members. Please try again.",
       ),
@@ -718,7 +735,66 @@ export function RelationshipForm({
           <ChoiceOptions choices={lookups.certainty_levels} selected={certainty} />
         </select>
       </Field>
-      <Field label="Connection notes" htmlFor="relative-notes">
+      {relationship === "spouse" ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Start year (optional)" htmlFor="union-start-year">
+            <Input
+              id="union-start-year"
+              type="number"
+              min={1}
+              max={9999}
+              step={1}
+              value={startYear}
+              onChange={(event) => setStartYear(event.target.value)}
+            />
+          </Field>
+          <Field label="End year (optional)" htmlFor="union-end-year">
+            <Input
+              id="union-end-year"
+              type="number"
+              min={1}
+              max={9999}
+              step={1}
+              value={endYear}
+              onChange={(event) => setEndYear(event.target.value)}
+            />
+          </Field>
+        </div>
+      ) : (
+        <Field
+          label="Parents' partnership (optional)"
+          htmlFor="parent-union"
+          hint="Choose a saved partnership that includes this parent. No other parent will be added automatically."
+        >
+          <select
+            id="parent-union"
+            className={controlClass}
+            value={unionId}
+            onChange={(event) => setUnionId(event.target.value)}
+          >
+            <option value="">Not linked to a partnership</option>
+            {eligibleUnions.map((union) => (
+              <option key={union.id} value={union.id}>
+                {union.union_partners
+                  .map(
+                    (partner) =>
+                      people.find((person) => person.id === partner.person_id)?.full_name ??
+                      "Family member",
+                  )
+                  .join(" & ")}
+                {" · "}
+                {lookups.union_statuses.find((choice) => choice.code === union.status_code)
+                  ?.label ?? union.status_code}
+                {union.start_year ? ` · ${union.start_year}` : ""}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <Field
+        label={relationship === "spouse" ? "Connection notes" : "Source notes (optional)"}
+        htmlFor="relative-notes"
+      >
         <Textarea
           id="relative-notes"
           value={notes}

@@ -16,3 +16,5 @@
 - [x] Move family records onto the normalised structure (lookups, parent links, unions, clan and cultural belonging, partly known dates, change history) without losing saved records.
 - [x] Load each part of a family space separately, request private file links together, and shrink large photos before upload.
 - [ ] Remove the old family tables' leftovers — waiting for the owner to publish the updated app and allow incompatible database changes in Settings → Agent permissions.
+
+- [x] Complete dated unions, optional parent-link union selection, and evidence-based full/half-sibling labels; verified with 124 tests and desktop/phone walkthroughs.

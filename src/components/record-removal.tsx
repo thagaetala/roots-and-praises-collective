@@ -30,7 +30,8 @@ export function RecordRemoval({
 }) {
   const [open, setOpen] = useState(false);
   const person = table === "persons";
-  const label = person ? "Delete person" : "Remove link";
+  const union = table === "unions";
+  const label = person ? "Delete person" : union ? "Remove partnership" : "Remove link";
   const mutation = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase
@@ -69,12 +70,18 @@ export function RecordRemoval({
       <AlertDialogContent className="max-h-[90vh] wrap-anywhere w-[calc(100%-2rem)] overflow-y-auto rounded-2xl p-5">
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {person ? `Permanently delete ${name}?` : "Remove this family link?"}
+            {person
+              ? `Permanently delete ${name}?`
+              : union
+                ? "Remove this partnership?"
+                : "Remove this family link?"}
           </AlertDialogTitle>
           <AlertDialogDescription className="wrap-anywhere">
             {person
               ? "This permanently deletes this person's details and all their family connections. Memories stay in the family but are no longer tagged to this person. This cannot be undone. Their sign-in account is not deleted."
-              : `Remove ${name}? Neither person will be deleted. Their details and memories stay in the family.`}
+              : union
+                ? `Remove ${name}? This removes the whole partnership, not any person. Parent and child links stay, but are no longer attached to this partnership. Everyone's details and memories stay in the family.`
+                : `Remove ${name}? Neither person will be deleted. Their details and memories stay in the family.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {mutation.isError && (
@@ -98,7 +105,9 @@ export function RecordRemoval({
               ? "Removing…"
               : person
                 ? "Permanently delete person"
-                : "Confirm remove link"}
+                : union
+                  ? "Confirm remove partnership"
+                  : "Confirm remove link"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

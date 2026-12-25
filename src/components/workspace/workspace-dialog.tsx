@@ -109,6 +109,7 @@ export function WorkspaceDialog({
             familyId={familyId}
             {...(request.link ? { relationship: request.link } : {})}
             relationships={data.relationships}
+            unions={data.unions}
             {...(request.from ? { initialFirst: request.from } : {})}
             people={data.people}
             onSaved={saved("Family connection saved.", "parentLinks", "unions")}

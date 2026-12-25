@@ -315,6 +315,43 @@ describe("family record rules in the database", () => {
     expect(links).toEqual([{ union_id: null }]);
   });
 
+  it("saves and edits dated unions atomically without changing partners", async () => {
+    await signInAs(editor);
+    const [first = "", second = ""] = await addPeople(familyA, "Dated first", "Dated second");
+    const { rows } = await db.query<{ id: string }>(
+      "SELECT save_union($1, $2, $3, NULL, 'civil_marriage', 'former', 'confirmed', 'Source', 1980::smallint, 1990::smallint) AS id",
+      [familyA, first, second],
+    );
+    const id = rows[0]?.id;
+    expect(await count("union_partners WHERE union_id = $1", [id])).toBe(2);
+    await db.query(
+      "SELECT save_union($1, $2, $3, $4, 'unmarried_partner', 'separated', 'uncertain', '', 1981::smallint, NULL)",
+      [familyA, first, second, id],
+    );
+    expect(
+      (await db.query("SELECT start_year, end_year, status_code FROM unions WHERE id = $1", [id]))
+        .rows,
+    ).toEqual([{ start_year: 1981, end_year: null, status_code: "separated" }]);
+    await signInAs(viewer);
+    await expect(
+      db.query("SELECT save_union($1, $2, $3, $4)", [familyA, first, second, id]),
+    ).rejects.toThrow("not saved");
+    await signInAs(editor);
+    const before = await count("unions");
+    await expect(
+      db.query(
+        "SELECT save_union($1, $2, $3, NULL, NULL, 'current', 'confirmed', '', 1990::smallint, 1980::smallint)",
+        [familyA, first, second],
+      ),
+    ).rejects.toThrow("end year");
+    const [outside = ""] = await addPeople(familyB, "Outside union");
+    await expect(
+      db.query("SELECT save_union($1, $2, $3)", [familyA, first, outside]),
+    ).rejects.toThrow("foreign key");
+    expect(await count("unions")).toBe(before);
+    expect(await count("union_partners WHERE union_id = $1", [id])).toBe(2);
+  });
+
   it("lets Editors remove a link but only Owners delete a person", async () => {
     await signInAs(editor);
     const [first = "", second = "", child = ""] = await addPeople(familyA, "1", "2", "3");

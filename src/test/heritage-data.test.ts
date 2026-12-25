@@ -16,6 +16,7 @@ import {
   formatHeritageDate,
   toFamilyLinks,
   type HeritageDate,
+  type FamilyUnion,
 } from "@/lib/heritage-data";
 
 const dateOf = (value: string): HeritageDate => ({ ...dateFieldParts(value), precision: "exact" });
@@ -112,6 +113,104 @@ describe("connections and ancestry", () => {
     const relatives = getRelatives("me", people, saved);
     expect(relatives.parents).toEqual([{ id: "gogo" }]);
     expect(relatives.partners).toEqual([{ id: "wife-1" }, { id: "wife-2" }]);
+  });
+});
+
+describe("normalised genealogy", () => {
+  const parent = (
+    parent_person_id: string,
+    child_person_id: string,
+    parentage_type_code = "biological",
+  ) => ({
+    id: `${parent_person_id}:${child_person_id}`,
+    parent_person_id,
+    child_person_id,
+    parentage_type_code,
+  });
+  const people = ["mum", "dad", "other-dad", "me", "full", "half", "unknown", "adopted"].map(
+    (id) => ({ id }),
+  );
+  const links = [
+    parent("mum", "me"),
+    parent("dad", "me"),
+    parent("mum", "full"),
+    parent("dad", "full"),
+    parent("mum", "half"),
+    parent("other-dad", "half"),
+    parent("mum", "unknown"),
+    parent("mum", "adopted", "adoptive"),
+  ];
+  it("reads one-way parent links and derives full and half siblings without inventing unknown parents", () => {
+    const relatives = getRelatives("me", people, links);
+    expect(relatives.parents.map((p) => p.id)).toEqual(["mum", "dad"]);
+    expect(relatives.siblingKinds).toEqual({
+      full: "full",
+      half: "half",
+      unknown: "shared_parent",
+      adopted: "shared_parent",
+    });
+    expect(getRelatives("mum", people, links).children.map((p) => p.id)).toEqual([
+      "me",
+      "full",
+      "half",
+      "unknown",
+      "adopted",
+    ]);
+    expect(getGenerationDepth(people, links)).toBe(1);
+  });
+  it("keeps multiple and former unions independent of their children", () => {
+    const unions = [
+      { union_partners: [{ person_id: "mum" }, { person_id: "dad" }] },
+      { union_partners: [{ person_id: "mum" }, { person_id: "other-dad" }] },
+    ];
+    const relatives = getRelatives("mum", people, links, unions);
+    expect(relatives.partners.map((p) => p.id)).toEqual(["dad", "other-dad"]);
+    expect(getRelatives("me", people, links, unions).partners).toEqual([]);
+    expect(getRelatives("other-dad", people, links, unions).children).toEqual([{ id: "half" }]);
+  });
+  it("supports all five parentage kinds at the same time without treating guardianship as biological evidence", () => {
+    const kinds = ["biological", "adoptive", "step", "foster", "guardian"];
+    const parents = kinds.map((id) => ({ id }));
+    expect(
+      getRelatives(
+        "child",
+        [...parents, { id: "child" }],
+        kinds.map((id) => parent(id, "child", id)),
+      ).parents,
+    ).toEqual(parents);
+  });
+  it("checks cycles directly on the one-way links and allows an unchanged edit", () => {
+    const ancestry = [parent("grandparent", "mum"), parent("mum", "me")];
+    expect(wouldCreateAncestryCycle("me", "grandparent", ancestry)).toBe(true);
+    expect(wouldCreateAncestryCycle("me", "me", ancestry)).toBe(true);
+    expect(wouldCreateAncestryCycle("mum", "me", ancestry, "mum:me")).toBe(false);
+    expect(getGenerationDepth([{ id: "grandparent" }, { id: "mum" }, { id: "me" }], ancestry)).toBe(
+      2,
+    );
+  });
+  it("preserves union membership and dates in the display links", () => {
+    const union = {
+      id: "union",
+      family_id: "family",
+      union_type_code: "unmarried_partner",
+      status_code: "former",
+      union_order: 1,
+      start_year: 1980,
+      end_year: 1990,
+      location: "",
+      certainty_code: "confirmed",
+      notes: "",
+      created_at: "",
+      updated_at: "",
+      union_partners: [{ person_id: "mum" }, { person_id: "dad" }],
+    } satisfies FamilyUnion;
+    expect(toFamilyLinks([], [union])[0]).toMatchObject({
+      id: "union",
+      startYear: 1980,
+      endYear: 1990,
+      status: "former",
+      subtype: "unmarried_partner",
+    });
   });
 });
 

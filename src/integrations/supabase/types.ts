@@ -1985,6 +1985,21 @@ export type Database = {
         }
         Returns: string
       }
+      save_union: {
+        Args: {
+          p_certainty?: string
+          p_end_year?: number
+          p_family_id: string
+          p_first_person_id: string
+          p_notes?: string
+          p_second_person_id: string
+          p_start_year?: number
+          p_status?: string
+          p_union_id?: string
+          p_union_type?: string
+        }
+        Returns: string
+      }
       set_person_affiliations: {
         Args: {
           p_clan_affiliation_type: string

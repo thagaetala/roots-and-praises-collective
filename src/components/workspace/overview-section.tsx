@@ -33,7 +33,7 @@ export function OverviewSection({
 }) {
   const firstName = displayName.split(/\s+/)[0] || "Friend";
   const photoCount = data.media.filter((item) => item.media_type === "photo").length;
-  const generationDepth = getGenerationDepth(data.people, data.relationships);
+  const generationDepth = getGenerationDepth(data.people, data.parentLinks);
   const checkItems = [
     { title: "Name your family", done: Boolean(data.family.surname), section: "overview" },
     { title: "Add yourself to the tree", done: Boolean(data.people.length), section: "tree" },

@@ -90,6 +90,25 @@ type EventRecord = Pick<
 /** The two ends of a connection: "parent" runs from parent to child, "spouse" joins partners. */
 type LinkEnds = { person_id: string; related_person_id: string; relationship_type: string };
 
+export type ParentLink = {
+  id?: string;
+  parent_person_id: string;
+  child_person_id: string;
+  parentage_type_code?: string;
+};
+export type FamilyUnion = Tables["unions"]["Row"] & {
+  union_partners: { person_id: string }[];
+};
+type GenealogyLink = LinkEnds | ParentLink;
+const parentEnds = (links: GenealogyLink[]) =>
+  links.flatMap((link) =>
+    "parent_person_id" in link
+      ? [[link.parent_person_id, link.child_person_id] as const]
+      : link.relationship_type === "parent"
+        ? [[link.person_id, link.related_person_id] as const]
+        : [],
+  );
+
 /** One saved connection as the tree and profiles show it. */
 export type FamilyLink = LinkEnds & {
   key: string;
@@ -102,6 +121,9 @@ export type FamilyLink = LinkEnds & {
   status: string;
   certainty: string;
   notes: string;
+  unionId?: string | null;
+  startYear?: number | null;
+  endYear?: number | null;
 };
 
 export function toFamilyLinks(
@@ -120,6 +142,7 @@ export function toFamilyLinks(
       status: "",
       certainty: link.certainty_code,
       notes: link.source_notes,
+      unionId: link.union_id,
     })),
     // A union can hold more than two partners; the tree draws a line between each pair.
     ...unions.flatMap((union) => {
@@ -136,6 +159,8 @@ export function toFamilyLinks(
           status: union.status_code,
           certainty: union.certainty_code,
           notes: union.notes,
+          startYear: union.start_year,
+          endYear: union.end_year,
         })),
       );
     }),
@@ -198,13 +223,9 @@ export function buildTimeline(data: {
   return items.sort((first, second) => second.sortDate.localeCompare(first.sortDate));
 }
 
-export function getGenerationDepth(people: { id: string }[], relationships: LinkEnds[]) {
+export function getGenerationDepth(people: { id: string }[], relationships: GenealogyLink[]) {
   const levels = new Map(people.map((person) => [person.id, 0]));
-  const parentLinks = relationships.flatMap((relation) =>
-    relation.relationship_type === "parent"
-      ? [[relation.person_id, relation.related_person_id] as const]
-      : [],
-  );
+  const parentLinks = parentEnds(relationships);
   for (let pass = 0; pass < people.length; pass += 1) {
     let changed = false;
     for (const [parent, child] of parentLinks) {
@@ -290,22 +311,24 @@ export function yearsBetween(from: HeritageDate, to: HeritageDate) {
   return years >= 0 ? years : null;
 }
 
-export type Relatives<T> = { parents: T[]; partners: T[]; children: T[]; siblings: T[] };
+export type SiblingKind = "full" | "half" | "shared_parent";
+export type RelativeGroup = "parents" | "partners" | "children" | "siblings";
+export type Relatives<T> = Record<RelativeGroup, T[]> & {
+  siblingKinds: Record<string, SiblingKind>;
+};
 
 /** Whether making one person a parent of another would make someone their own ancestor. */
 export function wouldCreateAncestryCycle(
   parentId: string,
   childId: string,
-  relationships: (LinkEnds & { id?: string })[],
+  relationships: (GenealogyLink & { id?: string })[],
   editingId?: string,
 ) {
   const childrenOf = new Map<string, string[]>();
   for (const link of relationships) {
-    if (link.relationship_type !== "parent" || (editingId && link.id === editingId)) continue;
-    childrenOf.set(link.person_id, [
-      ...(childrenOf.get(link.person_id) ?? []),
-      link.related_person_id,
-    ]);
+    if (editingId && link.id === editingId) continue;
+    for (const [parent, child] of parentEnds([link]))
+      childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), child]);
   }
   const pending = [childId];
   const visited = new Set<string>();
@@ -325,21 +348,26 @@ export function wouldCreateAncestryCycle(
 export function getRelatives<T extends { id: string }>(
   personId: string,
   people: T[],
-  relationships: LinkEnds[],
+  relationships: GenealogyLink[],
+  unions: Pick<FamilyUnion, "union_partners">[] = [],
 ): Relatives<T> {
   const parentIds = new Set<string>();
   const childIds = new Set<string>();
   const partnerIds = new Set<string>();
   const siblingIds = new Set<string>();
-  const parentLinks: (readonly [string, string])[] = [];
+  const parentLinks = parentEnds(relationships).filter(([parent, child]) => parent !== child);
   for (const relation of relationships) {
+    if ("parent_person_id" in relation) continue;
     const { person_id: first, related_person_id: second, relationship_type: type } = relation;
     if (first === second) continue;
-    if (type === "parent") parentLinks.push([first, second]);
     if (type !== "spouse") continue;
     if (first === personId) partnerIds.add(second);
     if (second === personId) partnerIds.add(first);
   }
+  for (const union of unions)
+    if (union.union_partners.some((partner) => partner.person_id === personId))
+      for (const partner of union.union_partners)
+        if (partner.person_id !== personId) partnerIds.add(partner.person_id);
   for (const [parent, child] of parentLinks) {
     if (child === personId) parentIds.add(parent);
     if (parent === personId) childIds.add(child);
@@ -348,11 +376,37 @@ export function getRelatives<T extends { id: string }>(
     if (parentIds.has(parent) && child !== personId) siblingIds.add(child);
   }
   const pick = (ids: Set<string>) => people.filter((person) => ids.has(person.id));
+  // Adoptive/step/foster/guardian links establish family, not biological half-sibling evidence.
+  const biologicalParents = (id: string) =>
+    new Set(
+      relationships.flatMap((link) => {
+        if (
+          !("parent_person_id" in link) ||
+          link.parentage_type_code !== "biological" ||
+          link.child_person_id !== id
+        )
+          return [];
+        return [link.parent_person_id];
+      }),
+    );
+  const ownBiological = biologicalParents(personId);
+  const siblingKinds: Record<string, SiblingKind> = {};
+  for (const id of siblingIds) {
+    const other = biologicalParents(id);
+    const shared = [...ownBiological].filter((parent) => other.has(parent)).length;
+    siblingKinds[id] =
+      shared >= 2 && shared === ownBiological.size && shared === other.size
+        ? "full"
+        : shared === 1 && ownBiological.size >= 2 && other.size >= 2
+          ? "half"
+          : "shared_parent";
+  }
   return {
     parents: pick(parentIds),
     partners: pick(partnerIds),
     children: pick(childIds),
     siblings: pick(siblingIds),
+    siblingKinds,
   };
 }
 

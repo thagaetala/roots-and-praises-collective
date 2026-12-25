@@ -27,24 +27,25 @@ import {
   type FamilyLink,
   type Person,
   type Relatives,
+  type RelativeGroup,
 } from "@/lib/heritage-data";
 
 // Enough for the enlarged photo in this panel on a sharp phone screen.
 const PORTRAIT_EDGE = 960;
 
-function relationWord(kind: keyof Relatives<Person>, gender: string) {
+function relationWord(kind: RelativeGroup, gender: string) {
   const words = {
     parents: { male: "Father", female: "Mother", other: "Parent" },
-    partners: { male: "Husband", female: "Wife", other: "Partner" },
+    partners: { male: "Partner", female: "Partner", other: "Partner" },
     children: { male: "Son", female: "Daughter", other: "Child" },
     siblings: { male: "Brother", female: "Sister", other: "Sibling" },
   }[kind];
   return gender === "male" ? words.male : gender === "female" ? words.female : words.other;
 }
 
-const groups: { kind: keyof Relatives<Person>; title: string }[] = [
+const groups: { kind: RelativeGroup; title: string }[] = [
   { kind: "parents", title: "Parents" },
-  { kind: "partners", title: "Partner" },
+  { kind: "partners", title: "Partners & Spouses" },
   { kind: "siblings", title: "Brothers and sisters" },
   { kind: "children", title: "Children" },
 ];
@@ -291,7 +292,13 @@ export function PersonProfile({
                                 </span>
                                 <span className="block truncate text-xs text-muted-foreground">
                                   {[
-                                    relationWord(group.kind, relative.gender),
+                                    group.kind === "siblings"
+                                      ? relatives.siblingKinds[relative.id] === "full"
+                                        ? "Full sibling"
+                                        : relatives.siblingKinds[relative.id] === "half"
+                                          ? "Half-sibling"
+                                          : "Sibling · shared parent"
+                                      : relationWord(group.kind, relative.gender),
                                     describeLifeDates(relative),
                                   ]
                                     .filter(Boolean)
@@ -299,6 +306,44 @@ export function PersonProfile({
                                 </span>
                               </span>
                               <ChevronRight className="size-4 text-muted-foreground" />
+                              {group.kind !== "siblings" && (
+                                <span className="col-start-2 flex flex-wrap gap-1 text-xs">
+                                  {connections
+                                    .filter((link) =>
+                                      group.kind === "partners"
+                                        ? link.table === "unions" &&
+                                          (link.person_id === relative.id ||
+                                            link.related_person_id === relative.id)
+                                        : link.table === "parent_child_links" &&
+                                          (group.kind === "parents"
+                                            ? link.person_id === relative.id
+                                            : link.related_person_id === relative.id),
+                                    )
+                                    .map((link) => (
+                                      <span
+                                        key={link.key}
+                                        className="rounded-lg bg-secondary px-2 py-1"
+                                      >
+                                        {[
+                                          link.subtype
+                                            ? labelOf(
+                                                group.kind === "partners"
+                                                  ? lookups.union_types
+                                                  : lookups.parentage_types,
+                                                link.subtype,
+                                              )
+                                            : "Type not recorded",
+                                          link.status
+                                            ? labelOf(lookups.union_statuses, link.status)
+                                            : "",
+                                          labelOf(lookups.certainty_levels, link.certainty),
+                                        ]
+                                          .filter(Boolean)
+                                          .join(" · ")}
+                                      </span>
+                                    ))}
+                                </span>
+                              )}
                             </button>
                           </li>
                         ))}
@@ -315,69 +360,75 @@ export function PersonProfile({
             {connections.length > 0 && (
               <div className="mt-5 space-y-3">
                 <h4 className="text-sm font-medium">Saved links</h4>
-                {connections.map((connection) => {
-                  const firstName =
-                    people.find((p) => p.id === connection.person_id)?.full_name ?? "Family member";
-                  const secondName =
-                    people.find((p) => p.id === connection.related_person_id)?.full_name ??
-                    "Family member";
-                  const name = `${firstName} ${connection.relationship_type === "parent" ? "is a parent of" : "is a partner of"} ${secondName}`;
-                  const details = [
-                    connection.subtype === "biological"
-                      ? ""
-                      : labelOf(
-                          connection.table === "unions"
-                            ? lookups.union_types
-                            : lookups.parentage_types,
-                          connection.subtype,
-                        ),
-                    connection.status === "current"
-                      ? ""
-                      : labelOf(lookups.union_statuses, connection.status),
-                    connection.certainty === "confirmed"
-                      ? ""
-                      : labelOf(lookups.certainty_levels, connection.certainty),
-                  ].filter(Boolean);
-                  return (
-                    <div
-                      key={connection.key}
-                      className="min-w-0 space-y-2 rounded-xl border border-border p-3"
-                    >
-                      <p className="wrap-anywhere text-sm">{name}</p>
-                      <div className="flex flex-wrap gap-2 text-xs">
-                        {details.map((detail) => (
-                          <span key={detail} className="rounded-full bg-secondary px-2 py-1">
-                            {detail}
-                          </span>
-                        ))}
-                      </div>
-                      {connection.notes && (
-                        <p className="whitespace-pre-line wrap-anywhere text-sm text-muted-foreground">
-                          {connection.notes}
-                        </p>
-                      )}
-                      {canEdit && (
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            variant="outline"
-                            className="h-11 rounded-xl"
-                            aria-label={`Edit link: ${name}`}
-                            onClick={() => onEditConnection(connection)}
-                          >
-                            Edit
-                          </Button>
-                          <RecordRemoval
-                            table={connection.table}
-                            id={connection.id}
-                            familyId={person.family_id}
-                            name={name}
-                            onRemoved={onConnectionRemoved}
-                          />
+                {connections
+                  .filter(
+                    (connection, index, all) =>
+                      all.findIndex(
+                        (other) => other.table === connection.table && other.id === connection.id,
+                      ) === index,
+                  )
+                  .map((connection) => {
+                    const firstName =
+                      people.find((p) => p.id === connection.person_id)?.full_name ??
+                      "Family member";
+                    const secondName =
+                      people.find((p) => p.id === connection.related_person_id)?.full_name ??
+                      "Family member";
+                    const name = `${firstName} ${connection.relationship_type === "parent" ? "is a parent of" : "is a partner of"} ${secondName}`;
+                    const details = [
+                      connection.subtype
+                        ? labelOf(
+                            connection.table === "unions"
+                              ? lookups.union_types
+                              : lookups.parentage_types,
+                            connection.subtype,
+                          )
+                        : "Partnership type not recorded",
+                      connection.status ? labelOf(lookups.union_statuses, connection.status) : "",
+                      labelOf(lookups.certainty_levels, connection.certainty),
+                      connection.startYear ? `From ${connection.startYear}` : "",
+                      connection.endYear ? `Until ${connection.endYear}` : "",
+                    ].filter(Boolean);
+                    return (
+                      <div
+                        key={connection.key}
+                        className="min-w-0 space-y-2 rounded-xl border border-border p-3"
+                      >
+                        <p className="wrap-anywhere text-sm">{name}</p>
+                        <div className="flex flex-wrap gap-2 text-xs">
+                          {details.map((detail) => (
+                            <span key={detail} className="rounded-full bg-secondary px-2 py-1">
+                              {detail}
+                            </span>
+                          ))}
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
+                        {connection.notes && (
+                          <p className="whitespace-pre-line wrap-anywhere text-sm text-muted-foreground">
+                            {connection.notes}
+                          </p>
+                        )}
+                        {canEdit && (
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              variant="outline"
+                              className="h-11 rounded-xl"
+                              aria-label={`Edit link: ${name}`}
+                              onClick={() => onEditConnection(connection)}
+                            >
+                              Edit
+                            </Button>
+                            <RecordRemoval
+                              table={connection.table}
+                              id={connection.id}
+                              familyId={person.family_id}
+                              name={name}
+                              onRemoved={onConnectionRemoved}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             )}
           </section>
