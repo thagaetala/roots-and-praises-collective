@@ -18,12 +18,12 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Heritage Roots — Your family's story, together" },
+      { title: "Setlogo — Your family's story, together" },
       {
         name: "description",
         content: "Keep the names, stories and memories that make your family yours.",
       },
-      { property: "og:title", content: "Heritage Roots — Your family's story, together" },
+      { property: "og:title", content: "Setlogo — Your family's story, together" },
       { property: "og:description", content: "A private, living home for your family's heritage." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -72,13 +72,9 @@ function Index() {
   return (
     <main className="min-h-screen overflow-hidden bg-background">
       <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-10">
-        <Link
-          to="/"
-          className="flex items-center gap-3 text-foreground"
-          aria-label="Heritage Roots home"
-        >
+        <Link to="/" className="flex items-center gap-3 text-foreground" aria-label="Setlogo home">
           <BrandMark className="size-10" />
-          <span className="text-[15px] font-semibold tracking-[0.13em]">HERITAGE ROOTS</span>
+          <span className="text-[15px] font-semibold tracking-[0.13em]">SETLOGO</span>
         </Link>
         <nav className="flex items-center gap-3">
           <Link

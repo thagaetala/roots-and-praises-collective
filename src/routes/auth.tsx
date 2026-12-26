@@ -16,9 +16,9 @@ export const Route = createFileRoute("/auth")({
   validateSearch: z.object({ invite: z.string().uuid().optional() }),
   head: () => ({
     meta: [
-      { title: "Sign in · Heritage Roots" },
+      { title: "Sign in · Setlogo" },
       { name: "description", content: "Sign in or create your private family space." },
-      { property: "og:title", content: "Sign in · Heritage Roots" },
+      { property: "og:title", content: "Sign in · Setlogo" },
       { property: "og:description", content: "Your family stories, kept close." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -131,7 +131,7 @@ function AuthPage() {
         <div className="absolute -right-20 top-10 size-[22rem] rounded-full border border-primary-foreground/10" />
         <Link to="/" className="relative flex w-fit items-center gap-3 text-primary-foreground">
           <BrandMark className="size-10" />
-          <span className="text-[15px] font-semibold tracking-[0.13em]">HERITAGE ROOTS</span>
+          <span className="text-[15px] font-semibold tracking-[0.13em]">SETLOGO</span>
         </Link>
         <div className="relative max-w-xl">
           <span className="mb-6 grid size-14 place-items-center rounded-2xl bg-primary-foreground/10">
@@ -160,7 +160,7 @@ function AuthPage() {
             to="/"
             className="flex items-center gap-2 text-sm font-semibold tracking-[0.12em] lg:hidden"
           >
-            <BrandMark className="size-9" /> HERITAGE ROOTS
+            <BrandMark className="size-9" /> SETLOGO
           </Link>
           <Link
             to="/"
@@ -309,6 +309,19 @@ function AuthPage() {
             </Button>
           </form>
 
+          {mode === "sign-up" && (
+            <p className="mt-4 text-center text-sm leading-6 text-muted-foreground">
+              By creating an account, you agree to Setlogo’s{" "}
+              <Link to="/terms" className="text-primary underline underline-offset-4">
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link to="/privacy" className="text-primary underline underline-offset-4">
+                Privacy Policy
+              </Link>
+              . Your family records stay private to the relatives you invite.
+            </p>
+          )}
           <div className="mt-4 flex justify-center">
             <LegalLinks />
           </div>
@@ -329,7 +342,7 @@ function AuthPage() {
             ) : mode === "sign-up" ? (
               "Already have an account? "
             ) : (
-              "New to Heritage Roots? "
+              "New to Setlogo? "
             )}
             {mode !== "forgot" && (
               <button

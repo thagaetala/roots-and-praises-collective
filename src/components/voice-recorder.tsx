@@ -65,6 +65,10 @@ export function VoiceRecorder({
   const asking = state === "asking";
   return (
     <div className="space-y-3">
+      <p className="rounded-xl bg-secondary/60 p-4 text-sm leading-6 text-secondary-foreground">
+        Ask permission before you begin: “Gogo / Malume, may I record your voice so our family can
+        keep this story safe inside our private Setlogo space?”
+      </p>
       <Button type="button" className={bigButton} disabled={asking} onClick={recorder.start}>
         {asking ? <LoaderCircle className="animate-spin" /> : <Mic2 />}
         {asking ? "Waiting for the microphone…" : "Start recording"}

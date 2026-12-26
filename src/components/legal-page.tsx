@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { BrandMark } from "@/components/brand-mark";
+import type { ReactNode } from "react";
 
 export function LegalLinks() {
   return (
@@ -14,7 +15,7 @@ export function LegalLinks() {
   );
 }
 
-export function LegalPage({ title }: { title: string }) {
+export function LegalPage({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="min-h-screen bg-background text-foreground">
       <header className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-8">
@@ -28,7 +29,7 @@ export function LegalPage({ title }: { title: string }) {
           ◀ Back to Setlogo
         </Link>
       </header>
-      <article className="mx-auto max-w-4xl px-5 pb-16 pt-6 sm:px-8 sm:pt-10">
+      <article className="mx-auto max-w-4xl wrap-anywhere px-5 pb-16 pt-6 sm:px-8 sm:pt-10">
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
           Legal information
         </p>
@@ -38,17 +39,31 @@ export function LegalPage({ title }: { title: string }) {
           <br />
           Registration number: 2026/010743/07
         </p>
-        <section className="mt-8 rounded-3xl border border-border bg-card p-6 sm:p-9">
-          <h2 className="heritage-display text-2xl">Finalised document awaiting publication</h2>
-          <p className="mt-3 text-base leading-7 text-muted-foreground">
-            The finalised {title} has not yet been supplied for this page. This notice is not a
-            substitute for that document.
-          </p>
-        </section>
+        <p className="mt-4 text-sm leading-6 text-muted-foreground">
+          Effective date: 26 December 2026
+          <br />
+          Last updated: 26 December 2026
+        </p>
+        <div className="mt-8 space-y-8 rounded-3xl border border-border bg-card p-5 text-base leading-7 sm:p-9 [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 [&_h2]:text-foreground [&_li]:pl-1 [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
+          {children}
+        </div>
+        <p className="mt-6 text-sm leading-6 text-muted-foreground">
+          These documents are tailored to Setlogo and POPIA. Have a qualified South African legal
+          practitioner review them before commercial scale.
+        </p>
         <footer className="mt-10 border-t border-border pt-6">
           <LegalLinks />
         </footer>
       </article>
     </main>
+  );
+}
+
+export function LegalSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="heritage-display text-2xl leading-tight sm:text-3xl">{title}</h2>
+      {children}
+    </section>
   );
 }

@@ -9,12 +9,12 @@ import { toast } from "sonner";
 export const Route = createFileRoute("/invite/$token")({
   head: () => ({
     meta: [
-      { title: "A family invitation · Heritage Roots" },
+      { title: "A family invitation · Setlogo" },
       {
         name: "description",
-        content: "A relative has invited you to join their private Heritage Roots family space.",
+        content: "A relative has invited you to join their private Setlogo family space.",
       },
-      { property: "og:title", content: "A family invitation · Heritage Roots" },
+      { property: "og:title", content: "A family invitation · Setlogo" },
       {
         property: "og:description",
         content: "Join your relatives in keeping family stories close.",
@@ -76,7 +76,7 @@ function InvitePage() {
       <section className="w-full max-w-lg rounded-[2rem] border border-border bg-card p-7 shadow-lg sm:p-10">
         <Link to="/" className="inline-flex items-center gap-3">
           <BrandMark className="size-10" />
-          <span className="text-xs font-semibold tracking-[0.13em]">HERITAGE ROOTS</span>
+          <span className="text-xs font-semibold tracking-[0.13em]">SETLOGO</span>
         </Link>
         <div className="mt-10 grid size-14 place-items-center rounded-2xl bg-secondary text-primary">
           <UsersRound className="size-6" />
@@ -125,7 +125,7 @@ function InvitePage() {
           to="/"
           className="mt-6 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="size-4" /> Back to Heritage Roots
+          <ArrowLeft className="size-4" /> Back to Setlogo
         </Link>
       </section>
     </main>

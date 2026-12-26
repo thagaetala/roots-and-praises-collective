@@ -137,7 +137,7 @@ export function WorkspaceHeader({
     <header className="sticky top-0 z-30 border-b border-border/75 bg-background/95 px-4 py-3 backdrop-blur-md sm:px-7 lg:px-10">
       <div className="mx-auto grid max-w-[1320px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
         <div className="flex min-w-0 items-center gap-2 overflow-hidden min-[360px]:gap-3">
-          <Link to="/" className="shrink-0 lg:hidden" aria-label="Heritage Roots home">
+          <Link to="/" className="shrink-0 lg:hidden" aria-label="Setlogo home">
             <BrandMark className="size-9" />
           </Link>
           <div className="min-w-0 max-sm:flex-1">

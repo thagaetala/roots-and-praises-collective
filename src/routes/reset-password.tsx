@@ -10,12 +10,12 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
-      { title: "Choose a new password · Heritage Roots" },
+      { title: "Choose a new password · Setlogo" },
       {
         name: "description",
-        content: "Securely choose a new password for your Heritage Roots account.",
+        content: "Securely choose a new password for your Setlogo account.",
       },
-      { property: "og:title", content: "Choose a new password · Heritage Roots" },
+      { property: "og:title", content: "Choose a new password · Setlogo" },
       { property: "og:description", content: "Return to your private family space." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -63,7 +63,7 @@ function ResetPasswordPage() {
       <section className="w-full max-w-md rounded-3xl border border-border bg-card p-7 shadow-lg sm:p-9">
         <Link to="/" className="mb-9 inline-flex items-center gap-3">
           <BrandMark className="size-10" />
-          <span className="text-xs font-semibold tracking-[0.13em]">HERITAGE ROOTS</span>
+          <span className="text-xs font-semibold tracking-[0.13em]">SETLOGO</span>
         </Link>
         {saved ? (
           <>
@@ -98,7 +98,7 @@ function ResetPasswordPage() {
           <>
             <h1 className="heritage-display text-4xl">Choose a new password.</h1>
             <p className="mt-3 leading-6 text-muted-foreground">
-              Choose a new password for your Heritage Roots account.
+              Choose a new password for your Setlogo account.
             </p>
             <form onSubmit={(event) => void onSubmit(event)} className="mt-8 space-y-5">
               <div className="space-y-2">

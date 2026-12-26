@@ -1,7 +1,7 @@
-# Heritage Roots roadmap
+# Setlogo roadmap
 
 - [x] Add public Setlogo privacy and terms pages with links from the landing footer, sign-in and My profile.
-- [ ] Populate legal pages with the finalised documents — waiting for the owner to upload or paste the Privacy Policy and Terms of Service.
+- [x] Populate legal pages with the owner-supplied 26 December 2026 documents, accurate file-access and analytics notices, and Setlogo consent wording.
 
 - [x] Create saved profiles, family records, collaborator roles, and private data access rules.
 - [x] Add a private story archive and expiring, optionally email-matched relative invitations.

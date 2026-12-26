@@ -210,7 +210,7 @@ export function CollaboratorControls({
           </Button>
         }
         title={`Remove ${name}?`}
-        description={`${name} will no longer be able to open this family space. Their Heritage Roots account is not deleted, and everything they added here stays. If they still have an unused invitation link, revoke that too, or they could use it to come back.`}
+        description={`${name} will no longer be able to open this family space. Their Setlogo account is not deleted, and everything they added here stays. If they still have an unused invitation link, revoke that too, or they could use it to come back.`}
         confirmLabel="Remove from family"
         errorMessage={`We couldn't remove ${name}. They may still have access. Please try again.`}
         action={async () => {

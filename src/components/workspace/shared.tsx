@@ -74,7 +74,7 @@ export function BrandLockup({ inverse = false }: { inverse?: boolean }) {
       className={`flex w-fit items-center gap-3 ${inverse ? "text-sidebar-foreground" : "text-foreground"}`}
     >
       <BrandMark className="size-10" />
-      <span className="text-[13px] font-semibold tracking-[0.13em]">HERITAGE ROOTS</span>
+      <span className="text-[13px] font-semibold tracking-[0.13em]">SETLOGO</span>
     </Link>
   );
 }

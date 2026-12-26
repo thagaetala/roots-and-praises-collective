@@ -123,7 +123,13 @@ export function StoryForm({ familyId, onSaved }: { familyId: string; onSaved: ()
   return (
     <form onSubmit={submit} className="space-y-5">
       <div className="space-y-3 rounded-2xl border border-primary/15 bg-secondary/60 p-4 text-sm leading-6 text-secondary-foreground">
-        <p>Before writing, we’ll share these details with Lovable AI:</p>
+        <p>
+          To write this draft, Setlogo will share your family surname, motto, description,
+          relationships, timeline milestones, clan/praise records, and adult relatives’ names,
+          dates, and places with Lovable AI. Biographies, photos, voice recordings, documents, and
+          living children’s exact birth dates/places are not sent.
+        </p>
+        <p>The selected details include:</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>your family’s surname, motto and description;</li>
           <li>relatives’ names, life dates, places, clan and praise names and cultural groups;</li>

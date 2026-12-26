@@ -22,12 +22,12 @@ export const Route = createFileRoute("/_authenticated/app")({
   }),
   head: () => ({
     meta: [
-      { title: "Your family space · Heritage Roots" },
+      { title: "Your family space · Setlogo" },
       {
         name: "description",
         content: "Keep your family's heritage together in a private family space.",
       },
-      { property: "og:title", content: "Your family space · Heritage Roots" },
+      { property: "og:title", content: "Your family space · Setlogo" },
       { property: "og:description", content: "Your family's stories, gathered together." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
