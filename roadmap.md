@@ -1,5 +1,8 @@
 # Setlogo roadmap
 
+- [x] Add and verify MyHeritage-compatible GEDCOM/CSV parsing, matching preview and atomic normalised tree import, including repeated imports and linked-record replacement protection.
+- [x] Confirm linked-tree replacement is blocked; the owner resolves links or imports into a new family.
+
 - [x] Add public Setlogo privacy and terms pages with links from the landing footer, sign-in and My profile.
 - [x] Populate legal pages with the owner-supplied 26 December 2026 documents, accurate file-access and analytics notices, and Setlogo consent wording.
 

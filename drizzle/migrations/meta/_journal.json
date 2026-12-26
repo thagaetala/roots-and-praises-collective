@@ -190,6 +190,20 @@
       "when": 1798280287503,
       "tag": "0026_refuse_shareable_file_links",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798284167815,
+      "tag": "0027_atomic_normalised_tree_import",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798284379289,
+      "tag": "0028_preserve_imported_partnership_types",
+      "breakpoints": true
     }
   ]
 }

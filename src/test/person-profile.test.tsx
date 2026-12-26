@@ -54,6 +54,7 @@ const parentLinks = [
 const union = (id: string, partner: string, status_code: string): FamilyUnion => ({
   ...saved,
   id,
+  import_uid: null,
   union_type_code: "customary_marriage",
   status_code,
   union_order: 1,

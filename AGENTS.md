@@ -41,3 +41,4 @@ use the editor.
 - Store files only through `src/lib/heritage-files.ts`, which shrinks large photos and removes the files when their record is not saved.
 - Run destructive family/account cleanup through authenticated server functions and service-only RPCs, never client row deletion; guard ownership and cleanup state in the database so concurrent requests cannot bypass them.
 - Rebrand only user-facing copy, metadata and accessible names; preserve route paths, source filenames, CSS tokens, `heritage-next`, `heritage-media` and database identifiers so naming changes cannot break saved data or redirects.
+- Parse tree-import files locally in `src/lib/tree-import.ts`; save through the family-scoped atomic import RPC with explicit role checks and locks, using only normalised people, parent links and unions, so file imports cannot bypass family isolation or leave half a tree saved.

@@ -8,6 +8,7 @@ import {
   UserRound,
   UsersRound,
   Waypoints,
+  Upload,
 } from "lucide-react";
 import { FamilyFocusView } from "@/components/family-focus-view";
 import { Button } from "@/components/ui/button";
@@ -83,6 +84,15 @@ export function TreeSection({
         description="Add names as they come to mind. You can fill in the details when you are ready."
         icon={<GitBranch className="size-5" />}
       >
+        {permissions.canEdit && (
+          <Button
+            variant="outline"
+            className="h-11 rounded-xl"
+            onClick={() => onOpen({ mode: "import-tree" })}
+          >
+            <Upload /> Import tree
+          </Button>
+        )}
         {permissions.canEdit && (
           <Button
             variant="outline"

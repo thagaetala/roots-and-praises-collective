@@ -4,6 +4,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parseCsv } from "@/lib/tree-import";
 
 // Runs the project's real migrations in an in-memory Postgres, so these tests
 // exercise the same access rules and triggers as the live database.
@@ -1229,6 +1230,276 @@ describe("family record rules in the database", () => {
       expect(await count("families WHERE id = $1", [space])).toBe(0);
       await expect(accept(old.token)).rejects.toThrow("sender is not an Owner");
       expect((await accept(current.token)).rows).toEqual([{ role: "viewer" }]);
+    });
+  });
+
+  describe("atomic normalised tree import", () => {
+    let serial = 0;
+    async function space() {
+      await signInAs(owner);
+      await db.exec("RESET ROLE");
+      const id = `cccccccc-0000-4000-8000-${String(++serial).padStart(12, "0")}`;
+      await db.query("INSERT INTO families(id,created_by,surname) VALUES($1,$2,'Import Test')", [
+        id,
+        owner,
+      ]);
+      await db.query(
+        "INSERT INTO family_roles(family_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'editor'),($1,$4,'viewer')",
+        [id, owner, editor, viewer],
+      );
+      await signInAs(owner);
+      return id;
+    }
+    const incoming = () => [
+      {
+        ref: "p",
+        gedcom_uid: "P",
+        full_name: "Parent",
+        birth_year: 1942,
+        birth_precision_code: "circa",
+      },
+      { ref: "m", gedcom_uid: "M", full_name: "Mother", married_surname: "Test" },
+      { ref: "c", gedcom_uid: "C", full_name: "Child" },
+    ];
+    const group = "aaaaaaaa-aaaa-5aaa-aaaa-aaaaaaaaaaaa";
+    const connections = () => [
+      {
+        from: "p",
+        to: "m",
+        relationship_type: "spouse",
+        union_group_id: group,
+        relationship_subtype: "former_spouse",
+        start_year: 1960,
+        end_year: 1970,
+      },
+      {
+        from: "p",
+        to: "c",
+        relationship_type: "parent",
+        union_group_id: group,
+        relationship_subtype: "adoptive",
+      },
+      {
+        from: "m",
+        to: "c",
+        relationship_type: "parent",
+        union_group_id: group,
+        relationship_subtype: "adoptive",
+      },
+    ];
+    const run = (
+      id: string,
+      people: unknown = incoming(),
+      links: unknown = connections(),
+      replace = false,
+    ) =>
+      db.query<{ result: { added: number; reused: number; parent_links: number; unions: number } }>(
+        "SELECT import_family_tree($1,$2::jsonb,$3::jsonb,$4) AS result",
+        [id, JSON.stringify(people), JSON.stringify(links), replace],
+      );
+    it("does not merge unrelated files that reuse local CSV references", async () => {
+      const id = await space();
+      for (const text of [
+        "ref,full_name,spouse_ref\nI1,Ada,I2\nI2,Ben,I1",
+        "ref,full_name,spouse_ref\nI1,Carol,I2\nI2,David,I1",
+      ]) {
+        const parsed = parseCsv(text);
+        expect((await run(id, parsed.persons, parsed.relationships)).rows[0]?.result.added).toBe(2);
+      }
+      expect(await count("persons WHERE family_id=$1", [id])).toBe(4);
+      expect(await count("unions WHERE family_id=$1", [id])).toBe(2);
+    });
+    it("imports as an Editor with grouped parent links and one neutral import summary, then reuses stable IDs", async () => {
+      const id = await space();
+      await signInAs(editor);
+      expect((await run(id)).rows[0]?.result).toEqual({
+        added: 3,
+        reused: 0,
+        parent_links: 2,
+        unions: 1,
+      });
+      expect((await run(id)).rows[0]?.result).toEqual({
+        added: 0,
+        reused: 3,
+        parent_links: 0,
+        unions: 0,
+      });
+      expect(await count("persons WHERE family_id=$1", [id])).toBe(3);
+      expect(
+        await count(
+          "parent_child_links WHERE family_id=$1 AND union_id IS NOT NULL AND parentage_type_code='adoptive'",
+          [id],
+        ),
+      ).toBe(2);
+      expect(
+        (
+          await db.query(
+            "SELECT birth_precision_code,married_surname FROM persons WHERE family_id=$1 AND gedcom_uid='M'",
+            [id],
+          )
+        ).rows[0],
+      ).toMatchObject({ married_surname: "Test" });
+      await signInAs(owner);
+      expect(
+        await count("audit_logs WHERE family_id=$1 AND summary LIKE 'Imported family tree:%'", [
+          id,
+        ]),
+      ).toBe(2);
+    });
+    it("rejects Viewer, outsider and unauthenticated imports", async () => {
+      const id = await space();
+      for (const actor of [viewer, outsider]) {
+        await signInAs(actor);
+        await expect(run(id)).rejects.toThrow("Only Owners and Editors");
+      }
+      await db.exec("RESET ROLE");
+      await db.query("SELECT set_config('request.jwt.claims','{}',false)");
+      await expect(run(id)).rejects.toThrow("Sign in");
+      expect(await count("persons WHERE family_id=$1", [id])).toBe(0);
+    });
+    it("allows only Owners to replace a clean tree, preserving unrelated records and collaborator roles", async () => {
+      const id = await space();
+      await run(id);
+      await db.query("INSERT INTO clan_profiles(family_id,clan_name) VALUES($1,'Keep clan')", [id]);
+      await db.query(
+        "INSERT INTO praise_poetry(family_id,title,poetry_type,vernacular_text,created_by) VALUES($1,'Keep praise','dithoko','Words',$2)",
+        [id, owner],
+      );
+      await db.query(
+        "INSERT INTO media(family_id,media_type,web_storage_path,uploaded_by) VALUES($1,'photo','keep.jpg',$2)",
+        [id, owner],
+      );
+      await signInAs(editor);
+      await expect(run(id, undefined, undefined, true)).rejects.toThrow("Only Owners");
+      await signInAs(viewer);
+      await expect(run(id, undefined, undefined, true)).rejects.toThrow("Only Owners and Editors");
+      await signInAs(owner);
+      expect(
+        (await run(id, [{ ref: "new", gedcom_uid: "new", full_name: "New Tree" }], [], true))
+          .rows[0]?.result.added,
+      ).toBe(1);
+      expect(await count("persons WHERE family_id=$1", [id])).toBe(1);
+      for (const table of ["clan_profiles", "praise_poetry", "media"])
+        expect(await count(`${table} WHERE family_id=$1`, [id])).toBe(1);
+      expect(await count("family_roles WHERE family_id=$1", [id])).toBe(3);
+    });
+    it("blocks replacement of tagged people without deleting either the tree or memory", async () => {
+      const id = await space();
+      await run(id);
+      const media = (
+        await db.query<{ id: string }>(
+          "INSERT INTO media(family_id,media_type,web_storage_path,uploaded_by) VALUES($1,'photo','keep.jpg',$2) RETURNING id",
+          [id, owner],
+        )
+      ).rows[0]?.id;
+      await db.query(
+        "INSERT INTO media_person_tags(family_id,media_id,person_id) SELECT $1,$2,id FROM persons WHERE family_id=$1 AND gedcom_uid='P'",
+        [id, media],
+      );
+      await expect(run(id, undefined, undefined, true)).rejects.toThrow("linked memories");
+      expect(await count("persons WHERE family_id=$1", [id])).toBe(3);
+      expect(await count("media_person_tags WHERE family_id=$1", [id])).toBe(1);
+    });
+    it("rolls back all people, connections and audit entries on a circular ancestry failure", async () => {
+      const id = await space();
+      const before = await count("audit_logs WHERE family_id=$1", [id]);
+      await expect(
+        run(id, incoming(), [
+          { from: "p", to: "m", relationship_type: "parent" },
+          { from: "m", to: "c", relationship_type: "parent" },
+          { from: "c", to: "p", relationship_type: "parent" },
+        ]),
+      ).rejects.toThrow("circular ancestry");
+      expect(await count("persons WHERE family_id=$1", [id])).toBe(0);
+      expect(await count("audit_logs WHERE family_id=$1", [id])).toBe(before);
+    });
+    it("restores the old tree when a replacement fails after deletion", async () => {
+      const id = await space();
+      await run(id, [{ ref: "old", gedcom_uid: "old", full_name: "Old Tree" }], []);
+      await expect(
+        run(
+          id,
+          [
+            { ref: "ok", full_name: "OK" },
+            { ref: "bad", full_name: "Bad", is_living: true, death_year: 2000 },
+          ],
+          [],
+          true,
+        ),
+      ).rejects.toThrow();
+      expect(
+        (await db.query("SELECT full_name FROM persons WHERE family_id=$1", [id])).rows,
+      ).toEqual([{ full_name: "Old Tree" }]);
+    });
+    it("rejects cross-family existing-person matches and malformed references", async () => {
+      const id = await space(),
+        other = await space();
+      await run(other);
+      const person = (
+        await db.query<{ id: string }>("SELECT id FROM persons WHERE family_id=$1 LIMIT 1", [other])
+      ).rows[0]?.id;
+      await expect(run(id, [{ ref: "foreign", existing_person_id: person }], [])).rejects.toThrow(
+        "does not belong",
+      );
+      await expect(
+        run(
+          id,
+          [
+            { ref: "same", full_name: "One" },
+            { ref: "same", full_name: "Two" },
+          ],
+          [],
+        ),
+      ).rejects.toThrow("distinct reference");
+      expect(await count("persons WHERE family_id=$1", [id])).toBe(0);
+    });
+    it("enforces batch caps and partnership years on the server", async () => {
+      const id = await space();
+      await expect(
+        run(
+          id,
+          Array.from({ length: 1501 }, (_, i) => ({ ref: String(i), full_name: "Person" })),
+          [],
+        ),
+      ).rejects.toThrow("1500");
+      await expect(
+        run(
+          id,
+          incoming(),
+          Array.from({ length: 4001 }, () => ({})),
+        ),
+      ).rejects.toThrow("4000");
+      const links = connections();
+      links[0]!.end_year = 1950;
+      await expect(run(id, incoming(), links)).rejects.toThrow("valid and ordered");
+      expect(await count("persons WHERE family_id=$1", [id])).toBe(0);
+    });
+    it("reuses a selected person without overwriting their biography and never assigns civil marriage by default", async () => {
+      const id = await space();
+      const [existing] = await addPeople(id, "Already Here");
+      await db.query("UPDATE persons SET biography='Keep these words' WHERE id=$1", [existing]);
+      await run(
+        id,
+        [
+          { ref: "p", existing_person_id: existing },
+          { ref: "m", full_name: "Other" },
+        ],
+        [
+          {
+            from: "p",
+            to: "m",
+            relationship_type: "spouse",
+            union_group_id: group,
+            relationship_subtype: "unmarried_partner",
+          },
+        ],
+      );
+      expect(
+        (await db.query("SELECT biography FROM persons WHERE id=$1", [existing])).rows[0],
+      ).toEqual({ biography: "Keep these words" });
+      expect(
+        (await db.query("SELECT union_type_code FROM unions WHERE family_id=$1", [id])).rows[0],
+      ).toEqual({ union_type_code: "unmarried_partner" });
     });
   });
 

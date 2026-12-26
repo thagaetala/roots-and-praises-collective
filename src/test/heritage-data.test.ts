@@ -103,6 +103,7 @@ describe("connections and ancestry", () => {
         {
           ...base,
           id: "u",
+          import_uid: null,
           union_type_code: null,
           status_code: "former",
           union_order: 1,
@@ -226,6 +227,7 @@ describe("normalised genealogy", () => {
   it("preserves union membership and dates in the display links", () => {
     const union = {
       id: "union",
+      import_uid: null,
       family_id: "family",
       union_type_code: "unmarried_partner",
       status_code: "former",

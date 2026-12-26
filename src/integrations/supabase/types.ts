@@ -1176,11 +1176,13 @@ export type Database = {
           ethnic_group: string
           family_id: string
           full_name: string
+          gedcom_uid: string | null
           gender: string
           home_village: string
           id: string
           is_living: boolean
           maiden_surname: string
+          married_surname: string
           minor_override: boolean | null
           praise_name: string
           profile_photo_url: string | null
@@ -1214,11 +1216,13 @@ export type Database = {
           ethnic_group?: string
           family_id: string
           full_name: string
+          gedcom_uid?: string | null
           gender?: string
           home_village?: string
           id?: string
           is_living?: boolean
           maiden_surname?: string
+          married_surname?: string
           minor_override?: boolean | null
           praise_name?: string
           profile_photo_url?: string | null
@@ -1251,11 +1255,13 @@ export type Database = {
           ethnic_group?: string
           family_id?: string
           full_name?: string
+          gedcom_uid?: string | null
           gender?: string
           home_village?: string
           id?: string
           is_living?: boolean
           maiden_surname?: string
+          married_surname?: string
           minor_override?: boolean | null
           praise_name?: string
           profile_photo_url?: string | null
@@ -1798,6 +1804,7 @@ export type Database = {
           end_year: number | null
           family_id: string
           id: string
+          import_uid: string | null
           location: string
           notes: string
           start_year: number | null
@@ -1813,6 +1820,7 @@ export type Database = {
           end_year?: number | null
           family_id: string
           id?: string
+          import_uid?: string | null
           location?: string
           notes?: string
           start_year?: number | null
@@ -1827,6 +1835,7 @@ export type Database = {
           end_year?: number | null
           family_id?: string
           id?: string
+          import_uid?: string | null
           location?: string
           notes?: string
           start_year?: number | null
@@ -1957,6 +1966,15 @@ export type Database = {
       }
       heritage_file_accepts_write: { Args: { path: string }; Returns: boolean }
       heritage_file_in_use: { Args: { path: string }; Returns: boolean }
+      import_family_tree: {
+        Args: {
+          p_family_id: string
+          p_persons: Json
+          p_relationships: Json
+          p_replace_existing?: boolean
+        }
+        Returns: Json
+      }
       is_person_minor: { Args: { p_person_id: string }; Returns: boolean }
       prepare_account_deletion: {
         Args: { p_user_id: string }

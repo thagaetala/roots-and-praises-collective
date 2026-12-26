@@ -1,4 +1,6 @@
 import { toast } from "sonner";
+import { TreeImportForm } from "@/components/tree-import-form";
+import { permissionsFor } from "@/lib/heritage-permissions";
 import { AddRelative } from "@/components/workspace/add-relative";
 import { OralHistoryForm, type OralHistory } from "@/components/oral-history-form";
 import { PraiseForm, type Praise } from "@/components/praise-form";
@@ -40,7 +42,17 @@ export type DialogRequest =
   | { mode: "praise"; praise?: Praise }
   | { mode: "history"; history: OralHistory }
   | { mode: "edit-story"; story: FamilyStory }
-  | { mode: "record" | "timeline" | "album" | "invite" | "story" | "profile" | "new-family" };
+  | {
+      mode:
+        | "record"
+        | "timeline"
+        | "album"
+        | "invite"
+        | "story"
+        | "profile"
+        | "new-family"
+        | "import-tree";
+    };
 
 export function WorkspaceDialog({
   request,
@@ -110,6 +122,15 @@ export function WorkspaceDialog({
             {dialogDescription(request?.mode)}
           </DialogDescription>
         </DialogHeader>
+        {request?.mode === "import-tree" && permissionsFor(data.role).canEdit && (
+          <TreeImportForm
+            familyId={familyId}
+            familyName={data.family.surname}
+            people={data.people}
+            canReplace={permissionsFor(data.role).canDelete}
+            onSaved={saved("Your family tree import is saved.", "people", "parentLinks", "unions")}
+          />
+        )}
         {request?.mode === "person" && (
           <PersonForm
             key={request.person?.id ?? "new-person"}
@@ -256,6 +277,8 @@ export function WorkspaceDialog({
 
 function dialogTitle(mode: DialogRequest["mode"] | undefined) {
   switch (mode) {
+    case "import-tree":
+      return "Import a family tree";
     case "person":
       return "A person in your story";
     case "relative":
@@ -293,6 +316,8 @@ function dialogTitle(mode: DialogRequest["mode"] | undefined) {
 
 function dialogDescription(mode: DialogRequest["mode"] | undefined) {
   switch (mode) {
+    case "import-tree":
+      return "Review a GEDCOM or CSV file before adding it to your private family tree.";
     case "person":
       return "Add what you know now. You can return and fill in more details later.";
     case "relative":

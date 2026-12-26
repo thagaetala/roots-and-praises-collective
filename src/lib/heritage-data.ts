@@ -139,8 +139,13 @@ export type PersonCulture = Pick<
 /** A person together with every clan and cultural identity they have, in the order added. */
 export type Person = Omit<
   Tables["persons"]["Row"],
-  "clan_name" | "clan_description" | "ethnic_group"
-> & { clans: PersonClan[]; cultures: PersonCulture[] };
+  "clan_name" | "clan_description" | "ethnic_group" | "gedcom_uid" | "married_surname"
+> & {
+  clans: PersonClan[];
+  cultures: PersonCulture[];
+  gedcom_uid?: string | null;
+  married_surname?: string;
+};
 
 /** A clan's name, with its branch to tell apart two that share it. */
 export const clanLabel = (clan: Pick<Clan, "clan_name" | "clan_branch">) =>
