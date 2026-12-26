@@ -257,6 +257,7 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
     const biography = node.children
       .filter((entry) => entry.tag === "NOTE")
       .map((entry) => notes.get(entry.value.trim()) ?? continued(entry));
+    if (val(burial, "DATE")) biography.push(`Burial date: ${val(burial, "DATE")}`);
     if (born.note) biography.push(`Birth date: ${born.note}`);
     if (died.note) biography.push(`Passing date: ${died.note}`);
     if (val(death, "PLAC")) biography.push(`Place of passing: ${val(death, "PLAC")}`);

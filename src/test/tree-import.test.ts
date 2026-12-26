@@ -89,7 +89,7 @@ describe("MyHeritage GEDCOM import quality", () => {
     const result = parseGedcom(
       header +
         indi("I1", "Gogo /Dube/") +
-        "1 BIRT\n2 DATE BET 1930 AND 1940\n2 PLAC Ga-Mphahlele\n1 DEAT\n2 DATE BEF 2020\n2 PLAC Polokwane\n1 BURI\n2 PLAC Family cemetery\n1 RESI\n2 PLAC Marble Hall\n",
+        "1 BIRT\n2 DATE BET 1930 AND 1940\n2 PLAC Ga-Mphahlele\n1 DEAT\n2 DATE BEF 2020\n2 PLAC Polokwane\n1 BURI\n2 DATE 2 JAN 2020\n2 PLAC Family cemetery\n1 RESI\n2 PLAC Marble Hall\n",
     );
     expect(result.persons[0]).toMatchObject({
       birth_year: 1930,
@@ -102,6 +102,7 @@ describe("MyHeritage GEDCOM import quality", () => {
     expect(result.persons[0]?.biography).toContain("BET 1930 AND 1940");
     expect(result.persons[0]?.biography).toContain("Place of passing: Polokwane");
     expect(result.persons[0]?.biography).toContain("Residence: Marble Hall");
+    expect(result.persons[0]?.biography).toContain("Burial date: 2 JAN 2020");
   });
   it("preserves two marriages, half-sibling parent pairs and adopted parentage", () => {
     const result = parseGedcom(fixture);

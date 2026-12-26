@@ -1,0 +1,411 @@
+import { useMutation } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { FormError, controlClass } from "@/components/form-fields";
+import { supabase } from "@/integrations/supabase/client";
+import { findImportMatches, parseTreeImport, type TreeImport } from "@/lib/tree-import";
+import { formatHeritageDate, type Person } from "@/lib/heritage-data";
+
+const steps = ["Upload file", "Preview & permission", "Import & finish"];
+export function TreeImportDialog({
+  familyId,
+  familyName,
+  people,
+  canReplace,
+  onSaved,
+  onClose,
+}: {
+  familyId: string;
+  familyName: string;
+  people: Person[];
+  canReplace: boolean;
+  onSaved: () => void;
+  onClose: () => void;
+}) {
+  const [step, setStep] = useState(1);
+  const [preview, setPreview] = useState<TreeImport | null>(null);
+  const [matches, setMatches] = useState<Record<string, string>>({});
+  const [problem, setProblem] = useState("");
+  const [reading, setReading] = useState(false);
+  const [fileName, setFileName] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [replace, setReplace] = useState(false);
+  const [typedName, setTypedName] = useState("");
+  const readId = useRef(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, [step]);
+  const eligible =
+    !!preview &&
+    confirmed &&
+    (!replace || (canReplace && people.length > 0 && typedName === familyName));
+  const mutation = useMutation({
+    mutationFn: async () => {
+      if (!preview || !eligible) throw new Error("Review and confirm the import first.");
+      const persons = preview.persons.map((person) => ({
+        ...person,
+        ...(!replace && matches[person.ref] ? { existing_person_id: matches[person.ref] } : {}),
+      }));
+      const { data, error } = await supabase.rpc("import_family_tree", {
+        p_family_id: familyId,
+        p_persons: persons,
+        p_relationships: preview.relationships,
+        p_replace_existing: replace,
+      });
+      if (error) throw error;
+      return data as { added: number; reused: number; parent_links: number; unions: number };
+    },
+    onSuccess: onSaved,
+    onError: (error) =>
+      setProblem(
+        error instanceof Error
+          ? error.message
+          : "The import could not be saved. Nothing was imported; please try again.",
+      ),
+  });
+  const choose = async (file: File | undefined) => {
+    const current = ++readId.current;
+    setPreview(null);
+    setProblem("");
+    setMatches({});
+    setConfirmed(false);
+    setReplace(false);
+    setTypedName("");
+    setReading(false);
+    setFileName(file?.name ?? "");
+    if (!file) return;
+    if (!/\.(ged|gedcom|csv)$/i.test(file.name)) {
+      setProblem("Choose a .ged, .gedcom or .csv file.");
+      return;
+    }
+    if (file.size > 15_000_000) {
+      setProblem("Choose an import file no larger than 15 MB.");
+      return;
+    }
+    setReading(true);
+    try {
+      const text = await file.text();
+      if (current !== readId.current) return;
+      const parsed = parseTreeImport(text, file.name);
+      if (!parsed.persons.length) throw new Error("No people were found in this file.");
+      setPreview(parsed);
+    } catch (error) {
+      if (current === readId.current)
+        setProblem(error instanceof Error ? error.message : "This file could not be read.");
+    } finally {
+      if (current === readId.current) setReading(false);
+    }
+  };
+  const suggestions = preview ? findImportMatches(preview.persons, people) : [];
+  const parentCount =
+    preview?.relationships.filter((link) => link.relationship_type === "parent").length ?? 0;
+  const unionCount =
+    preview?.relationships.filter((link) => link.relationship_type === "spouse").length ?? 0;
+  const notesCount =
+    preview?.persons.filter(
+      (person) => person.biography || person.birth_place || person.resting_place,
+    ).length ?? 0;
+  return (
+    <form
+      className="min-w-0 space-y-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (step === 1 && preview && !reading) setStep(2);
+        else if (step === 2 && eligible) setStep(3);
+        else if (step === 3 && eligible && !mutation.isPending && !mutation.isSuccess) {
+          setProblem("");
+          mutation.mutate();
+        }
+      }}
+    >
+      <ol
+        aria-label="Import steps"
+        className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2 text-xs"
+      >
+        {steps.map((label, index) => (
+          <li
+            key={label}
+            aria-current={step === index + 1 ? "step" : undefined}
+            className={`min-w-0 rounded-xl p-3 ${step === index + 1 ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"}`}
+          >
+            <span className="block font-semibold">Step {index + 1}</span>
+            {["Upload", "Preview", "Finish"][index]}
+          </li>
+        ))}
+      </ol>
+      <h3 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-hidden">
+        Step {step} — {steps[step - 1]}
+      </h3>
+      {step === 1 && (
+        <>
+          <p className="rounded-xl bg-secondary/60 p-4 text-sm leading-6 text-secondary-foreground">
+            In MyHeritage: Family tree → Manage trees → Export to GEDCOM. Photos stay in MyHeritage
+            and can be uploaded separately under Photos & voices.
+          </p>
+          <p className="text-sm leading-6 text-muted-foreground">
+            Your UTF-8 file is read on this device. Only reviewed relatives and connections are sent
+            to your private family space. Up to 15 MB, 1,500 relatives and 4,000 connections.
+          </p>
+          <a
+            href="/downloads/setlogo-tree-template.csv"
+            download="setlogo-tree-template.csv"
+            className="inline-flex min-h-12 items-center text-sm font-medium text-primary underline underline-offset-4"
+          >
+            Download CSV template
+          </a>
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="tree-import-file">Family tree file (.ged, .gedcom or .csv)</Label>
+            <Input
+              id="tree-import-file"
+              type="file"
+              accept=".ged,.gedcom,.csv"
+              onChange={(event) => void choose(event.currentTarget.files?.[0])}
+              className="h-auto min-h-12 min-w-0 rounded-xl py-3"
+            />
+          </div>
+          {reading && <p role="status">Reading your family tree…</p>}
+          {preview && (
+            <p role="status" className="wrap-anywhere">
+              {fileName} · {preview.persons.length} relatives ready to review
+            </p>
+          )}
+          <Button type="submit" disabled={!preview || reading} className="h-12 w-full rounded-xl">
+            Continue to preview
+          </Button>
+        </>
+      )}
+      {step === 2 && preview && (
+        <>
+          <dl className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
+            {[
+              ["Relatives", preview.persons.length],
+              ["Unions / Marriages", unionCount],
+              ["Parent-child connections", parentCount],
+              ["Relatives with notes / places", notesCount],
+              ["Warnings", preview.warnings.length],
+            ].map(([label, count]) => (
+              <div key={label} className="min-w-0 rounded-xl bg-secondary/50 p-3">
+                <dt className="text-sm">{label}</dt>
+                <dd className="text-xl font-semibold">{count}</dd>
+              </div>
+            ))}
+          </dl>
+          <section aria-label="Relatives preview">
+            <h4 className="font-semibold">A sample of your relatives</h4>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Showing the first {Math.min(8, preview.persons.length)} of {preview.persons.length}.
+              Check names, dates and places before continuing.
+            </p>
+            <ul className="mt-3 space-y-3">
+              {preview.persons.slice(0, 8).map((person) => (
+                <li
+                  key={person.ref}
+                  className="min-w-0 rounded-xl border border-border p-3 text-sm leading-6 wrap-anywhere"
+                >
+                  <p className="font-semibold">{person.full_name}</p>
+                  {person.married_surname && <p>Married surname: {person.married_surname}</p>}
+                  {(["birth", "death"] as const).map((kind) => {
+                    const date = formatHeritageDate({
+                      year: person[`${kind}_year`],
+                      month: person[`${kind}_month`],
+                      day: person[`${kind}_day`],
+                      precision: person[`${kind}_precision_code`],
+                    });
+                    return date ? (
+                      <p key={kind}>
+                        {kind === "birth" ? "Born" : "Passed away"}: {date}
+                      </p>
+                    ) : null;
+                  })}
+                  {person.birth_place && <p>Birthplace: {person.birth_place}</p>}
+                  {person.resting_place && <p>Resting place: {person.resting_place}</p>}
+                  {person.biography && <p className="whitespace-pre-line">{person.biography}</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
+          {preview.warnings.length > 0 && (
+            <section
+              aria-label="Import warnings"
+              className="rounded-xl border border-border bg-secondary/40 p-4 text-sm leading-6"
+            >
+              <h4 className="font-semibold">Please review {preview.warnings.length} warnings</h4>
+              <ul className="mt-2 max-h-48 list-disc space-y-2 overflow-y-auto pl-5 wrap-anywhere">
+                {preview.warnings.map((warning, index) => (
+                  <li key={index}>{warning}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {canReplace && people.length > 0 && (
+            <div className="space-y-3 rounded-xl border border-destructive/30 p-4 text-sm leading-6">
+              <label className="flex min-h-12 cursor-pointer items-start gap-3 py-3">
+                <input
+                  type="checkbox"
+                  checked={replace}
+                  onChange={(event) => {
+                    setReplace(event.target.checked);
+                    setConfirmed(false);
+                  }}
+                  className="mt-1 size-5 shrink-0 accent-primary"
+                />
+                <span>Replace current test tree with this import</span>
+              </label>
+              {replace && (
+                <>
+                  <p>
+                    This removes existing people, parent links and partnerships. Media, clan
+                    profiles and praise poetry are kept untouched. Replacement is blocked if it
+                    would discard links to memories, recordings, praises, timeline events, portraits
+                    or identities. Resolve those links or import into a new family.
+                  </p>
+                  <Label htmlFor="import-family-name">
+                    Type {familyName} to confirm replacement
+                  </Label>
+                  <Input
+                    id="import-family-name"
+                    value={typedName}
+                    onChange={(event) => {
+                      setTypedName(event.target.value);
+                      setConfirmed(false);
+                    }}
+                    className="h-12 rounded-xl"
+                  />
+                </>
+              )}
+            </div>
+          )}
+          {!replace && suggestions.length > 0 && (
+            <section className="space-y-3">
+              <h4 className="font-semibold">People who may already be here</h4>
+              <p className="text-sm leading-6 text-muted-foreground">
+                Name matches are suggestions, never automatic merges. Already-imported _UID records
+                are skipped as new relatives and reused for connections without overwriting saved
+                details.
+              </p>
+              {suggestions.map(({ ref, matches: candidates, exactUid }) => (
+                <div key={ref} className="min-w-0 space-y-2">
+                  <Label htmlFor={`match-${ref}`}>
+                    {preview.persons.find((person) => person.ref === ref)?.full_name}
+                  </Label>
+                  {exactUid ? (
+                    <p className="text-sm">
+                      Skip already-imported _UID · reuse the existing relative for connections.
+                    </p>
+                  ) : (
+                    <select
+                      id={`match-${ref}`}
+                      value={matches[ref] ?? ""}
+                      className={`${controlClass} min-h-12 min-w-0 w-full`}
+                      onChange={(event) => {
+                        setConfirmed(false);
+                        setMatches({ ...matches, [ref]: event.target.value });
+                      }}
+                    >
+                      <option value="">Add as new</option>
+                      {candidates.map((person) => (
+                        <option key={person.id} value={person.id}>
+                          Link to existing: {person.full_name} ·{" "}
+                          {person.birth_year ?? "year unknown"}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
+          <label className="flex min-h-12 cursor-pointer items-start gap-3 py-3 text-sm leading-6">
+            <input
+              type="checkbox"
+              checked={confirmed}
+              onChange={(event) => setConfirmed(event.target.checked)}
+              className="mt-1 size-5 shrink-0 accent-primary"
+            />
+            <span>
+              I reviewed these relatives and warnings and have permission to preserve living
+              relatives’ details, including the required permission for children, in this private
+              family space.
+            </span>
+          </label>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-12 rounded-xl"
+              onClick={() => {
+                setProblem("");
+                setStep(1);
+              }}
+            >
+              Back to upload
+            </Button>
+            <Button type="submit" disabled={!eligible} className="h-12 rounded-xl">
+              Continue to import
+            </Button>
+          </div>
+        </>
+      )}
+      {step === 3 && preview && (
+        <>
+          {mutation.isSuccess ? (
+            <>
+              <p role="status" className="rounded-xl bg-secondary p-4 font-semibold">
+                Imported {mutation.data.added} relatives and{" "}
+                {mutation.data.parent_links + mutation.data.unions} connections
+              </p>
+              <p className="text-sm leading-6">
+                {mutation.data.reused} existing relatives reused without changing their details.
+                Your tree has been refreshed; open a relative to check their story.
+              </p>
+              <Button type="button" className="h-12 w-full rounded-xl" onClick={onClose}>
+                View family tree
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="text-sm leading-6">
+                Ready to {replace ? "replace the current tree with" : "add"}{" "}
+                {preview.persons.length} reviewed relatives and {preview.relationships.length}{" "}
+                connections in the {familyName} family space. Existing identifiers or selected
+                matches will be reused. Nothing is saved until you choose the button below.
+              </p>
+              {mutation.isPending && (
+                <p role="status">Importing your family tree… Please keep this window open.</p>
+              )}
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={mutation.isPending}
+                  className="h-12 rounded-xl"
+                  onClick={() => {
+                    setProblem("");
+                    setStep(2);
+                  }}
+                >
+                  Back to preview
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={!eligible || mutation.isPending}
+                  className="h-auto min-h-12 whitespace-normal rounded-xl"
+                >
+                  {mutation.isPending
+                    ? "Importing…"
+                    : replace
+                      ? "Replace family tree"
+                      : "Import into this family"}
+                </Button>
+              </div>
+            </>
+          )}
+        </>
+      )}
+      <FormError message={problem} />
+    </form>
+  );
+}

@@ -1,0 +1,160 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TreeImportDialog } from "@/components/tree-import-dialog";
+import { TreeSection } from "@/components/workspace/tree-section";
+import { permissionsFor } from "@/lib/heritage-permissions";
+import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
+import type { Person } from "@/lib/heritage-data";
+
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
+const source =
+  "0 HEAD\n1 SOUR MyHeritage\n0 @I1@ INDI\n1 NAME Gogo /Dube/\n1 _UID gogo-stable\n1 _MARNM Mokoena\n1 BIRT\n2 DATE ABT 1938\n2 PLAC Marble Hall\n1 DEAT\n2 DATE 2001\n1 BURI\n2 DATE 2 JAN 2001\n2 PLAC Family cemetery\n1 NOTE A family memory\n0 TRLR\n";
+const existing = {
+  id: "gogo",
+  full_name: "Gogo Dube",
+  gedcom_uid: "gogo-stable",
+  birth_year: 1938,
+} as Person;
+function show(canReplace = true, people: Person[] = [existing]) {
+  const onSaved = vi.fn(),
+    onClose = vi.fn();
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}
+    >
+      <TreeImportDialog
+        familyId="family"
+        familyName="Dube"
+        people={people}
+        canReplace={canReplace}
+        onSaved={onSaved}
+        onClose={onClose}
+      />
+    </QueryClientProvider>,
+  );
+  return { onSaved, onClose };
+}
+async function upload(size?: number) {
+  const file = new File([source], "sample.ged");
+  Object.defineProperty(file, "text", { value: async () => source });
+  if (size) Object.defineProperty(file, "size", { value: size });
+  fireEvent.change(screen.getByLabelText("Family tree file (.ged, .gedcom or .csv)"), {
+    target: { files: [file] },
+  });
+  if (!size || size <= 15_000_000)
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Continue to preview" })).toBeEnabled(),
+    );
+}
+async function preview() {
+  await upload();
+  fireEvent.click(screen.getByRole("button", { name: "Continue to preview" }));
+}
+const permission = () => screen.getByRole("checkbox", { name: /I reviewed these relatives/ });
+beforeEach(() => {
+  rpc.mockReset();
+  rpc.mockResolvedValue({ data: { added: 0, reused: 1, parent_links: 0, unions: 0 }, error: null });
+});
+describe("guided tree import", () => {
+  it("requires reviewed permission and an explicit third-step save, and reports actual added counts", async () => {
+    const { onSaved, onClose } = show();
+    await preview();
+    expect(screen.getByRole("heading", { name: "Step 2 — Preview & permission" })).toHaveFocus();
+    expect(screen.getByText("Born: c. 1938")).toBeInTheDocument();
+    expect(screen.getByText("Birthplace: Marble Hall")).toBeInTheDocument();
+    expect(screen.getByText(/Skip already-imported _UID ·/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue to import" })).toBeDisabled();
+    fireEvent.click(permission());
+    fireEvent.click(screen.getByRole("button", { name: "Continue to import" }));
+    expect(rpc).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Import into this family" }));
+    await screen.findByText("Imported 0 relatives and 0 connections");
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(onSaved).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(rpc.mock.calls[0]?.[1]).toMatchObject({
+      p_family_id: "family",
+      p_replace_existing: false,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "View family tree" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+  it("enables Owner replacement only after the family name and permission are confirmed", async () => {
+    show();
+    await preview();
+    const replace = screen.getByRole("checkbox", {
+      name: "Replace current test tree with this import",
+    });
+    expect(replace).not.toBeChecked();
+    fireEvent.click(replace);
+    fireEvent.click(permission());
+    expect(screen.getByRole("button", { name: "Continue to import" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Type Dube to confirm replacement"), {
+      target: { value: "Dube" },
+    });
+    fireEvent.click(permission());
+    fireEvent.click(screen.getByRole("button", { name: "Continue to import" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace family tree" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledOnce());
+    expect(rpc.mock.calls[0]?.[1]).toMatchObject({ p_replace_existing: true });
+  });
+  it("does not offer an Editor replacement", async () => {
+    show(false);
+    await preview();
+    expect(
+      screen.queryByRole("checkbox", { name: "Replace current test tree with this import" }),
+    ).not.toBeInTheDocument();
+  });
+  it("accepts 15 MB and rejects larger files before reading", async () => {
+    show();
+    await upload(15_000_000);
+    await upload(15_000_001);
+    expect(screen.getByRole("alert")).toHaveTextContent("no larger than 15 MB");
+    expect(screen.getByRole("button", { name: "Continue to preview" })).toBeDisabled();
+  });
+  it("keeps a failed import open for retry without claiming success", async () => {
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: new Error("Replacement blocked by linked memories"),
+    });
+    const { onSaved } = show();
+    await preview();
+    fireEvent.click(permission());
+    fireEvent.click(screen.getByRole("button", { name: "Continue to import" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import into this family" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Replacement blocked");
+    expect(onSaved).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Import into this family" }));
+    await screen.findByText("Imported 0 relatives and 0 connections");
+  });
+});
+describe("tree import access", () => {
+  it.each(["owner", "editor", "viewer"] as const)(
+    "shows the tree entry only to an editing role: %s",
+    (role) => {
+      const onOpen = vi.fn();
+      render(
+        <TreeSection
+          data={{ people: [], parentLinks: [], unions: [] } as unknown as FamilyWorkspace}
+          permissions={permissionsFor(role)}
+          personSearch={undefined}
+          personId={undefined}
+          chosenView="focus"
+          focusId={undefined}
+          onPersonSearchChange={vi.fn()}
+          onOpenPerson={vi.fn()}
+          onTreeChange={vi.fn()}
+          onOpen={onOpen}
+        />,
+      );
+      if (role === "viewer")
+        expect(screen.queryByRole("button", { name: "Import tree" })).not.toBeInTheDocument();
+      else {
+        fireEvent.click(screen.getByRole("button", { name: "Import tree" }));
+        expect(onOpen).toHaveBeenCalledWith({ mode: "import-tree" });
+      }
+    },
+  );
+});

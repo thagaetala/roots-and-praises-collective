@@ -1,5 +1,8 @@
 # Setlogo roadmap
 
+- [x] Add and verify the accessible three-step tree import wizard, preview samples, result counts and imported profile details.
+- [ ] Verify a real MyHeritage export — waiting for the owner to provide a permitted GEDCOM file.
+
 - [x] Add and verify MyHeritage-compatible GEDCOM/CSV parsing, matching preview and atomic normalised tree import, including repeated imports and linked-record replacement protection.
 - [x] Confirm linked-tree replacement is blocked; the owner resolves links or imports into a new family.
 

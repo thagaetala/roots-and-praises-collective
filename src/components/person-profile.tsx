@@ -290,7 +290,19 @@ export function PersonProfile({
             )}
             {person.birth_place && (
               <p className="mt-3 flex items-start gap-2 text-sm text-foreground">
-                <MapPin className="mt-0.5 size-4 shrink-0 text-primary" /> {person.birth_place}
+                <MapPin className="mt-0.5 size-4 shrink-0 text-primary" /> Birthplace:{" "}
+                {person.birth_place}
+              </p>
+            )}
+            {person.resting_place && (
+              <p className="mt-3 flex items-start gap-2 text-sm text-foreground">
+                <MapPin className="mt-0.5 size-4 shrink-0 text-primary" /> Resting place:{" "}
+                {person.resting_place}
+              </p>
+            )}
+            {person.married_surname && (
+              <p className="mt-3 text-sm text-foreground">
+                Married surname: {person.married_surname}
               </p>
             )}
           </section>

@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { TreeImportForm } from "@/components/tree-import-form";
+import { TreeImportDialog } from "@/components/tree-import-dialog";
 import { permissionsFor } from "@/lib/heritage-permissions";
 import { AddRelative } from "@/components/workspace/add-relative";
 import { OralHistoryForm, type OralHistory } from "@/components/oral-history-form";
@@ -109,7 +109,7 @@ export function WorkspaceDialog({
         // A tap beside the form or a stray key must not throw away an elder's recording.
         onInteractOutside={keepRecording}
         onEscapeKeyDown={keepRecording}
-        className="max-h-[90vh] wrap-anywhere overflow-y-auto rounded-2xl p-5 sm:max-w-xl sm:p-7"
+        className="min-w-0 max-h-[90vh] [&>button:last-child]:size-12 wrap-anywhere overflow-y-auto rounded-2xl p-5 sm:max-w-xl sm:p-7"
       >
         <DialogHeader className="mb-2 pr-7 text-left">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
@@ -123,12 +123,13 @@ export function WorkspaceDialog({
           </DialogDescription>
         </DialogHeader>
         {request?.mode === "import-tree" && permissionsFor(data.role).canEdit && (
-          <TreeImportForm
+          <TreeImportDialog
             familyId={familyId}
             familyName={data.family.surname}
             people={data.people}
             canReplace={permissionsFor(data.role).canDelete}
-            onSaved={saved("Your family tree import is saved.", "people", "parentLinks", "unions")}
+            onSaved={() => refresh("people", "parentLinks", "unions")}
+            onClose={onClose}
           />
         )}
         {request?.mode === "person" && (

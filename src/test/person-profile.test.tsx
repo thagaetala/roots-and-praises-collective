@@ -67,13 +67,13 @@ const union = (id: string, partner: string, status_code: string): FamilyUnion =>
 });
 const unions = [union("first-union", "ex", "former"), union("second-union", "now", "current")];
 
-function show(access: { canEdit: boolean; canDelete: boolean }) {
+function show(access: { canEdit: boolean; canDelete: boolean }, imported?: Partial<Person>) {
   const handlers = { onEditConnection: vi.fn(), onConnectionRemoved: vi.fn() };
   const nothing = () => {};
   render(
     <QueryClientProvider client={new QueryClient()}>
       <PersonProfile
-        person={people[0] as Person}
+        person={{ ...(people[0] as Person), ...imported }}
         data={{ people, personPhotos: {}, media: [], histories: [], memberProfiles: [] }}
         relatives={getRelatives("me", people, parentLinks, unions)}
         connections={toFamilyLinks(parentLinks, unions)}
@@ -98,6 +98,32 @@ const card = (name: string) => {
 beforeEach(() => deleted.mockClear());
 
 describe("family connections on a profile", () => {
+  it("shows imported dates, married surname, places and notes", () => {
+    show(
+      { canEdit: false, canDelete: false },
+      {
+        birth_year: 1938,
+        birth_precision_code: "circa",
+        birth_month: null,
+        birth_day: null,
+        death_year: 2001,
+        death_precision_code: "year",
+        death_month: null,
+        death_day: null,
+        is_living: false,
+        birth_place: "Marble Hall",
+        resting_place: "Family cemetery",
+        married_surname: "Mokoena",
+        biography: "A family memory\n\nBurial date: 2 JAN 2001",
+      },
+    );
+    expect(screen.getByText("c. 1938")).toBeInTheDocument();
+    expect(screen.getByText("2001")).toBeInTheDocument();
+    expect(screen.getByText("Birthplace: Marble Hall")).toBeInTheDocument();
+    expect(screen.getByText("Resting place: Family cemetery")).toBeInTheDocument();
+    expect(screen.getByText("Married surname: Mokoena")).toBeInTheDocument();
+    expect(screen.getByText(/Burial date: 2 JAN 2001/)).toBeInTheDocument();
+  });
   it("shows each partnership and parent link beside that relative", () => {
     show({ canEdit: true, canDelete: false });
     expect(screen.getByText("Partners & Spouses")).toBeInTheDocument();

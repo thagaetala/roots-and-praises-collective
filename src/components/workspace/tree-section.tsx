@@ -87,7 +87,7 @@ export function TreeSection({
         {permissions.canEdit && (
           <Button
             variant="outline"
-            className="h-11 rounded-xl"
+            className="h-12 rounded-xl"
             onClick={() => onOpen({ mode: "import-tree" })}
           >
             <Upload /> Import tree
@@ -96,7 +96,7 @@ export function TreeSection({
         {permissions.canEdit && (
           <Button
             variant="outline"
-            className="h-11 rounded-xl"
+            className="h-12 rounded-xl"
             onClick={() => onOpen({ mode: "relationship" })}
             disabled={data.people.length < 2}
           >
@@ -105,13 +105,18 @@ export function TreeSection({
         )}
         {permissions.canEdit && (
           <Button
-            className="h-11 rounded-xl shadow-none"
+            className="h-12 rounded-xl shadow-none"
             onClick={() => onOpen({ mode: "person" })}
           >
             <Plus /> Add a person
           </Button>
         )}
       </PageHeading>
+      {permissions.canEdit && people.length <= 1 && (
+        <p className="mb-5 text-sm leading-6 text-muted-foreground">
+          Have a MyHeritage GEDCOM file? Import it after creating your space.
+        </p>
+      )}
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
         <div className="relative max-w-md">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
