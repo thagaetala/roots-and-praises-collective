@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -106,7 +106,11 @@ export function TreeImportDialog({
       if (current === readId.current) setReading(false);
     }
   };
-  const suggestions = preview ? findImportMatches(preview.persons, people) : [];
+  const suggestions = useMemo(
+    () => (preview ? findImportMatches(preview.persons, people) : []),
+    [preview, people],
+  );
+  const incoming = new Map(preview?.persons.map((person) => [person.ref, person]));
   const parentCount =
     preview?.relationships.filter((link) => link.relationship_type === "parent").length ?? 0;
   const unionCount =
@@ -318,14 +322,16 @@ export function TreeImportDialog({
             <section className="space-y-3">
               <h4 className="font-semibold">People who may already be here</h4>
               <p className="text-sm leading-6 text-muted-foreground">
-                Name matches are suggestions, never automatic merges. Already-imported _UID records
-                are skipped as new relatives and reused for connections without overwriting saved
+                Similar names are suggestions, never automatic merges. Link anyone who is the same
+                person, otherwise they are added a second time. Already-imported _UID records are
+                skipped as new relatives and reused for connections without overwriting saved
                 details.
               </p>
               {suggestions.map(({ ref, matches: candidates, exactUid }) => (
                 <div key={ref} className="min-w-0 space-y-2">
                   <Label htmlFor={`match-${ref}`}>
-                    {preview.persons.find((person) => person.ref === ref)?.full_name}
+                    {incoming.get(ref)?.full_name} ·{" "}
+                    {incoming.get(ref)?.birth_year ?? "year unknown"}
                   </Label>
                   {exactUid ? (
                     <p className="text-sm">

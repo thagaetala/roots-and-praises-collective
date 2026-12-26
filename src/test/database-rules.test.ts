@@ -4,7 +4,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { parseCsv } from "@/lib/tree-import";
+import { parseCsv, parseGedcom } from "@/lib/tree-import";
 
 // Runs the project's real migrations in an in-memory Postgres, so these tests
 // exercise the same access rules and triggers as the live database.
@@ -1308,6 +1308,17 @@ describe("family record rules in the database", () => {
       }
       expect(await count("persons WHERE family_id=$1", [id])).toBe(4);
       expect(await count("unions WHERE family_id=$1", [id])).toBe(2);
+    });
+    it("saves a separation as Separated without inventing a partnership type", async () => {
+      const id = await space();
+      const parsed = parseGedcom(
+        "0 HEAD\n0 @A@ INDI\n1 NAME Ada /Test/\n0 @B@ INDI\n1 NAME Ben /Test/\n0 @F@ FAM\n1 HUSB @B@\n1 WIFE @A@\n1 EVEN\n2 TYPE Separation\n",
+      );
+      await run(id, parsed.persons, parsed.relationships);
+      expect(
+        (await db.query("SELECT status_code, union_type_code FROM unions WHERE family_id=$1", [id]))
+          .rows,
+      ).toEqual([{ status_code: "separated", union_type_code: null }]);
     });
     it("imports as an Editor with grouped parent links and one neutral import summary, then reuses stable IDs", async () => {
       const id = await space();

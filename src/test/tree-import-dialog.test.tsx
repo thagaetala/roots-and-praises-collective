@@ -14,6 +14,7 @@ const source =
 const existing = {
   id: "gogo",
   full_name: "Gogo Dube",
+  surname: "Dube",
   gedcom_uid: "gogo-stable",
   birth_year: 1938,
 } as Person;

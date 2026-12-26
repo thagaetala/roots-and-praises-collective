@@ -1,5 +1,5 @@
 import { createClientOnlyFn } from "@tanstack/react-start";
-import type { HeritageDate } from "@/lib/heritage-data";
+import { similarPeopleFinder, type HeritageDate } from "@/lib/heritage-data";
 
 export type ImportPerson = {
   ref: string;
@@ -29,6 +29,8 @@ export type ImportRelationship = {
   relationship_type: "parent" | "spouse";
   relationship_subtype: string;
   union_group_id: string | null;
+  /** Set only when the file states a status the subtype cannot express. */
+  status_code?: "separated";
   start_year: number | null;
   end_year: number | null;
   location: string;
@@ -180,6 +182,68 @@ function continued(node: GedNode | undefined): string {
   );
 }
 
+/** MyHeritage exports photos nobody is tagged in as a person whose identifier is its own name. */
+function isPhotoFolder(node: GedNode) {
+  const uid = val(node, "_UID").trim();
+  const name = val(node, "NAME").replace(/\//g, " ").replace(/\s+/g, " ").trim();
+  return (
+    !!uid &&
+    uid === name &&
+    !!child(node, "OBJE") &&
+    !["FAMC", "FAMS", "SEX", "BIRT", "DEAT"].some((tag) => child(node, tag))
+  );
+}
+/** Partnerships save only years, so a fuller or uncertain date is kept in its own words. */
+const dateNote = (label: string, node: GedNode | undefined) => {
+  const raw = val(node, "DATE").trim();
+  return raw && !/^\d{1,4}$/.test(raw) ? `${label}: ${parseGedcomDate(raw).note || raw}` : "";
+};
+function eventNote(node: GedNode) {
+  const type = val(node, "TYPE").trim() || node.value.trim();
+  const relation = type.match(/^MYHERITAGE:REL_(\w+)$/i)?.[1];
+  if (relation) return `MyHeritage relationship: ${relation.toLowerCase().replace(/_/g, " ")}`;
+  return [type, val(node, "DATE"), val(node, "PLAC")].filter(Boolean).join(", ");
+}
+const contactTags = ["EMAIL", "PHON", "WWW", "FAX", "ADDR"];
+const readTags: Record<string, string[]> = {
+  INDI: [
+    ...["NAME", "SEX", "BIRT", "DEAT", "BURI", "NOTE", "RESI", "FAMC", "FAMS", "OBJE"],
+    ...["_MARNM", "_FREL", "_MREL", "_UID", "_UPD", "RIN", "REFN", "CHAN", ...contactTags],
+  ],
+  FAM: [
+    ...["HUSB", "WIFE", "CHIL", "MARR", "DIV", "EVEN", "NOTE", "OBJE"],
+    ...["_UID", "_UPD", "RIN", "REFN", "CHAN"],
+  ],
+};
+/** Says plainly what stays behind, so nobody deletes the original believing it was all copied. */
+function omittedDetails(root: GedNode): string[] {
+  let media = 0,
+    contacts = 0,
+    other = 0;
+  const otherTags = new Set<string>();
+  for (const record of root.children) {
+    const known = readTags[record.tag];
+    if (!known) continue;
+    for (const entry of record.children) {
+      if (entry.tag === "OBJE") media++;
+      if (contactTags.includes(entry.tag)) contacts++;
+      if (entry.tag === "RESI")
+        contacts += entry.children.filter((node) => contactTags.includes(node.tag)).length;
+      if (!known.includes(entry.tag)) {
+        other++;
+        otherTags.add(entry.tag);
+      }
+    }
+  }
+  return [
+    media &&
+      `Photos and media listed in this file are not imported (${media}). Save them from MyHeritage, then add them under Photos & voices.`,
+    contacts && `Contact details such as email addresses are left out for privacy (${contacts}).`,
+    other &&
+      `Some other recorded details are not imported (${other}: ${[...otherTags].join(", ")}). Keep your original file.`,
+  ].filter((text): text is string => !!text);
+}
+
 export function parseGedcom(text: string, namespace = crypto.randomUUID()): TreeImport {
   const warnings: string[] = [];
   const root: GedNode = { tag: "ROOT", value: "", xref: "", children: [] };
@@ -222,8 +286,18 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
   const notes = new Map(
     root.children.filter((node) => node.tag === "NOTE").map((node) => [node.xref, continued(node)]),
   );
+  const notesOf = (node: GedNode | undefined) =>
+    (node?.children ?? [])
+      .filter((entry) => entry.tag === "NOTE")
+      .map((entry) => notes.get(entry.value.trim()) ?? continued(entry));
   const seen = new Set<string>();
   const persons = records.flatMap((node) => {
+    if (isPhotoFolder(node)) {
+      warnings.push(
+        "Skipped MyHeritage’s “Unassociated photos” entry because it is a photo folder, not a relative.",
+      );
+      return [];
+    }
     if (!node.xref || seen.has(node.xref)) {
       warnings.push("Skipped a person with a missing or repeated record reference.");
       return [];
@@ -256,19 +330,21 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
       (!death ||
         (death.value.toUpperCase() === "N" && !val(death, "DATE") && !val(death, "PLAC"))) &&
       !burial;
-    const biography = node.children
-      .filter((entry) => entry.tag === "NOTE")
-      .map((entry) => notes.get(entry.value.trim()) ?? continued(entry));
+    const biography = [node, birth, death, burial].flatMap(notesOf);
     if (val(burial, "DATE")) biography.push(`Burial date: ${val(burial, "DATE")}`);
     if (born.note) biography.push(`Birth date: ${born.note}`);
     if (died.note) biography.push(`Passing date: ${died.note}`);
     if (val(death, "PLAC")) biography.push(`Place of passing: ${val(death, "PLAC")}`);
+    const age = val(death, "AGE").trim().toLowerCase();
+    if (age) biography.push(`Age at passing: ${age === "0" ? "under 1 year" : age}`);
+    if (val(death, "CAUS")) biography.push(`Cause of passing: ${val(death, "CAUS")}`);
     for (const residence of node.children.filter((entry) => entry.tag === "RESI")) {
       if (val(residence, "PLAC")) biography.push(`Residence: ${val(residence, "PLAC")}`);
     }
     draft.biography = biography.filter(Boolean).join("\n\n");
     return [draft];
   });
+  warnings.push(...omittedDetails(root));
   const peopleNodes = new Map(records.map((node) => [node.xref, node]));
   const peopleByRef = new Map(persons.map((draft) => [draft.ref, draft]));
   if (persons.some((draft) => !draft.gedcom_uid))
@@ -295,16 +371,27 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
       const link = relationship(father, mother, "spouse", group);
       const marriage = child(family, "MARR"),
         divorce = child(family, "DIV");
-      if (!marriage) link.relationship_subtype = "unmarried_partner";
-      const start = parseGedcomDate(val(marriage, "DATE")),
-        end = parseGedcomDate(val(divorce, "DATE"));
-      link.start_year = start.date.year;
-      link.end_year = end.date.year;
+      const events = family.children.filter((node) => node.tag === "EVEN");
+      const eventLike = (words: RegExp) => events.find((node) => words.test(val(node, "TYPE")));
+      const separation = eventLike(/^\s*separat/i);
+      const ended = divorce ?? eventLike(/^\s*divorc/i);
+      // A missing marriage record does not mean the couple never married, so only an explicit
+      // statement makes them unmarried; otherwise the partnership type stays unrecorded.
+      if (!marriage && eventLike(/REL_PARTNERS|unmarried|not married|common[- ]law/i))
+        link.relationship_subtype = "unmarried_partner";
+      if (ended) link.relationship_subtype = "former_spouse";
+      else if (separation) link.status_code = "separated";
+      link.start_year = parseGedcomDate(val(marriage, "DATE")).date.year;
+      link.end_year = parseGedcomDate(val(ended ?? separation, "DATE")).date.year;
       link.location = val(marriage, "PLAC");
-      if (divorce) link.relationship_subtype = "former_spouse";
       link.notes = [
-        start.note && `Marriage date: ${start.note}`,
-        end.note && `Divorce date: ${end.note}`,
+        marriage && !val(marriage, "DATE") && "Marriage recorded, date not given",
+        dateNote("Marriage date", marriage),
+        dateNote(ended ? "Divorce date" : "Separation date", ended ?? separation),
+        ...events
+          .filter((node) => node !== separation && node !== ended)
+          .map((node) => eventNote(node)),
+        ...[marriage, divorce, ...events, family].flatMap(notesOf),
       ]
         .filter(Boolean)
         .join("\n");
@@ -652,11 +739,9 @@ export function parseSpreadsheetRows(
         (statuses.length === 1 ? statuses[0] : "") ??
         ""
       ).toLowerCase();
-      if (
-        ["former", "former_spouse", "divorced", "separated"].includes(status) ||
-        read(row, "divorce_date")
-      )
+      if (["former", "former_spouse", "divorced"].includes(status) || read(row, "divorce_date"))
         link.relationship_subtype = "former_spouse";
+      else if (status === "separated") link.status_code = "separated";
       else if (["unmarried", "unmarried_partner"].includes(status))
         link.relationship_subtype = "unmarried_partner";
       else if (status && !["current", "spouse", "married"].includes(status))
@@ -748,7 +833,34 @@ function cleanImport(result: TreeImport): TreeImport {
     clean.push(link);
   }
   if (clean.length > 4000) throw new Error("Import at most 4,000 connections at a time.");
+  result.warnings.push(...unlikelyLiving(result.persons, clean));
   return { ...result, relationships: clean };
+}
+/** Files often leave a passing out, which reads as "living"; dates in the tree can contradict it. */
+function unlikelyLiving(persons: ImportPerson[], links: ImportRelationship[]): string[] {
+  const children = new Map<string, string[]>();
+  for (const link of links)
+    if (link.relationship_type === "parent" && link.relationship_subtype === "biological")
+      children.set(link.from, [...(children.get(link.from) ?? []), link.to]);
+  const people = new Map(persons.map((draft) => [draft.ref, draft]));
+  const known = new Map<string, number>();
+  // A parent is at least 12 years older than a child; cleanImport already removed ancestry loops.
+  const bornBy = (ref: string): number => {
+    const saved = known.get(ref);
+    if (saved !== undefined) return saved;
+    const year =
+      people.get(ref)?.birth_year ??
+      Math.min(Infinity, ...(children.get(ref) ?? []).map((id) => bornBy(id) - 12));
+    known.set(ref, year);
+    return year;
+  };
+  const oldest = new Date().getFullYear() - 110;
+  return persons
+    .filter((draft) => draft.is_living && bornBy(draft.ref) < oldest)
+    .map(
+      (draft) =>
+        `${draft.full_name} is marked as living because the file records no passing, but family dates suggest they were born by ${bornBy(draft.ref)}. Please check this after importing.`,
+    );
 }
 export function parseTreeImport(
   text: string,
@@ -765,38 +877,32 @@ type MatchPerson = {
   id: string;
   full_name: string;
   surname: string;
+  married_surname?: string;
   birth_year: number | null;
   gedcom_uid?: string | null;
 };
-/** Suggestions only. Names never silently merge people; the user chooses each existing-person match. */
-export function findImportMatches(incoming: ImportPerson[], existing: MatchPerson[]) {
-  const normalise = (text: string) =>
-    text
-      .normalize("NFKD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, " ")
-      .trim();
+/**
+ * Suggestions only. Names never silently merge people; the user chooses each existing-person match.
+ * Similar names count in any order and under a birth or married surname, unless birth years disagree.
+ */
+export function findImportMatches<T extends MatchPerson>(incoming: ImportPerson[], existing: T[]) {
+  const byUid = new Map(
+    existing.flatMap((saved) => (saved.gedcom_uid ? [[saved.gedcom_uid, saved] as const] : [])),
+  );
+  const findSimilar = similarPeopleFinder(existing);
   return incoming.flatMap((draft) => {
-    const matches = existing.filter(
-      (saved) =>
-        (draft.gedcom_uid && saved.gedcom_uid === draft.gedcom_uid) ||
-        (normalise(saved.full_name) === normalise(draft.full_name) &&
-          (saved.birth_year === null ||
-            draft.birth_year === null ||
-            saved.birth_year === draft.birth_year)),
-    );
-    return matches.length
-      ? [
-          {
-            ref: draft.ref,
-            matches,
-            exactUid: matches.some(
-              (saved) => Boolean(draft.gedcom_uid) && saved.gedcom_uid === draft.gedcom_uid,
-            ),
-          },
-        ]
-      : [];
+    const imported = draft.gedcom_uid ? byUid.get(draft.gedcom_uid) : undefined;
+    if (imported) return [{ ref: draft.ref, matches: [imported], exactUid: true }];
+    // Same-named relatives a year or two apart are often one person remembered differently.
+    const near = (saved: T) =>
+      saved.birth_year === null ||
+      draft.birth_year === null ||
+      Math.abs(saved.birth_year - draft.birth_year) <= 2;
+    const matches = new Set(findSimilar(draft, near));
+    if (draft.married_surname)
+      for (const saved of findSimilar({ ...draft, surname: draft.married_surname }, near))
+        matches.add(saved);
+    return matches.size ? [{ ref: draft.ref, matches: [...matches], exactUid: false }] : [];
   });
 }
 

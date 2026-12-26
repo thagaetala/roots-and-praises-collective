@@ -3,7 +3,7 @@
 - [x] Add and verify local Excel/enhanced CSV import, cultural notes, placeholder controls and Excel-ready template.
 
 - [x] Add and verify the accessible three-step tree import wizard, preview samples, result counts and imported profile details.
-- [ ] Verify a real MyHeritage export — waiting for the owner to provide a permitted GEDCOM file.
+- [x] Verify a real MyHeritage export, and fix photo-folder entries, partnership types, separations, lost passing/marriage details and missed relative matches.
 
 - [x] Add and verify MyHeritage-compatible GEDCOM/CSV parsing, matching preview and atomic normalised tree import, including repeated imports and linked-record replacement protection.
 - [x] Confirm linked-tree replacement is blocked; the owner resolves links or imports into a new family.

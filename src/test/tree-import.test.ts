@@ -177,7 +177,137 @@ describe("MyHeritage GEDCOM import quality", () => {
         "0 @F1@ FAM\n1 HUSB @A@\n1 WIFE @B@\n",
     );
     expect(result.persons[0]?.is_living).toBe(true);
-    expect(result.relationships[0]?.relationship_subtype).toBe("unmarried_partner");
+    // The file never says they were unmarried, so the partnership type stays unrecorded.
+    expect(result.relationships[0]).toMatchObject({ relationship_subtype: "spouse", notes: "" });
+  });
+});
+
+// Invented people, in the exact shape of a real MyHeritage.com 5.5.1 export.
+const myHeritage = `\uFEFF${[
+  "0 HEAD",
+  "1 GEDC",
+  "2 VERS 5.5.1",
+  "2 FORM LINEAGE-LINKED",
+  "1 CHAR UTF-8",
+  "1 SOUR MYHERITAGE",
+  "1 _PROJECT_GUID TEST-GUID",
+  "0 @A3@ ALBUM",
+  "1 TITL O\\'jay & family",
+  "0 @I1@ INDI",
+  "1 _UPD 3 DEC 2012 03:47:40 GMT -0600 ",
+  "1 NAME Sipho /Mokoena/",
+  "2 GIVN Sipho",
+  "2 SURN Mokoena",
+  "1 SEX M",
+  "1 BIRT",
+  "2 DATE 1937",
+  "1 DEAT Y",
+  "2 DATE BEF 2004",
+  "2 PLAC Polokwane",
+  "2 AGE ABOUT 66-67",
+  "2 CAUS Natural / Old Age",
+  "1 RESI",
+  "2 EMAIL private@example.com",
+  "1 FAMS @F1@",
+  "1 FAMS @F2@",
+  "1 RIN MH:I1",
+  "1 _UID UID-1",
+  "1 OBJE",
+  "2 FORM jpg",
+  "2 FILE https://example.com/secret-photo.jpg",
+  "0 @I2@ INDI",
+  "1 NAME Thandi /Dube/",
+  "2 _MARNM Mokoena",
+  "1 SEX F",
+  "1 FAMS @F1@",
+  "1 _UID UID-2",
+  "0 @I3@ INDI",
+  "1 NAME Mother of Neo //",
+  "1 SEX F",
+  "1 FAMS @F2@",
+  "1 _UID UID-3",
+  "0 @I4@ INDI",
+  "1 NAME Neo /Mokoena/",
+  "1 SEX M",
+  "1 BIRT",
+  "2 DATE 7 FEB 1899",
+  "1 DEAT Y",
+  "2 DATE 7 FEB 1899",
+  "2 AGE 0",
+  "1 FAMC @F2@",
+  "1 _UID UID-4",
+  "0 @I88888888@ INDI",
+  "1 NAME Unassociated photos //",
+  "2 GIVN Unassociated photos",
+  "1 _UID Unassociated photos",
+  "1 OBJE",
+  "2 FORM jpg",
+  "0 @F1@ FAM",
+  "1 HUSB @I1@",
+  "1 WIFE @I2@",
+  "1 _UID FAM-1",
+  "1 MARR",
+  "2 DATE 6 FEB 1960",
+  "2 PLAC Marble Hall",
+  "2 NOTE Family wedding day",
+  "0 @F2@ FAM",
+  "1 HUSB @I1@",
+  "1 WIFE @I3@",
+  "1 CHIL @I4@",
+  "1 _UID FAM-2",
+  "1 EVEN",
+  "2 TYPE MYHERITAGE:REL_OTHER",
+  "1 EVEN",
+  "2 TYPE Separation",
+  "0 TRLR",
+].join("\r\n")}`;
+
+describe("a real MyHeritage.com export's structure", () => {
+  const result = parseGedcom(myHeritage);
+  const named = (name: string) => result.persons.find((draft) => draft.full_name === name);
+  it("never turns the unassociated photo folder into a living relative", () => {
+    expect(result.persons.map((draft) => draft.ref)).toEqual(["@I1@", "@I2@", "@I3@", "@I4@"]);
+    expect(result.warnings.join(" ")).toContain("photo folder, not a relative");
+  });
+  it("keeps a real relative who has a photo but no other details", () => {
+    const kept = parseGedcom(header + indi("I1", "Ada //") + "1 _UID UID-9\n1 OBJE\n");
+    expect(kept.persons).toHaveLength(1);
+  });
+  it("keeps the age and cause of passing beside the approximate date", () => {
+    expect(named("Sipho Mokoena")?.biography).toBe(
+      "Passing date: BEF 2004\n\nPlace of passing: Polokwane\n\nAge at passing: about 66-67\n\nCause of passing: Natural / Old Age",
+    );
+    expect(named("Neo Mokoena")?.biography).toBe("Age at passing: under 1 year");
+  });
+  it("keeps the full marriage date and its note", () => {
+    expect(result.relationships.find((link) => link.to === "@I2@")).toMatchObject({
+      relationship_subtype: "spouse",
+      start_year: 1960,
+      location: "Marble Hall",
+      notes: "Marriage date: 6 FEB 1960\nFamily wedding day",
+    });
+  });
+  it("keeps a separation without claiming a marriage, divorce or unmarried partnership", () => {
+    const link = result.relationships.find((entry) => entry.to === "@I3@");
+    expect(link).toMatchObject({ relationship_subtype: "spouse", status_code: "separated" });
+    expect(link?.notes).toBe("MyHeritage relationship: other");
+  });
+  it("marks a couple unmarried only when the file says so", () => {
+    const partners = parseGedcom(myHeritage.replace("REL_OTHER", "REL_PARTNERS"));
+    expect(partners.relationships.find((link) => link.to === "@I3@")?.relationship_subtype).toBe(
+      "unmarried_partner",
+    );
+  });
+  it("says which photos and contact details stay behind without copying them", () => {
+    const warnings = result.warnings.join(" ");
+    expect(warnings).toContain("not imported (2)");
+    expect(warnings).toContain("left out for privacy (1)");
+    expect(JSON.stringify(result)).not.toMatch(/private@example\.com|secret-photo/);
+  });
+  it("asks for a check when dates contradict someone marked living", () => {
+    const flagged = result.warnings.filter((warning) => warning.includes("marked as living"));
+    expect(flagged).toHaveLength(1);
+    expect(flagged[0]).toMatch(/^Mother of Neo .*born by 1887/);
   });
 });
 
@@ -243,6 +373,36 @@ describe("CSV import and non-blocking matching", () => {
       ])[0]?.exactUid,
     ).toBe(true);
     expect(JSON.stringify(incoming)).toBe(original);
+  });
+  it("suggests the same relative when names are reordered or use a married surname", () => {
+    const { persons } = parseGedcom(
+      header +
+        indi("I1", "Sipho Themba /Mokoena/") +
+        "1 BIRT\n2 DATE 30 JUL 1940\n" +
+        indi("I2", "Thandi Zola /Dube/") +
+        "2 _MARNM Mokoena\n1 BIRT\n2 DATE 1943\n" +
+        indi("I3", "Palesa Neo /Mokoena/") +
+        "1 BIRT\n2 DATE 1982\n",
+    );
+    const saved = (id: string, full_name: string, birth_year: number | null) => ({
+      id,
+      full_name,
+      surname: "Mokoena",
+      birth_year,
+    });
+    const found = findImportMatches(persons, [
+      saved("sipho", "Themba Sipho Mokoena", 1940),
+      saved("thandi", "Zola Thandi Mokoena", 1943),
+      saved("palesa", "Palesa Neo", 1984),
+      saved("cousin", "Lerato Mokoena", null),
+      saved("grandchild", "Sipho Themba Mokoena", 1999),
+    ]);
+    expect(found.map(({ matches }) => matches.map(({ id }) => id))).toEqual([
+      ["sipho"],
+      ["thandi"],
+      ["palesa"],
+    ]);
+    expect(found.every(({ exactUid }) => !exactUid)).toBe(true);
   });
   it("refuses unknown formats and oversized batches", () => {
     expect(() => parseTreeImport("text", "file.txt")).toThrow("GEDCOM");
@@ -331,6 +491,13 @@ describe("Excel and enhanced CSV family trees", () => {
     const result = parseCsv("row_id,full_name,father\nA,Sipho Dube,\nC,Neo Dube,  SIPHO DUBE  \n");
     expect(result.relationships[0]).toMatchObject({ from: "A", to: "C" });
     expect(result.placeholderCount).toBe(0);
+  });
+  it("keeps a separated couple apart from a former one", () => {
+    const result = parseCsv("row_id,full_name,spouse,spouse_status\nA,Ada,B,separated\nB,Ben,,\n");
+    expect(result.relationships[0]).toMatchObject({
+      relationship_subtype: "spouse",
+      status_code: "separated",
+    });
   });
   it("supports multiple partners, former spouses, adoptive parents and shared named placeholders", () => {
     const result = parseCsv(

@@ -616,37 +616,58 @@ type NamedPerson = Pick<Tables["persons"]["Row"], "full_name" | "surname">;
 const wordsOf = (text: string) => foldText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** The three-letter pieces the database's name search also compares. */
-const trigramsOf = (words: string[]) =>
-  new Set(
-    words.flatMap((word) =>
-      Array.from({ length: word.length + 1 }, (_, at) => `  ${word} `.slice(at, at + 3)),
-    ),
-  );
+const trigramsOf = (word: string) =>
+  Array.from({ length: word.length + 1 }, (_, at) => `  ${word} `.slice(at, at + 3));
+
+const surnameAndAll = (person: NamedPerson) => {
+  const surnames: string[] = wordsOf(person.surname);
+  return { surnames, words: [...new Set([...wordsOf(person.full_name), ...surnames])] };
+};
+
+/** Prepares a family's names once, so a whole imported tree can be compared with them quickly. */
+export function similarPeopleFinder<T extends NamedPerson>(people: T[]) {
+  const known = people.map((person) => ({ person, ...surnameAndAll(person) }));
+  const pieceCache = new Map<string, string[]>();
+  const piecesOf = (words: string[]) =>
+    new Set(
+      words.flatMap((word) => {
+        const pieces = pieceCache.get(word) ?? trigramsOf(word);
+        pieceCache.set(word, pieces);
+        return pieces;
+      }),
+    );
+  return (added: NamedPerson, eligible: (person: T) => boolean = () => true): T[] => {
+    if (!wordsOf(added.full_name).length) return [];
+    const { words: addedWords, surnames: addedSurnames } = surnameAndAll(added);
+    let whole: Set<string> | undefined;
+    return known
+      .filter(({ person, words, surnames }) => {
+        if (!eligible(person)) return false;
+        // Relatives share a surname, so on its own that says nothing about being the same person.
+        const given = (own: string[], other: string[]) =>
+          own.filter(
+            (word) =>
+              !((addedSurnames.includes(word) || surnames.includes(word)) && other.includes(word)),
+          );
+        const [first, second] = [given(addedWords, words), given(words, addedWords)];
+        const [shorter, longer] =
+          addedWords.length <= words.length ? [addedWords, words] : [words, addedWords];
+        if (shorter.every((word) => longer.includes(word)))
+          return first.some((word) => second.includes(word)) || shorter.length === longer.length;
+        const pieces =
+          first.length === addedWords.length ? (whole ??= piecesOf(addedWords)) : piecesOf(first);
+        const others = piecesOf(second);
+        let common = 0;
+        for (const piece of others) if (pieces.has(piece)) common++;
+        return common / (pieces.size + others.size - common) > 0.4;
+      })
+      .map(({ person }) => person);
+  };
+}
 
 /** People already in the family whose name matches or closely resembles the one being added. */
-export function findSimilarPeople<T extends NamedPerson>(added: NamedPerson, people: T[]): T[] {
-  const nameWords = (person: NamedPerson) => [
-    ...new Set([...wordsOf(person.full_name), ...wordsOf(person.surname)]),
-  ];
-  const addedWords = nameWords(added);
-  if (!wordsOf(added.full_name).length) return [];
-  return people.filter((person) => {
-    const words = nameWords(person);
-    const surnames = new Set([...wordsOf(added.surname), ...wordsOf(person.surname)]);
-    // Relatives share a surname, so on its own that says nothing about being the same person.
-    const given = (own: string[], other: string[]) =>
-      own.filter((word) => !(surnames.has(word) && other.includes(word)));
-    const [first, second] = [given(addedWords, words), given(words, addedWords)];
-    const shared = first.filter((word) => second.includes(word));
-    const [shorter, longer] =
-      addedWords.length <= words.length ? [addedWords, words] : [words, addedWords];
-    if (shorter.every((word) => longer.includes(word)))
-      return shared.length > 0 || shorter.length === longer.length;
-    const [pieces, others] = [trigramsOf(first), trigramsOf(second)];
-    const common = [...pieces].filter((piece) => others.has(piece)).length;
-    return common / (pieces.size + others.size - common) > 0.4;
-  });
-}
+export const findSimilarPeople = <T extends NamedPerson>(added: NamedPerson, people: T[]): T[] =>
+  similarPeopleFinder(people)(added);
 
 /** The line shown for a person's life: both dates, only a birth, only a death, or nothing. */
 export function describeLifeDates(person: LifeDates) {
