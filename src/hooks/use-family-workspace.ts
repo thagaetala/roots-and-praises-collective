@@ -36,6 +36,22 @@ const rowsOf = <T>(result: { data: T[] | null; error: Error | null }) => {
   if (result.error) throw result.error;
   return result.data ?? [];
 };
+const PAGE_SIZE = 1000;
+/** Every row, in pages: one answer holds at most 1,000 and an imported tree can have more. */
+async function allRowsOf<T>(
+  readPage: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: Error | null; count: number | null }>,
+) {
+  const rows: T[] = [];
+  for (;;) {
+    const result = await readPage(rows.length, rows.length + PAGE_SIZE - 1);
+    const page = rowsOf(result);
+    rows.push(...page);
+    if (!page.length || rows.length >= (result.count ?? 0)) return rows;
+  }
+}
 const personIds = (tags: { person_id: string }[]) => tags.map((tag) => tag.person_id);
 // Clans, identities and spellings are shown in the order they were added.
 const oldestFirst = (first: { created_at: string }, second: { created_at: string }) =>
@@ -47,16 +63,21 @@ const loaders: {
   [Name in FamilyResource]: (familyId: string) => Promise<FamilyRecords[Name]>;
 } = {
   people: async (familyId) =>
-    rowsOf(
-      await supabase
-        .from("persons")
-        .select(
-          `*, person_clan_affiliations(created_at, clan_profile_id, affiliation_type_code,
+    (
+      await allRowsOf((from, to) =>
+        supabase
+          .from("persons")
+          .select(
+            `*, person_clan_affiliations(created_at, clan_profile_id, affiliation_type_code,
             clan_profiles(clan_name, clan_branch, totem, clan_surname_variants(surname_variant, created_at))),
           person_cultural_affiliations(created_at, affiliation_label, language_code)`,
-        )
-        .eq("family_id", familyId)
-        .order("birth_sort_date", { ascending: true }),
+            { count: "exact" },
+          )
+          .eq("family_id", familyId)
+          .order("birth_sort_date", { ascending: true })
+          .order("id")
+          .range(from, to),
+      )
     ).map(
       ({ person_clan_affiliations: clans, person_cultural_affiliations: cultures, ...person }) => ({
         ...person,
@@ -83,20 +104,24 @@ const loaders: {
         .order("created_at", { ascending: true }),
     ),
   parentLinks: async (familyId) =>
-    rowsOf(
-      await supabase
+    allRowsOf((from, to) =>
+      supabase
         .from("parent_child_links")
-        .select("*")
+        .select("*", { count: "exact" })
         .eq("family_id", familyId)
-        .order("created_at", { ascending: true }),
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to),
     ),
   unions: async (familyId) =>
-    rowsOf(
-      await supabase
+    allRowsOf((from, to) =>
+      supabase
         .from("unions")
-        .select("*, union_partners(person_id)")
+        .select("*, union_partners(person_id)", { count: "exact" })
         .eq("family_id", familyId)
-        .order("created_at", { ascending: true }),
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to),
     ),
   clans: async (familyId) =>
     rowsOf(

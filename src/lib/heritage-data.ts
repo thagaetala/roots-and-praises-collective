@@ -279,6 +279,8 @@ export type FamilyLink = LinkEnds & {
   unionId?: string | null;
   startYear?: number | null;
   endYear?: number | null;
+  /** Where the partnership began. */
+  location?: string;
 };
 
 export function toFamilyLinks(
@@ -316,6 +318,7 @@ export function toFamilyLinks(
           notes: union.notes,
           startYear: union.start_year,
           endYear: union.end_year,
+          location: union.location,
         })),
       );
     }),

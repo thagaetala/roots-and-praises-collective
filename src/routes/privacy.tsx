@@ -204,8 +204,9 @@ function PrivacyPage() {
       <LegalSection title="8. Retention and Deletion">
         <p>We retain your family records for as long as your family space remains active.</p>
         <p>
-          Owners can export their family archive (JSON), remove collaborators, revoke invitations,
-          or permanently delete a family space and its stored media directly inside the app.
+          Owners can export their family archive (JSON) and family tree (GEDCOM, spreadsheet or
+          printed summary), remove collaborators, revoke invitations, or permanently delete a family
+          space and its stored media directly inside the app.
         </p>
         <p>
           Account holders may delete their personal account via My profile (once any sole-Owner

@@ -12,12 +12,20 @@ const backend = vi.hoisted(() => ({
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: (table: string) => {
+      const all = backend.tables[table] ?? [];
+      let rows = all;
       const query = {
         select: () => query,
         eq: () => query,
-        order: () => {
+        order: () => query,
+        range: (from: number, to: number) => {
+          rows = rows.slice(from, to + 1);
+          return query;
+        },
+        then: (resolve: (answer: unknown) => void) => {
           backend.reads.push(table);
-          return Promise.resolve({ data: backend.tables[table] ?? [], error: null });
+          // The server never answers with more than 1,000 rows at once.
+          resolve({ data: rows.slice(0, 1000), error: null, count: all.length });
         },
       };
       return query;
@@ -74,6 +82,16 @@ describe("opening a family space", () => {
     expect(data?.personPhotos).toEqual({ gogo: "fam/people/gogo.webp" });
     expect(data?.memberProfiles[0]?.avatar_storage_path).toBe("profiles/me/a.webp");
     expect(JSON.stringify(data)).not.toMatch(/https?:|token=/);
+  });
+
+  it("opens a large tree whole, past the 1,000 rows one answer can hold", async () => {
+    backend.tables["persons"] = Array.from({ length: 1500 }, (_, n) => ({
+      id: `person-${n}`,
+      person_clan_affiliations: [],
+      person_cultural_affiliations: [],
+    }));
+    const { data } = (await open()).current.workspace;
+    expect(new Set(data?.people.map((person) => person.id)).size).toBe(1500);
   });
 
   it("reloads only the records an edit touched", async () => {

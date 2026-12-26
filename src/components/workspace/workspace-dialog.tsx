@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { TreeExportDialog } from "@/components/tree-export-dialog";
 import { TreeImportDialog } from "@/components/tree-import-dialog";
 import { findReplacementBlockers } from "@/lib/tree-import";
 import { permissionsFor } from "@/lib/heritage-permissions";
@@ -53,7 +54,8 @@ export type DialogRequest =
         | "story"
         | "profile"
         | "new-family"
-        | "import-tree";
+        | "import-tree"
+        | "export-tree";
     };
 
 export function WorkspaceDialog({
@@ -136,6 +138,9 @@ export function WorkspaceDialog({
               onSaved={() => refresh("people", "parentLinks", "unions")}
               onClose={onClose}
             />
+          )}
+          {request?.mode === "export-tree" && permissionsFor(data.role).canManageCollaborators && (
+            <TreeExportDialog data={data} />
           )}
           {request?.mode === "person" && (
             <PersonForm
@@ -286,6 +291,8 @@ function dialogTitle(mode: DialogRequest["mode"] | undefined) {
   switch (mode) {
     case "import-tree":
       return "Import a family tree";
+    case "export-tree":
+      return "Export your family tree";
     case "person":
       return "A person in your story";
     case "relative":
@@ -325,6 +332,8 @@ function dialogDescription(mode: DialogRequest["mode"] | undefined) {
   switch (mode) {
     case "import-tree":
       return "Review a GEDCOM or CSV file before adding it to your private family tree.";
+    case "export-tree":
+      return "Keep your own copy, or take your tree to another genealogy service.";
     case "person":
       return "Add what you know now. You can return and fill in more details later.";
     case "relative":

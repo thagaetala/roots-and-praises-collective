@@ -30,7 +30,9 @@ export type ImportRelationship = {
   relationship_subtype: string;
   union_group_id: string | null;
   /** Set only when the file states a status the subtype cannot express. */
-  status_code?: "separated";
+  status_code?: "separated" | "former" | "widowed";
+  /** The kind of marriage, when the file names one Setlogo knows. */
+  union_type_code?: string;
   start_year: number | null;
   end_year: number | null;
   location: string;
@@ -56,6 +58,12 @@ export function parseGedcomDate(value: string): { date: HeritageDate; note: stri
   const raw = value.trim();
   if (!raw) return { date: emptyDate(), note: "" };
   const text = raw.toUpperCase();
+  const decade = text.match(/^BET (\d{3})0 AND \1[9]$/);
+  if (decade)
+    return {
+      date: { year: Number(decade[1]) * 10, month: null, day: null, precision: "decade" },
+      note: "",
+    };
   if (/^(ABT|EST|CAL|BEF|AFT|BET|FROM)\b/.test(text)) {
     const year = Number(text.match(/\b(\d{3,4})\b/)?.[1]);
     if (year >= 1 && year <= 9999)
@@ -83,6 +91,16 @@ export function parseGedcomDate(value: string): { date: HeritageDate; note: stri
     note: "",
   };
 }
+
+/** "About 1942" is saved exactly as that; only other uncertain wording needs a note beside it. */
+const dateWords = (note: string) => (/^ABT \d{3,4}$/i.test(note) ? "" : note);
+const certainties = ["confirmed", "oral_tradition", "uncertain", "disputed"];
+const certaintyOf = (code: string) => (certainties.includes(code) ? code : "confirmed");
+/** The recorded kind of marriage, from words such as "Customary marriage". */
+const marriageType = (words: string) => {
+  const kind = words.match(/^\s*(customary|civil|religious)\b/i)?.[1];
+  return kind ? { union_type_code: `${kind.toLowerCase()}_marriage` } : {};
+};
 
 const dateFields = (kind: "birth" | "death", date: HeritageDate) => ({
   [`${kind}_year`]: date.year,
@@ -211,7 +229,7 @@ const readTags: Record<string, string[]> = {
     ...["_MARNM", "_FREL", "_MREL", "_UID", "_UPD", "RIN", "REFN", "CHAN", ...contactTags],
   ],
   FAM: [
-    ...["HUSB", "WIFE", "CHIL", "MARR", "DIV", "EVEN", "NOTE", "OBJE"],
+    ...["HUSB", "WIFE", "CHIL", "MARR", "DIV", "EVEN", "NOTE", "OBJE", "_CERT", "_NOUNION"],
     ...["_UID", "_UPD", "RIN", "REFN", "CHAN"],
   ],
 };
@@ -266,7 +284,8 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
     const node: GedNode = {
       tag: (match[3] ?? "").toUpperCase(),
       xref: match[2] ?? "",
-      value: match[4] ?? "",
+      // GEDCOM writes a literal @ twice.
+      value: (match[4] ?? "").replace(/@@/g, "@"),
       children: [],
     };
     stack[level]?.children.push(node);
@@ -308,6 +327,7 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
     const written = name?.value ?? "";
     const surname = written.match(/\/([^/]*)\//)?.[1]?.trim() ?? val(name, "SURN");
     draft.full_name =
+      val(name, "_FULLNAME").trim() ||
       written.replace(/\//g, " ").replace(/\s+/g, " ").trim() ||
       [val(name, "GIVN"), surname].filter(Boolean).join(" ");
     if (!draft.full_name) {
@@ -315,6 +335,14 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
       warnings.push(`${node.xref}: name not recorded; please review.`);
     }
     draft.surname = surname;
+    draft.maiden_surname =
+      node.children
+        .find(
+          (entry) =>
+            entry !== name && entry.tag === "NAME" && /^maiden$/i.test(val(entry, "TYPE").trim()),
+        )
+        ?.value.match(/\/([^/]*)\//)?.[1]
+        ?.trim() ?? "";
     draft.married_surname = val(node, "_MARNM") || val(name, "_MARNM");
     draft.gedcom_uid = val(node, "_UID").trim() || null;
     draft.gender = genderOf(val(node, "SEX"));
@@ -332,8 +360,8 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
       !burial;
     const biography = [node, birth, death, burial].flatMap(notesOf);
     if (val(burial, "DATE")) biography.push(`Burial date: ${val(burial, "DATE")}`);
-    if (born.note) biography.push(`Birth date: ${born.note}`);
-    if (died.note) biography.push(`Passing date: ${died.note}`);
+    if (dateWords(born.note)) biography.push(`Birth date: ${born.note}`);
+    if (dateWords(died.note)) biography.push(`Passing date: ${died.note}`);
     if (val(death, "PLAC")) biography.push(`Place of passing: ${val(death, "PLAC")}`);
     const age = val(death, "AGE").trim().toLowerCase();
     if (age) biography.push(`Age at passing: ${age === "0" ? "under 1 year" : age}`);
@@ -356,7 +384,12 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
   for (const family of root.children.filter((node) => node.tag === "FAM")) {
     const father = val(family, "HUSB"),
       mother = val(family, "WIFE");
-    const paired = peopleByRef.has(father) && peopleByRef.has(mother) && father !== mother;
+    // Setlogo marks parents whose partnership nobody recorded, so none is invented on the way back.
+    const paired =
+      peopleByRef.has(father) &&
+      peopleByRef.has(mother) &&
+      father !== mother &&
+      !child(family, "_NOUNION");
     const fatherUid = peopleByRef.get(father)?.gedcom_uid;
     const motherUid = peopleByRef.get(mother)?.gedcom_uid;
     const group = paired
@@ -375,22 +408,40 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
       const events = family.children.filter((node) => node.tag === "EVEN");
       const eventLike = (words: RegExp) => events.find((node) => words.test(val(node, "TYPE")));
       const separation = eventLike(/^\s*separat/i);
+      const widowed = eventLike(/^\s*widow/i);
       const ended = divorce ?? eventLike(/^\s*divorc/i);
+      const finish = ended ?? separation ?? widowed;
       // A missing marriage record does not mean the couple never married, so only an explicit
       // statement makes them unmarried; otherwise the partnership type stays unrecorded.
-      if (!marriage && eventLike(/REL_PARTNERS|unmarried|not married|common[- ]law/i))
-        link.relationship_subtype = "unmarried_partner";
-      if (ended) link.relationship_subtype = "former_spouse";
+      const unmarried = marriage
+        ? undefined
+        : eventLike(/REL_PARTNERS|unmarried|not married|common[- ]law/i);
+      const begun = marriage ?? unmarried;
+      if (unmarried) link.relationship_subtype = "unmarried_partner";
+      if (ended && unmarried) link.status_code = "former";
+      else if (ended) link.relationship_subtype = "former_spouse";
       else if (separation) link.status_code = "separated";
-      link.start_year = parseGedcomDate(val(marriage, "DATE")).date.year;
-      link.end_year = parseGedcomDate(val(ended ?? separation, "DATE")).date.year;
-      link.location = val(marriage, "PLAC");
+      else if (widowed) link.status_code = "widowed";
+      const type = marriageType(val(marriage, "TYPE"));
+      Object.assign(link, type);
+      link.start_year = parseGedcomDate(val(begun, "DATE")).date.year;
+      link.end_year = parseGedcomDate(val(finish, "DATE")).date.year;
+      link.location = val(begun, "PLAC");
+      link.certainty = certaintyOf(val(family, "_CERT"));
+      // Nothing is left to note about an event that only says "Unmarried" and perhaps a year.
+      const plain =
+        /^unmarried$/i.test(val(unmarried, "TYPE").trim()) && !dateNote("", unmarried)
+          ? unmarried
+          : undefined;
       link.notes = [
-        marriage && !val(marriage, "DATE") && "Marriage recorded, date not given",
+        marriage &&
+          !val(marriage, "DATE") &&
+          !type.union_type_code &&
+          "Marriage recorded, date not given",
         dateNote("Marriage date", marriage),
-        dateNote(ended ? "Divorce date" : "Separation date", ended ?? separation),
+        dateNote(ended ? "Divorce date" : separation ? "Separation date" : "Widowed", finish),
         ...events
-          .filter((node) => node !== separation && node !== ended)
+          .filter((node) => node !== finish && node !== plain)
           .map((node) => eventNote(node)),
         ...[marriage, divorce, ...events, family].flatMap(notesOf),
       ]
@@ -403,9 +454,9 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
         .get(entry.value)
         ?.children.find((node) => node.tag === "FAMC" && node.value === family.xref);
       const pedigree = val(famc, "PEDI") || val(entry, "PEDI");
-      for (const [parent, code] of [
-        [father, "_FREL"],
-        [mother, "_MREL"],
+      for (const [parent, code, side] of [
+        [father, "_FREL", "_F"],
+        [mother, "_MREL", "_M"],
       ]) {
         if (!parent) continue;
         const link = relationship(parent, entry.value, "parent", group);
@@ -415,6 +466,8 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
             val(peopleNodes.get(entry.value), code ?? "") ||
             pedigree,
         );
+        link.certainty = certaintyOf(val(entry, `${side}CERT`));
+        link.notes = continued(child(entry, `${side}NOTE`));
         relationships.push(link);
       }
     }
@@ -464,7 +517,29 @@ function csvRows(text: string): string[][] {
   if (row.some((item) => item.trim())) rows.push(row);
   return rows;
 }
-const spreadsheetColumns = [
+/** Setlogo's own exports add these after the template's columns, for details it has no room for. */
+export const extraSpreadsheetColumns = [
+  "maiden_surname",
+  "birth_place",
+  "resting_place",
+  "is_living",
+  "marriage_type",
+  "marriage_date",
+  "divorce_date",
+  "other_parents",
+  "other_parent_types",
+  "gedcom_uid",
+];
+/** Spreadsheet columns kept as labelled notes, because imports never create clan profiles. */
+export const culturalColumns = [
+  ["clan_name", "Clan"],
+  ["maternal_clan_name", "Maternal clan"],
+  ["praise_name", "Praise name"],
+  ["home_village", "Home village"],
+  ["town_city", "Town / city"],
+  ["province", "Province"],
+] as const;
+export const spreadsheetColumns = [
   "row_id",
   "full_name",
   "surname",
@@ -485,7 +560,12 @@ const spreadsheetColumns = [
   "province",
   "biography",
 ];
-const csvCell = (value: string) =>
+// Excel runs a cell that starts with one of these as a formula; an apostrophe keeps it as text.
+const formulaLike = /^'*[=+\-@\t]/;
+export const guardFormula = (value: string) => (formulaLike.test(value) ? `'${value}` : value);
+const unguardFormula = (value: string) =>
+  value.startsWith("'") && formulaLike.test(value) ? value.slice(1) : value;
+export const csvCell = (value: string) =>
   /[",;\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 export function generateCsvTemplate() {
   const examples: Record<string, string>[] = [
@@ -568,6 +648,11 @@ const normaliseHeader = (value: string) =>
     .toLowerCase()
     .replace(/\s+/g, "_");
 const normaliseName = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
+/** Several partners share one cell, so "1960; 1975" holds one answer each and "1960" is for all. */
+const answerAt = (value: string, position: number) => {
+  const answers = value.split(/[;|]/).map((item) => item.trim());
+  return (answers.length > 1 ? answers[position] : answers[0]) ?? "";
+};
 const splitPartners = (value: string) =>
   value
     .split(/[;|]/)
@@ -641,21 +726,13 @@ export function parseSpreadsheetRows(
       throw new Error(
         `Spreadsheet row ${index + 2} marks someone living but gives a passing date.`,
       );
-    const cultural = [
-      ["clan_name", "Clan"],
-      ["maternal_clan_name", "Maternal clan"],
-      ["praise_name", "Praise name"],
-      ["home_village", "Home village"],
-      ["town_city", "Town / city"],
-      ["province", "Province"],
-    ];
     draft.biography = [
       row["biography"] ?? "",
-      ...cultural.map(([key, label]) =>
-        key && read(row, key) ? `${label}: ${read(row, key)}` : "",
+      ...culturalColumns.map(([key, label]) =>
+        read(row, key) ? `${label}: ${read(row, key)}` : "",
       ),
-      birth.note && `Birth date: ${birth.note}`,
-      death.note && `Passing date: ${death.note}`,
+      dateWords(birth.note) && `Birth date: ${birth.note}`,
+      dateWords(death.note) && `Passing date: ${death.note}`,
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -736,14 +813,24 @@ export function parseSpreadsheetRows(
       if (parent) {
         const link = relationship(parent.ref, draft.ref, "parent");
         link.relationship_subtype = parentType(
-          read(row, "parent_type") || read(row, "parentage_type"),
+          answerAt(
+            read(row, "parent_type") || read(row, "parentage_type"),
+            kind === "father" ? 0 : 1,
+          ),
         );
         relationships.push(link);
         if (!byId) namedParents.add(link);
       }
     }
+    for (const [position, written] of splitPartners(read(row, "other_parents")).entries()) {
+      const parent = resolve(written, draft, "parent", false);
+      if (!parent) continue;
+      const link = relationship(parent.ref, draft.ref, "parent");
+      link.relationship_subtype = parentType(answerAt(read(row, "other_parent_types"), position));
+      relationships.push(link);
+      if (!byRef.has(written)) namedParents.add(link);
+    }
     const legacy = !read(row, "spouse") && !!read(row, "spouse_ref");
-    const statuses = splitPartners(read(row, "spouse_status"));
     for (const [position, value] of splitPartners(
       read(row, "spouse") || read(row, "spouse_ref"),
     ).entries()) {
@@ -759,24 +846,28 @@ export function parseSpreadsheetRows(
         "spouse",
         groupId(JSON.stringify([stable ? "stable" : namespace, pair, read(row, "union_group")])),
       );
-      const start = spreadsheetDate(read(row, "marriage_date")),
-        end = spreadsheetDate(read(row, "divorce_date"));
+      const [startDate = "", endDate = "", type = "", status = ""] = [
+        "marriage_date",
+        "divorce_date",
+        "marriage_type",
+        "spouse_status",
+      ].map((key) => answerAt(read(row, key), position));
+      const start = spreadsheetDate(startDate),
+        end = spreadsheetDate(endDate);
       link.start_year = start.date.year;
       link.end_year = end.date.year;
       link.location = read(row, "marriage_place");
-      const status = (
-        statuses[position] ??
-        (statuses.length === 1 ? statuses[0] : "") ??
-        ""
-      ).toLowerCase();
-      if (["former", "former_spouse", "divorced"].includes(status) || read(row, "divorce_date"))
-        link.relationship_subtype = "former_spouse";
-      else if (status === "separated") link.status_code = "separated";
-      else if (["unmarried", "unmarried_partner"].includes(status))
-        link.relationship_subtype = "unmarried_partner";
-      else if (status && !["current", "spouse", "married"].includes(status))
+      Object.assign(link, marriageType(type));
+      const unmarried = /^unmarried/i.test(type) || /^unmarried/i.test(status);
+      const said = status.toLowerCase();
+      if (unmarried) link.relationship_subtype = "unmarried_partner";
+      if (["former", "former_spouse", "divorced"].includes(said) || endDate) {
+        if (unmarried) link.status_code = "former";
+        else link.relationship_subtype = "former_spouse";
+      } else if (said === "separated" || said === "widowed") link.status_code = said;
+      else if (said && !unmarried && !["current", "spouse", "married"].includes(said))
         warnings.push(
-          `${draft.full_name}: unknown spouse_status “${status}”; partnership retained as current.`,
+          `${draft.full_name}: unknown spouse_status “${said}”; partnership retained as current.`,
         );
       link.notes = [start.note, end.note].filter(Boolean).join("\n");
       relationships.push(link);
@@ -825,7 +916,8 @@ export function parseCsv(
   namespace: string = crypto.randomUUID(),
   options: SpreadsheetOptions = {},
 ): TreeImport {
-  return parseSpreadsheetRows(csvRows(text), { ...options, namespace });
+  const rows = csvRows(text).map((row) => row.map(unguardFormula));
+  return parseSpreadsheetRows(rows, { ...options, namespace });
 }
 
 /** An identifier two people share identifies neither, and would save both as one relative. */
@@ -946,9 +1038,11 @@ type MatchPerson = {
  * Similar names count in any order and under a birth or married surname, unless birth years disagree.
  */
 export function findImportMatches<T extends MatchPerson>(incoming: ImportPerson[], existing: T[]) {
-  const byUid = new Map(
-    existing.flatMap((saved) => (saved.gedcom_uid ? [[saved.gedcom_uid, saved] as const] : [])),
-  );
+  // Setlogo exports someone who never had an import identifier under their own saved id.
+  const byUid = new Map([
+    ...existing.map((saved) => [saved.id, saved] as const),
+    ...existing.flatMap((saved) => (saved.gedcom_uid ? [[saved.gedcom_uid, saved] as const] : [])),
+  ]);
   const findSimilar = similarPeopleFinder(existing);
   const found = incoming.flatMap((draft) => {
     const imported = draft.gedcom_uid ? byUid.get(draft.gedcom_uid) : undefined;

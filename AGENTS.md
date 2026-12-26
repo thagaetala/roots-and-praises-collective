@@ -44,3 +44,4 @@ use the editor.
 - Parse tree-import files locally in `src/lib/tree-import.ts`; save through the family-scoped atomic import RPC with explicit role checks and locks, using only normalised people, parent links and unions, so file imports cannot bypass family isolation or leave half a tree saved.
 
 - Load `read-excel-file/browser` dynamically only in the file-selection parser; map first-worksheet Excel and CSV through one local spreadsheet mapper, preserving cultural columns as labelled biography notes without writing deprecated clan fields.
+- Write tree exports only in `src/lib/tree-export.ts`, and give every tag or column it writes a reader in `src/lib/tree-import.ts` plus a round-trip test, so a family's own file always comes back whole.

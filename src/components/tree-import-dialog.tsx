@@ -105,7 +105,7 @@ export function TreeImportDialog({
       if (!preview || !eligible) throw new Error("Review and confirm the import first.");
       const persons = preview.persons.map((person) => ({
         ...person,
-        ...(!replace && matches[person.ref] ? { existing_person_id: matches[person.ref] } : {}),
+        ...(!replace && linked[person.ref] ? { existing_person_id: linked[person.ref] } : {}),
       }));
       const { data, error } = await supabase.rpc("import_family_tree", {
         p_family_id: familyId,

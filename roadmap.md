@@ -48,3 +48,5 @@
 - [x] Add confirmed, retry-safe family/file deletion and ownership handover.
 - [x] Add account deletion with sole-Owner protection and anonymous shared attribution.
 - [x] Verify activity, export, deletion and Owner/Editor/Viewer access.
+
+- [x] Add the Owner-only family tree export (GEDCOM, Excel-ready CSV, printable summary); verified that both files import back unchanged.

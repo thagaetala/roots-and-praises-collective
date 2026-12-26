@@ -179,3 +179,31 @@
     letter-spacing: -0.035em;
   }
 }
+
+/* The family summary is on the page only while its Owner exports the tree, and only paper shows it. */
+.family-print {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm;
+  }
+
+  html:has(.family-print),
+  html body:has(> .family-print) {
+    position: static !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: white;
+  }
+
+  body:has(> .family-print) > :not(.family-print) {
+    display: none !important;
+  }
+
+  body > .family-print {
+    display: block;
+  }
+}

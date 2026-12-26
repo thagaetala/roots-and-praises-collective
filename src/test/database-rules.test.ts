@@ -1297,6 +1297,31 @@ describe("family record rules in the database", () => {
         "SELECT import_family_tree($1,$2::jsonb,$3::jsonb,$4) AS result",
         [id, JSON.stringify(people), JSON.stringify(links), replace],
       );
+    it("saves the kind of marriage and status a Setlogo export brings back", async () => {
+      const id = await space();
+      const partnership = (kind: string, status: string) =>
+        `ref,full_name,spouse,marriage_type,spouse_status\nA,A ${kind},B,${kind},${status}\nB,B ${kind},,,`;
+      for (const [kind, status] of [
+        ["customary", "widowed"],
+        ["civil", "former"],
+        ["unmarried", "former"],
+      ] as const) {
+        const parsed = parseCsv(partnership(kind, status));
+        await run(id, parsed.persons, parsed.relationships);
+      }
+      const saved = await db.query(
+        "SELECT union_type_code AS kind, status_code AS status FROM unions WHERE family_id=$1 ORDER BY created_at, union_type_code",
+        [id],
+      );
+      expect(saved.rows).toHaveLength(3);
+      expect(saved.rows).toEqual(
+        expect.arrayContaining([
+          { kind: "customary_marriage", status: "widowed" },
+          { kind: "civil_marriage", status: "former" },
+          { kind: "unmarried_partner", status: "former" },
+        ]),
+      );
+    });
     it("does not merge unrelated files that reuse local CSV references", async () => {
       const id = await space();
       for (const text of [

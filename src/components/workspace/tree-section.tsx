@@ -1,6 +1,7 @@
 import { ClientOnly } from "@tanstack/react-router";
 import { lazy, Suspense, useMemo } from "react";
 import {
+  Download,
   GitBranch,
   LoaderCircle,
   Plus,
@@ -93,6 +94,16 @@ export function TreeSection({
             onClick={() => onOpen({ mode: "import-tree" })}
           >
             <Upload /> Import tree
+          </Button>
+        )}
+        {permissions.canManageCollaborators && (
+          <Button
+            variant="outline"
+            className="h-12 rounded-xl"
+            onClick={() => onOpen({ mode: "export-tree" })}
+            disabled={people.length === 0}
+          >
+            <Download /> Export tree
           </Button>
         )}
         {permissions.canEdit && (

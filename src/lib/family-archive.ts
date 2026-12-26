@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { downloadText } from "@/lib/download";
 import type { Database } from "@/integrations/supabase/types";
 
 type Tables = Database["public"]["Tables"];
@@ -124,13 +125,5 @@ export async function prepareFamilyArchive(familyId: string) {
   );
 }
 
-export function downloadFamilyArchive(json: string) {
-  const url = URL.createObjectURL(new Blob([json], { type: "application/json;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "heritage-roots-family-archive.json";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
-}
+export const downloadFamilyArchive = (json: string) =>
+  downloadText(json, "heritage-roots-family-archive.json", "application/json");
