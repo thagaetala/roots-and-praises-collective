@@ -1,18 +1,19 @@
 import { CircleUserRound, LockKeyhole, LogOut, PencilLine } from "lucide-react";
 import { DeleteAccountControl } from "@/components/privacy-controls";
+import { PrivateImage } from "@/components/private-file";
 import { Button } from "@/components/ui/button";
 import { PageHeading } from "@/components/workspace/shared";
 import type { FamilyWorkspace, Profile } from "@/hooks/use-family-workspace";
 
 export function ProfileSection({
   profile,
-  photoUrl,
+  photoPath,
   data,
   onEdit,
   onSignOut,
 }: {
   profile: Profile | null;
-  photoUrl: string | null;
+  photoPath: string | null;
   data: FamilyWorkspace;
   onEdit: () => void;
   onSignOut: () => void;
@@ -32,12 +33,11 @@ export function ProfileSection({
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
         <section className="rounded-3xl border border-border bg-card p-6 sm:p-9">
           <div className="flex items-center gap-5">
-            {photoUrl ? (
-              <img
-                src={photoUrl}
+            {photoPath ? (
+              <PrivateImage
+                path={photoPath}
                 alt="Your profile"
-                width={72}
-                height={72}
+                fallback={profile?.display_name.slice(0, 1).toUpperCase() || "R"}
                 className="size-[72px] shrink-0 rounded-full border border-border object-cover"
               />
             ) : (

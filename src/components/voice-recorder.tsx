@@ -2,7 +2,7 @@ import { Headphones, LoaderCircle, Mic2, Pause, RotateCcw, Square } from "lucide
 import { useRef, useState } from "react";
 import { FormError } from "@/components/form-fields";
 import { Button } from "@/components/ui/button";
-import { useLocalLink } from "@/hooks/use-local-link";
+import { usePageLink } from "@/hooks/use-private-file";
 import type { VoiceRecording } from "@/hooks/use-voice-recorder";
 
 const clock = (seconds: number) =>
@@ -91,7 +91,7 @@ function ListenBack({
   const player = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [asking, setAsking] = useState(false);
-  const link = useLocalLink(file);
+  const link = usePageLink(file);
   return (
     <div className="space-y-3 rounded-2xl bg-secondary/60 p-4">
       <p role="status" className="text-center">

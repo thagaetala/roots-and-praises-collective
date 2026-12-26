@@ -1,10 +1,11 @@
 import { AudioLines, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { controlClass, FormError } from "@/components/form-fields";
+import { PrivateAudio } from "@/components/private-file";
 import { Button } from "@/components/ui/button";
 import { VoiceRecorder } from "@/components/voice-recorder";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
-import { useLocalLink } from "@/hooks/use-local-link";
+import { usePageLink } from "@/hooks/use-private-file";
 import type { VoiceRecording } from "@/hooks/use-voice-recorder";
 import { memoryTitle } from "@/lib/heritage-data";
 import { MAX_UPLOAD_BYTES, memoryKind } from "@/lib/heritage-files";
@@ -29,8 +30,7 @@ export function RecitationField({
   const file = value && "file" in value ? value.file : null;
   const recorded = value && "file" in value && value.recorded ? value.file : null;
   const kept = value && "mediaId" in value ? media.find((item) => item.id === value.mediaId) : null;
-  const localLink = useLocalLink(recorded ? null : file);
-  const link = localLink || kept?.signedUrl;
+  const localLink = usePageLink(recorded ? null : file);
   const recordings = media.filter((item) => item.media_type === "audio");
 
   const choose = (chosen: File | undefined) => {
@@ -78,8 +78,11 @@ export function RecitationField({
               <X /> Take off
             </Button>
           </div>
-          {link && (
-            <audio controls src={link} className="w-full" aria-label="Play the recitation" />
+          {localLink && (
+            <audio controls src={localLink} className="w-full" aria-label="Play the recitation" />
+          )}
+          {kept && (
+            <PrivateAudio key={kept.id} path={kept.web_storage_path} label="Play the recitation" />
           )}
           {!file && (
             <p className="text-xs leading-5 text-muted-foreground">

@@ -182,7 +182,7 @@ export function TreeSection({
           people={people}
           parentLinks={parentLinks}
           graph={graph}
-          photoUrls={data.personPhotos}
+          photoPaths={data.personPhotos}
           generation={`Generation ${(levels.get(focused.id) ?? 0) + 1} of ${generations}`}
           editable={permissions.canEdit}
           onFocus={(id) => onTreeChange({ focus: id })}
@@ -199,7 +199,7 @@ export function TreeSection({
               people={people}
               parentLinks={parentLinks}
               unions={unions}
-              photoUrls={data.personPhotos}
+              photoPaths={data.personPhotos}
               {...(openPerson ? { selectedPersonId: openPerson.id } : {})}
               foundIds={found.map((person) => person.id)}
               openOnId={chosenFocus?.id}

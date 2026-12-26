@@ -58,7 +58,7 @@ const junctionSize = { width: JUNCTION_SIZE, height: JUNCTION_SIZE };
 type MemberNode = Node<
   {
     person: Person;
-    photoUrl: string | null;
+    photoPath: string | null;
     connections: string;
     selected: boolean;
     /** Whether a search found this person. */
@@ -122,7 +122,7 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<MemberNode>) {
         className="flex min-h-0 w-full flex-1 cursor-pointer flex-col rounded-2xl p-4 text-left outline-hidden transition hover:bg-secondary/50 focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="flex items-center gap-3">
-          <PersonPortrait name={person.full_name} photoUrl={data.photoUrl} className="size-12" />
+          <PersonPortrait name={person.full_name} photoPath={data.photoPath} className="size-12" />
           <span className="min-w-0 flex-1">
             <span
               className="line-clamp-2 text-[15px] font-semibold leading-5 wrap-anywhere text-foreground"
@@ -357,7 +357,7 @@ export function FamilyTree({
   people,
   parentLinks,
   unions,
-  photoUrls,
+  photoPaths,
   selectedPersonId,
   foundIds,
   openOnId,
@@ -368,7 +368,7 @@ export function FamilyTree({
   people: Person[];
   parentLinks: ParentLink[];
   unions: FamilyUnion[];
-  photoUrls: Record<string, string>;
+  photoPaths: Record<string, string>;
   selectedPersonId?: string;
   /** The people a search found; everyone else stays on the tree. */
   foundIds: string[];
@@ -423,7 +423,7 @@ export function FamilyTree({
     measured: cardSize,
     data: {
       person,
-      photoUrl: photoUrls[person.id] ?? null,
+      photoPath: photoPaths[person.id] ?? null,
       connections: tree.connections.get(person.id) ?? "",
       selected: person.id === selectedPersonId,
       found: found.has(person.id),

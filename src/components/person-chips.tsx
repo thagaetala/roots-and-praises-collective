@@ -5,12 +5,12 @@ import type { Person } from "@/lib/heritage-data";
 export function PersonChips({
   label,
   people,
-  photoUrls,
+  photoPaths,
   onOpenPerson,
 }: {
   label: string;
   people: Pick<Person, "id" | "full_name">[];
-  photoUrls: Record<string, string>;
+  photoPaths: Record<string, string>;
   onOpenPerson: (personId: string) => void;
 }) {
   if (!people.length) return null;
@@ -28,7 +28,7 @@ export function PersonChips({
             >
               <PersonPortrait
                 name={person.full_name}
-                photoUrl={photoUrls[person.id] ?? null}
+                photoPath={photoPaths[person.id] ?? null}
                 className="size-8 bg-card text-xs"
               />
               <span className="min-w-0 wrap-anywhere">{person.full_name}</span>

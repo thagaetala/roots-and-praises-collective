@@ -7,7 +7,6 @@ import { useFamilyUpdates, useFamilyWorkspace, type Family } from "@/hooks/use-f
 const backend = vi.hoisted(() => ({
   tables: {} as Record<string, unknown[]>,
   reads: [] as string[],
-  sign: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -23,7 +22,6 @@ vi.mock("@/integrations/supabase/client", () => ({
       };
       return query;
     },
-    storage: { from: () => ({ createSignedUrls: backend.sign }) },
   },
 }));
 
@@ -55,13 +53,6 @@ beforeEach(() => {
       },
     ],
   };
-  backend.sign.mockReset();
-  backend.sign.mockImplementation((paths: string[]) =>
-    Promise.resolve({
-      data: paths.map((path) => ({ path, signedUrl: `link:${path}`, error: null })),
-      error: null,
-    }),
-  );
 });
 
 const open = async () => {
@@ -78,18 +69,11 @@ const open = async () => {
 };
 
 describe("opening a family space", () => {
-  it("asks once for the links to 50 photos, their previews, the cover and every portrait", async () => {
-    const result = await open();
-    expect(backend.sign).toHaveBeenCalledOnce();
-    expect(backend.sign.mock.calls[0]?.[0]).toHaveLength(103);
-    const { data } = result.current.workspace;
-    expect(data?.media[0]).toMatchObject({
-      signedUrl: "link:fam/0.webp",
-      thumbUrl: "link:fam/0.thumb.webp",
-    });
-    expect(data?.personPhotos).toEqual({ gogo: "link:fam/people/gogo.webp" });
-    expect(data?.coverUrl).toBe("link:fam/cover.webp");
-    expect(data?.memberProfiles[0]?.avatarUrl).toBe("link:profiles/me/a.webp");
+  it("keeps where each photo is stored, and never a link that works without signing in", async () => {
+    const { data } = (await open()).current.workspace;
+    expect(data?.personPhotos).toEqual({ gogo: "fam/people/gogo.webp" });
+    expect(data?.memberProfiles[0]?.avatar_storage_path).toBe("profiles/me/a.webp");
+    expect(JSON.stringify(data)).not.toMatch(/https?:|token=/);
   });
 
   it("reloads only the records an edit touched", async () => {
@@ -99,17 +83,5 @@ describe("opening a family space", () => {
     act(() => result.current.updates.refresh("albums"));
     await waitFor(() => expect(result.current.workspace.data?.albums).toHaveLength(1));
     expect(backend.reads).toEqual(["albums"]);
-    expect(backend.sign).toHaveBeenCalledOnce();
-  });
-
-  it("asks only for a new photo's links, leaving the others in place", async () => {
-    const result = await open();
-    backend.tables["media"]?.unshift(photo(50));
-    act(() => result.current.updates.refresh("media"));
-    await waitFor(() =>
-      expect(result.current.workspace.data?.media[0]?.thumbUrl).toBe("link:fam/50.thumb.webp"),
-    );
-    expect(result.current.workspace.data?.media[1]?.thumbUrl).toBe("link:fam/0.thumb.webp");
-    expect(backend.sign.mock.calls[1]?.[0]).toEqual(["fam/50.thumb.webp", "fam/50.webp"]);
   });
 });

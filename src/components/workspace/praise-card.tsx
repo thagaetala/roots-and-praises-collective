@@ -3,6 +3,7 @@ import { BookHeart, Languages, PencilLine } from "lucide-react";
 import { PersonChips } from "@/components/person-chips";
 import { praiseTypes, type Praise } from "@/components/praise-form";
 import { SourceBadges } from "@/components/source-badges";
+import { PrivateAudio } from "@/components/private-file";
 import { Button } from "@/components/ui/button";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
 import { clanLabel, languageTag, pairStanzas, pickPeople } from "@/lib/heritage-data";
@@ -92,13 +93,11 @@ export function PraiseCard({
           <Languages /> {showTranslation ? "Hide translation" : "Show translation"}
         </Button>
       )}
-      {recitation?.signedUrl && (
-        <audio
-          controls
-          preload="none"
-          src={recitation.signedUrl}
-          className="mt-5 w-full"
-          aria-label={`Play recitation: ${praise.title}`}
+      {recitation && (
+        <PrivateAudio
+          path={recitation.web_storage_path}
+          className="mt-5"
+          label={`Play recitation: ${praise.title}`}
         />
       )}
       {praise.reciter_label && (
@@ -109,7 +108,7 @@ export function PraiseCard({
       <PersonChips
         label="Recited by"
         people={pickPeople(data.people, [praise.reciter_person_id])}
-        photoUrls={data.personPhotos}
+        photoPaths={data.personPhotos}
         onOpenPerson={onOpenPerson}
       />
     </article>

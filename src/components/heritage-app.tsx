@@ -209,7 +209,7 @@ export function HeritageApp({
 
   const displayName = profile?.display_name.trim() || "Friend";
   const profilePhoto =
-    data?.memberProfiles.find((member) => member.id === userId)?.avatarUrl ?? null;
+    data?.memberProfiles.find((member) => member.id === userId)?.avatar_storage_path ?? null;
   const addFamily = () => setDialog({ mode: "new-family" });
 
   return (
@@ -323,7 +323,7 @@ export function HeritageApp({
           {data && currentSection === "profile" && (
             <ProfileSection
               profile={profile}
-              photoUrl={profilePhoto}
+              photoPath={profilePhoto}
               data={data}
               onEdit={() => setDialog({ mode: "profile" })}
               onSignOut={signOut}

@@ -59,7 +59,6 @@ const data = {
       media_type: "audio",
       caption: "Voice note",
       web_storage_path: "family/note.mp3",
-      signedUrl: "https://example.test/note.mp3",
       person_ids: ["mentioned"],
     },
   ],
@@ -224,10 +223,7 @@ describe("praises with translations and recitations", () => {
     fireEvent.change(screen.getByLabelText("Use a recording your family already keeps"), {
       target: { value: "recording" },
     });
-    expect(screen.getByLabelText("Play the recitation")).toHaveAttribute(
-      "src",
-      data.media[0]?.signedUrl,
-    );
+    expect(screen.getByLabelText("Play the recitation")).toHaveTextContent("Play recording");
     fireEvent.click(screen.getByRole("button", { name: "Take off" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
@@ -255,10 +251,7 @@ describe("praises with translations and recitations", () => {
     expect(screen.getByText("Clan: Bakoena")).toBeInTheDocument();
     expect(screen.getByText(/Ke Mokoena/)).toBeInTheDocument();
     expect(screen.queryByText(/I am Mokoena/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Play recitation: Dithoko")).toHaveAttribute(
-      "src",
-      data.media[0]?.signedUrl,
-    );
+    expect(screen.getByLabelText("Play recitation: Dithoko")).toHaveTextContent("Play recording");
     fireEvent.click(screen.getByRole("button", { name: "See Gogo Dineo's profile" }));
     expect(onOpen).toHaveBeenCalledWith("elder");
     fireEvent.click(screen.getByRole("button", { name: "Show translation" }));

@@ -1,3 +1,4 @@
+import { PrivateImage } from "@/components/private-file";
 import { cn } from "@/lib/utils";
 
 function initialsOf(name: string) {
@@ -10,13 +11,14 @@ function initialsOf(name: string) {
 /** A person's round photo, or their initials when no photo has been added. */
 export function PersonPortrait({
   name,
-  photoUrl,
+  photoPath,
   className,
 }: {
   name: string;
-  photoUrl: string | null;
+  photoPath: string | null;
   className?: string;
 }) {
+  const initials = <span aria-hidden="true">{initialsOf(name)}</span>;
   return (
     <span
       className={cn(
@@ -24,16 +26,15 @@ export function PersonPortrait({
         className,
       )}
     >
-      {photoUrl ? (
-        <img
-          src={photoUrl}
+      {photoPath ? (
+        <PrivateImage
+          path={photoPath}
           alt={`Photo of ${name}`}
-          loading="lazy"
-          decoding="async"
+          fallback={initials}
           className="size-full object-cover"
         />
       ) : (
-        <span aria-hidden="true">{initialsOf(name)}</span>
+        initials
       )}
     </span>
   );

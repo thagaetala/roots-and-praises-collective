@@ -29,7 +29,7 @@ export function FamilyFocusView({
   people,
   parentLinks,
   graph,
-  photoUrls,
+  photoPaths,
   generation,
   editable,
   onFocus,
@@ -41,7 +41,7 @@ export function FamilyFocusView({
   people: Person[];
   parentLinks: ParentLink[];
   graph: FamilyGraph<FamilyUnion>;
-  photoUrls: Record<string, string>;
+  photoPaths: Record<string, string>;
   /** Which generation this person belongs to, such as "Generation 2 of 4". */
   generation: string;
   editable: boolean;
@@ -98,7 +98,7 @@ export function FamilyFocusView({
       key={relative.id}
       person={relative}
       relation={relation}
-      photoUrl={photoUrls[relative.id] ?? null}
+      photoPath={photoPaths[relative.id] ?? null}
       onSelect={() => move(relative.id)}
     />
   );
@@ -153,7 +153,7 @@ export function FamilyFocusView({
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
             <PersonPortrait
               name={person.full_name}
-              photoUrl={photoUrls[person.id] ?? null}
+              photoPath={photoPaths[person.id] ?? null}
               className="size-20 border-2 border-primary-foreground/70 text-xl"
             />
             <div className="min-w-0">
@@ -287,12 +287,12 @@ function RelativeGroup({
 function RelativeCard({
   person,
   relation,
-  photoUrl,
+  photoPath,
   onSelect,
 }: {
   person: Person;
   relation: string;
-  photoUrl: string | null;
+  photoPath: string | null;
   onSelect: () => void;
 }) {
   const lifeDates = describeLifeDates(person);
@@ -303,7 +303,11 @@ function RelativeCard({
         onClick={onSelect}
         className="grid h-full min-h-20 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border-2 border-primary/40 bg-card p-3 text-left text-foreground outline-hidden transition-colors hover:border-primary hover:bg-secondary/50 focus-visible:ring-3 focus-visible:ring-ring"
       >
-        <PersonPortrait name={person.full_name} photoUrl={photoUrl} className="size-14 text-base" />
+        <PersonPortrait
+          name={person.full_name}
+          photoPath={photoPath}
+          className="size-14 text-base"
+        />
         <span className="min-w-0">
           <span className="block text-sm">{relation}</span>
           <span className="block text-lg font-semibold leading-tight">{person.full_name}</span>

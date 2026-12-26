@@ -11,6 +11,7 @@ import {
   PencilLine,
 } from "lucide-react";
 import { toast } from "sonner";
+import { PrivateImage } from "@/components/private-file";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import type { MemoryData } from "@/components/memory-media";
@@ -102,9 +103,9 @@ export function PersonProfile({
   const title = useRef<HTMLHeadingElement>(null);
   const shownId = useRef(person.id);
   const [photoOpen, setPhotoOpen] = useState(false);
-  const { people, personPhotos: photoUrls } = data;
+  const { people, personPhotos: photoPaths } = data;
   const { data: lookups = noLookups } = useHeritageLookups();
-  const photoUrl = photoUrls[person.id] ?? null;
+  const photoPath = photoPaths[person.id] ?? null;
   // Going on to a relative starts at the top of their profile, not where the last one was left.
   useEffect(() => {
     if (shownId.current === person.id) return;
@@ -181,7 +182,7 @@ export function PersonProfile({
       >
         <div className="border-b border-border bg-secondary/40 px-5 pb-6 pt-12 sm:px-7">
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
-            {photoUrl ? (
+            {photoPath ? (
               <button
                 type="button"
                 onClick={() => setPhotoOpen((open) => !open)}
@@ -191,12 +192,16 @@ export function PersonProfile({
               >
                 <PersonPortrait
                   name={person.full_name}
-                  photoUrl={photoUrl}
+                  photoPath={photoPath}
                   className="size-20 text-xl"
                 />
               </button>
             ) : (
-              <PersonPortrait name={person.full_name} photoUrl={null} className="size-20 text-xl" />
+              <PersonPortrait
+                name={person.full_name}
+                photoPath={null}
+                className="size-20 text-xl"
+              />
             )}
             <div className="min-w-0">
               <SheetTitle
@@ -212,9 +217,9 @@ export function PersonProfile({
               </SheetDescription>
             </div>
           </div>
-          {photoOpen && photoUrl && (
-            <img
-              src={photoUrl}
+          {photoOpen && photoPath && (
+            <PrivateImage
+              path={photoPath}
               alt={`Photo of ${person.full_name}`}
               className="mt-5 max-h-[60vh] w-full rounded-2xl object-contain"
             />
@@ -240,7 +245,7 @@ export function PersonProfile({
                 onClick={() => fileInput.current?.click()}
               >
                 {savePhoto.isPending ? <LoaderCircle className="animate-spin" /> : <Camera />}
-                {savePhoto.isPending ? "Saving photo…" : photoUrl ? "Change photo" : "Add a photo"}
+                {savePhoto.isPending ? "Saving photo…" : photoPath ? "Change photo" : "Add a photo"}
               </Button>
               <Button variant="outline" className="h-11 rounded-xl" onClick={onEdit}>
                 <PencilLine /> Edit details
@@ -323,7 +328,7 @@ export function PersonProfile({
                             >
                               <PersonPortrait
                                 name={relative.full_name}
-                                photoUrl={photoUrls[relative.id] ?? null}
+                                photoPath={photoPaths[relative.id] ?? null}
                                 className="size-10"
                               />
                               <span className="min-w-0">

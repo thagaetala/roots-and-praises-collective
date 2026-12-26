@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { DocumentLink, MemoryPhoto, OralHistoryCard } from "@/components/memory-media";
 import { PersonChips } from "@/components/person-chips";
+import { PrivateAudio, PrivateDocument } from "@/components/private-file";
 import { Button } from "@/components/ui/button";
 import type { DialogRequest } from "@/components/workspace/workspace-dialog";
 import { PageHeading } from "@/components/workspace/shared";
@@ -212,7 +213,7 @@ function MemoryCard({
   const album = data.albums.find((candidate) => candidate.id === item.album_id);
   const history = data.histories.find((candidate) => candidate.media_id === item.id);
   const storyteller = history?.storyteller_person_id;
-  const chips = { photoUrls: data.personPhotos, onOpenPerson };
+  const chips = { photoPaths: data.personPhotos, onOpenPerson };
   const name = item.caption || history?.title || memoryTitle(item);
   const date = formatHeritageDate(eventDateOf(item));
   return (
@@ -257,24 +258,16 @@ function MemoryCard({
           people={pickPeople(data.people, item.person_ids)}
           {...chips}
         />
-        {item.media_type === "audio" && item.signedUrl && (
-          <audio
-            controls
-            preload="none"
-            src={item.signedUrl}
-            className="mt-3 w-full"
-            aria-label={`Play ${name}`}
-          />
+        {item.media_type === "audio" && (
+          <PrivateAudio path={item.web_storage_path} className="mt-3" label={`Play ${name}`} />
         )}
-        {item.media_type === "document" && item.signedUrl && (
-          <a
-            href={item.signedUrl}
-            target="_blank"
-            rel="noreferrer"
+        {item.media_type === "document" && (
+          <PrivateDocument
+            path={item.web_storage_path}
             className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-primary"
           >
             Open family document <ArrowRight className="size-4" />
-          </a>
+          </PrivateDocument>
         )}
       </div>
     </article>

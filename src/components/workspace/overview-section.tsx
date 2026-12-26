@@ -12,6 +12,7 @@ import {
   Plus,
   UsersRound,
 } from "lucide-react";
+import { PrivateImage } from "@/components/private-file";
 import { Button } from "@/components/ui/button";
 import type { DialogRequest } from "@/components/workspace/workspace-dialog";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
@@ -82,7 +83,7 @@ export function OverviewSection({
         <div className="absolute -right-10 -top-32 size-72 rounded-full border border-primary-foreground/10" />
         <div className="absolute -right-2 -top-20 size-52 rounded-full border border-primary-foreground/10" />
         <div
-          className={`relative grid grid-cols-1 gap-6 ${data.coverUrl ? "sm:grid-cols-[minmax(0,1fr)_minmax(230px,300px)]" : ""}`}
+          className={`relative grid grid-cols-1 gap-6 ${data.family.cover_storage_path ? "sm:grid-cols-[minmax(0,1fr)_minmax(230px,300px)]" : ""}`}
         >
           <div className="flex min-w-0 flex-col justify-between gap-6">
             <div className="min-w-0 wrap-anywhere">
@@ -122,14 +123,11 @@ export function OverviewSection({
               )}
             </div>
           </div>
-          {data.coverUrl && (
+          {data.family.cover_storage_path && (
             <div className="overflow-hidden rounded-2xl border border-primary-foreground/15 sm:min-h-64">
-              <img
-                src={data.coverUrl}
+              <PrivateImage
+                path={data.family.cover_storage_path}
                 alt={`Cover photograph for the ${data.family.surname} family`}
-                width={640}
-                height={420}
-                fetchPriority="high"
                 className="h-48 w-full object-cover sm:h-full sm:min-h-64"
               />
             </div>

@@ -176,6 +176,20 @@
       "when": 1798277545202,
       "tag": "0024_require_active_family_owners",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798280241478,
+      "tag": "0025_close_access_and_history_gaps",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798280287503,
+      "tag": "0026_refuse_shareable_file_links",
+      "breakpoints": true
     }
   ]
 }

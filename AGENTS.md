@@ -36,6 +36,7 @@ use the editor.
 - Save a record together with its links or tags through a security-invoker database function, so neither can exist alone and row-level security still decides.
 - Do not read or write columns and tables marked DEPRECATED in the database; they and the `bridge_*` triggers exist only for the previously published app and are to be dropped after the updated app is published.
 - Read family records through `src/hooks/use-family-workspace.ts`, one query per kind of record, and have each edit refresh only the kinds it changed, because reloading a whole family is slow on mobile data.
-- Get private file links only through `useSignedFiles`, which signs every needed path together and keeps existing links, never one request per file.
+- Open private files only through `src/components/private-file.tsx` and `usePrivateFile`, which fetch each file with the signed-in person's own access; never create signed links (the database refuses them), because they keep working after a role is removed.
+- Protect stamped fields (`created_at`, invitation acceptance, media file paths) with triggers on new tables too, because access policies cannot stop a permitted editor from rewriting them.
 - Store files only through `src/lib/heritage-files.ts`, which shrinks large photos and removes the files when their record is not saved.
 - Run destructive family/account cleanup through authenticated server functions and service-only RPCs, never client row deletion; guard ownership and cleanup state in the database so concurrent requests cannot bypass them.

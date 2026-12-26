@@ -1,5 +1,4 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSignedFiles } from "@/hooks/use-signed-files";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { toFamilyLinks, type Clan, type FamilyLink, type Person } from "@/lib/heritage-data";
@@ -263,9 +262,9 @@ export function useAccount(userId: string) {
 
 export type FamilyWorkspace = {
   family: Family;
-  coverUrl: string | null;
   role: FamilyRole;
   people: Person[];
+  /** Where each person's photo is stored, by person. */
   personPhotos: Record<string, string>;
   roles: FamilyRecords["collaborators"];
   relationships: FamilyLink[];
@@ -274,18 +273,15 @@ export type FamilyWorkspace = {
   clans: FamilyRecords["clans"];
   poetry: FamilyRecords["poetry"];
   albums: FamilyRecords["albums"];
-  media: (FamilyRecords["media"][number] & {
-    signedUrl: string | null;
-    thumbUrl: string | null;
-  })[];
+  media: FamilyRecords["media"];
   histories: FamilyRecords["histories"];
   events: FamilyRecords["events"];
   stories: FamilyRecords["stories"];
   invites: FamilyRecords["invites"];
-  memberProfiles: (Profile & { avatarUrl: string | null })[];
+  memberProfiles: Profile[];
 };
 
-/** One family's records with links to their files; `data` stays null until all of it is there. */
+/** One family's records; `data` stays null until all of them are there. */
 export function useFamilyWorkspace(family: Family | undefined, userId: string) {
   const familyId = family?.id ?? "";
   const people = useFamilyResource(familyId, "people");
@@ -315,24 +311,9 @@ export function useFamilyWorkspace(family: Family | undefined, userId: string) {
     invites,
   ];
 
-  const memberProfiles = (collaborators.data ?? []).flatMap(({ profiles }) => profiles ?? []);
-  // Wait for every part, so all files are asked for in one request.
-  const files = useSignedFiles(
-    familyId,
-    parts.every((part) => part.data)
-      ? [
-          family?.cover_storage_path,
-          ...(media.data ?? []).flatMap((item) => [item.thumb_storage_path, item.web_storage_path]),
-          ...(people.data ?? []).map((person) => person.avatar_storage_path),
-          ...memberProfiles.map((member) => member.avatar_storage_path),
-        ]
-      : [],
-  );
-
   let data: FamilyWorkspace | null = null;
   if (
     family &&
-    files.ready &&
     people.data &&
     collaborators.data &&
     parentLinks.data &&
@@ -349,14 +330,12 @@ export function useFamilyWorkspace(family: Family | undefined, userId: string) {
     const ownRole = collaborators.data.find((member) => member.user_id === userId)?.role;
     data = {
       family,
-      coverUrl: files.linkFor(family.cover_storage_path),
       role: ownRole === "owner" || ownRole === "editor" ? ownRole : "viewer",
       people: people.data,
       personPhotos: Object.fromEntries(
-        people.data.flatMap((person) => {
-          const link = files.linkFor(person.avatar_storage_path);
-          return link ? [[person.id, link]] : [];
-        }),
+        people.data.flatMap((person) =>
+          person.avatar_storage_path ? [[person.id, person.avatar_storage_path]] : [],
+        ),
       ),
       roles: collaborators.data,
       relationships: toFamilyLinks(parentLinks.data, unions.data),
@@ -365,19 +344,12 @@ export function useFamilyWorkspace(family: Family | undefined, userId: string) {
       clans: clans.data,
       poetry: poetry.data,
       albums: albums.data,
-      media: media.data.map((item) => ({
-        ...item,
-        signedUrl: files.linkFor(item.web_storage_path),
-        thumbUrl: files.linkFor(item.thumb_storage_path),
-      })),
+      media: media.data,
       histories: histories.data,
       events: events.data,
       stories: stories.data,
       invites: invites.data,
-      memberProfiles: memberProfiles.map((member) => ({
-        ...member,
-        avatarUrl: files.linkFor(member.avatar_storage_path),
-      })),
+      memberProfiles: collaborators.data.flatMap(({ profiles }) => profiles ?? []),
     };
   }
   return {

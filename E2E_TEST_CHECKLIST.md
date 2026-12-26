@@ -401,3 +401,14 @@ Run `npm test -- --maxWorkers=2 && npm run lint && npm run build`, sequentially.
 | 1,000 | 6.82 ms | 0.30 ms | None | 10 |
 
 Three further fresh scale runs passed all four cases. The 1,000-person layout medians ranged from 6.38 to 6.96 ms; the two-relative-query medians ranged from 0.29 to 0.31 ms. These measurements describe this sandbox, not a guarantee for other hardware or every possible family structure. No production code, live data, auth settings or database schema changed. **FAM-02 remains Partial**: the real-inbox procedure above has been documented, not executed.
+
+## Access and history protection — 2026-12-26
+
+Checked against Lovable Cloud with two temporary accounts in a temporary family:
+
+- **Private files:** Owner and Editor requests for shareable links were refused. Signed-in downloads worked, and a fresh request was refused as soon as the role was removed. A request repeated at exactly the same address by the same sign-in could still be answered from the network's saved copy, so a file someone already opened can't be taken back.
+- **Removed creator:** After another Owner removed the family's creator, the family, people, stories and files were all hidden from them.
+- **Invitations:** One made by a removed Owner was refused; one from a current Owner worked. Owners could not mark an invitation accepted.
+- **Editor uploads:** An unused upload could be deleted. A file used by a memory could not be deleted, moved, replaced or repointed.
+- **Saved dates:** Backdating a story on adding or editing it had no effect.
+- **Old published version:** It relied on shareable links, so its photos and recordings stay hidden until the updated app is published.

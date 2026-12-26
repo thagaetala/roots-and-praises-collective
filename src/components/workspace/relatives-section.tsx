@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { CollaboratorControls, RevokeInviteButton } from "@/components/collaborator-controls";
+import { PrivateImage } from "@/components/private-file";
 import { Button } from "@/components/ui/button";
 import { FamilyPrivacyControls, GiveOwnershipControl } from "@/components/privacy-controls";
 import type { DialogRequest } from "@/components/workspace/workspace-dialog";
@@ -110,12 +111,11 @@ export function RelativesSection({
                 <div key={member.id} className="py-4">
                   <div className="flex items-center gap-3">
                     <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-sm font-semibold text-secondary-foreground">
-                      {memberProfile?.avatarUrl ? (
-                        <img
-                          src={memberProfile.avatarUrl}
+                      {memberProfile?.avatar_storage_path ? (
+                        <PrivateImage
+                          path={memberProfile.avatar_storage_path}
                           alt=""
-                          width={40}
-                          height={40}
+                          fallback={memberProfile.display_name.slice(0, 1).toUpperCase() || "R"}
                           className="size-full object-cover"
                         />
                       ) : (
@@ -196,6 +196,9 @@ export function RelativesSection({
                   <InviteCard
                     key={invite.id}
                     invite={invite}
+                    senderIsOwner={data.roles.some(
+                      (member) => member.user_id === invite.created_by && member.role === "owner",
+                    )}
                     canManage={permissions.canManageCollaborators}
                     onRevoked={() =>
                       update("invites", (invites) =>
@@ -301,17 +304,26 @@ function ChangeHistory({ data }: { data: FamilyWorkspace }) {
 
 function InviteCard({
   invite,
+  senderIsOwner,
   canManage,
   onRevoked,
   onStale,
 }: {
   invite: FamilyWorkspace["invites"][number];
+  /** An invitation stops working once the person who made it is no longer an Owner. */
+  senderIsOwner: boolean;
   canManage: boolean;
   onRevoked: () => void;
   onStale: () => void;
 }) {
   const expired = new Date(invite.expires_at).getTime() <= Date.now() && !invite.accepted_at;
-  const status = invite.accepted_at ? "Accepted" : expired ? "Expired" : "Waiting to be accepted";
+  const status = invite.accepted_at
+    ? "Accepted"
+    : expired
+      ? "Expired"
+      : senderIsOwner
+        ? "Waiting to be accepted"
+        : "No longer works, because its sender isn't an Owner now";
   const copy = async () => {
     const url = `${window.location.origin}/invite/${invite.token}`;
     try {
@@ -339,14 +351,16 @@ function InviteCard({
       </p>
       {!invite.accepted_at && !expired && (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void copy()}
-            className="h-11 rounded-lg"
-          >
-            <Copy /> Copy invitation link
-          </Button>
+          {senderIsOwner && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void copy()}
+              className="h-11 rounded-lg"
+            >
+              <Copy /> Copy invitation link
+            </Button>
+          )}
           {canManage && (
             <RevokeInviteButton invite={invite} onRevoked={onRevoked} onStale={onStale} />
           )}

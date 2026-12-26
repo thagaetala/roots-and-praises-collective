@@ -52,7 +52,7 @@ export function TimelineSection({
               <PersonChips
                 label="Who was part of it"
                 people={item.people}
-                photoUrls={data.personPhotos}
+                photoPaths={data.personPhotos}
                 onOpenPerson={onOpenPerson}
               />
             </article>

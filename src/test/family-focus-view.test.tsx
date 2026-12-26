@@ -52,7 +52,7 @@ const view = (id: string, editable = true) => (
     people={people}
     parentLinks={links}
     graph={buildFamilyGraph(people, links, unions)}
-    photoUrls={{}}
+    photoPaths={{}}
     generation="Generation 2 of 3"
     editable={editable}
     {...handlers}

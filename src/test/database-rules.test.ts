@@ -26,6 +26,10 @@ const platform = `
     AS $$ SELECT COALESCE(NULLIF(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
   CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE
     AS $$ SELECT (auth.jwt() ->> 'sub')::uuid $$;
+  CREATE FUNCTION storage.operation() RETURNS text LANGUAGE sql STABLE
+    AS $$ SELECT current_setting('storage.operation', true) $$;
+  CREATE FUNCTION storage.allow_any_operation(text[]) RETURNS boolean LANGUAGE sql STABLE
+    AS $$ SELECT storage.operation() = ANY ($1) $$;
   GRANT USAGE ON SCHEMA auth, storage, public TO anon, authenticated, service_role;
 `;
 
@@ -1094,6 +1098,137 @@ describe("family record rules in the database", () => {
           ])
         ).rows,
       ).toEqual(before.rows);
+    });
+  });
+
+  describe("access that ends with a role", () => {
+    const space = "cccccccc-0000-4000-8000-000000000003";
+    const asPlatform = async (sql: string, values: unknown[] = []) => {
+      await db.exec("RESET ROLE");
+      return db.query<{ id: string }>(sql, values);
+    };
+    const invite = async (sender: string) => {
+      await signInAs(sender);
+      const { rows } = await db.query<{ id: string; token: string }>(
+        "INSERT INTO family_invites (family_id, created_by, role) VALUES ($1, $2, 'viewer') RETURNING id, token",
+        [space, sender],
+      );
+      return rows[0] ?? { id: "", token: "" };
+    };
+    const accept = async (token: string) => {
+      await signInAs(outsider);
+      return db.query("SELECT role FROM accept_family_invite($1)", [token]);
+    };
+
+    beforeAll(async () => {
+      await asPlatform("INSERT INTO families (id, created_by, surname) VALUES ($1, $2, 'Ends')", [
+        space,
+        owner,
+      ]);
+      await asPlatform(
+        "INSERT INTO family_roles (family_id, user_id, role) VALUES ($1, $2, 'owner'), ($1, $3, 'editor'), ($1, $4, 'owner')",
+        [space, owner, editor, viewer],
+      );
+      await db.exec(`ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON storage.objects TO authenticated;`);
+    });
+    afterAll(async () => {
+      await asPlatform("DELETE FROM storage.objects WHERE name LIKE $1", [`${space}/%`]);
+      await db.exec("ALTER TABLE storage.objects DISABLE ROW LEVEL SECURITY");
+      await db.query("SELECT finish_family_deletion($1, $2, 'Ends')", [space, viewer]);
+    });
+
+    it("lets an Editor delete only an unused upload, and never swap a memory's file", async () => {
+      const used = `${space}/used.webp`;
+      const unused = `${space}/unused.webp`;
+      await asPlatform(
+        "INSERT INTO storage.objects (bucket_id, name, owner) SELECT 'heritage-media', unnest($1::text[]), $2",
+        [[used, unused], editor],
+      );
+      await signInAs(editor);
+      await db.query(
+        "INSERT INTO media (family_id, uploaded_by, media_type, web_storage_path) VALUES ($1, $2, 'photo', $3)",
+        [space, editor, used],
+      );
+      const { rows } = await db.query(
+        "UPDATE media SET web_storage_path = $1, storage_path = $1 WHERE family_id = $2 RETURNING web_storage_path",
+        [unused, space],
+      );
+      expect(rows).toEqual([{ web_storage_path: used }]);
+      await db.query("UPDATE storage.objects SET name = $1 WHERE name = $2", [
+        `${space}/moved.webp`,
+        used,
+      ]);
+      await db.query("DELETE FROM storage.objects WHERE name = ANY ($1)", [[used, unused]]);
+      const kept = await db.query("SELECT name FROM storage.objects WHERE name LIKE $1", [
+        `${space}/%`,
+      ]);
+      expect(kept.rows).toEqual([{ name: used }]);
+    });
+
+    it("never hands out a shareable file link, even to an Owner", async () => {
+      await signInAs(owner);
+      const visible = () => count("storage.objects WHERE name LIKE $1", [`${space}/%`]);
+      expect(await visible()).toBe(1);
+      for (const operation of ["storage.object.sign", "storage.object.sign_many"]) {
+        await db.query("SELECT set_config('storage.operation', $1, false)", [operation]);
+        expect(await visible()).toBe(0);
+      }
+      await db.query("SELECT set_config('storage.operation', '', false)");
+    });
+
+    it("lets only the invited relative mark an invitation accepted", async () => {
+      const { id } = await invite(owner);
+      await expect(
+        db.query("UPDATE family_invites SET accepted_at = now(), accepted_by = $1 WHERE id = $2", [
+          outsider,
+          id,
+        ]),
+      ).rejects.toThrow("Only the invited relative");
+      await expect(
+        db.query(
+          "INSERT INTO family_invites (family_id, created_by, role, accepted_at) VALUES ($1, $2, 'viewer', now())",
+          [space, owner],
+        ),
+      ).rejects.toThrow("Only the invited relative");
+    });
+
+    it("keeps the time a story was added out of an Editor's hands", async () => {
+      await signInAs(editor);
+      const isRecent = "created_at > now() - interval '1 minute' AS recent";
+      const added = await db.query<{ id: string; recent: boolean }>(
+        `INSERT INTO family_stories (family_id, created_by, title, story_content, created_at)
+         VALUES ($1, $2, 'Old', 'Old', '2001-01-01') RETURNING id, ${isRecent}`,
+        [space, editor],
+      );
+      expect(added.rows[0]?.recent).toBe(true);
+      const changed = await db.query(
+        `UPDATE family_stories SET created_at = '2001-01-01' WHERE id = $1 RETURNING ${isRecent}`,
+        [added.rows[0]?.id],
+      );
+      expect(changed.rows).toEqual([{ recent: true }]);
+    });
+
+    it("ends a removed creator's access and the invitations they made", async () => {
+      const old = await invite(owner);
+      const current = await invite(viewer);
+      await db.query("DELETE FROM family_roles WHERE family_id = $1 AND user_id = $2", [
+        space,
+        owner,
+      ]);
+      await signInAs(owner);
+      for (const table of ["family_stories", "media", "storage.objects"])
+        expect(
+          await count(
+            table === "storage.objects"
+              ? "storage.objects WHERE split_part(name, '/', 1) = $1"
+              : `${table} WHERE family_id::text = $1`,
+            [space],
+          ),
+        ).toBe(0);
+      expect(await count("families WHERE id = $1", [space])).toBe(0);
+      await expect(accept(old.token)).rejects.toThrow("sender is not an Owner");
+      expect((await accept(current.token)).rows).toEqual([{ role: "viewer" }]);
     });
   });
 
