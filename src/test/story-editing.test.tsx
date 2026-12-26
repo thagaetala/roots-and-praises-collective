@@ -58,9 +58,7 @@ describe("saved story controls", () => {
     const data = { family: { id: "family" }, stories: [story] } as unknown as FamilyWorkspace;
     wrap(<StoriesSection data={data} permissions={permissionsFor(role)} onOpen={vi.fn()} />);
     expect(screen.getByText("AI-assisted draft · Review with your family")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /^Edit story$/ }) !== null).toBe(
-      role !== "viewer",
-    );
+    expect(screen.queryByRole("button", { name: /^Edit story$/ }) !== null).toBe(role !== "viewer");
     expect(screen.queryByRole("button", { name: "Delete story: Our roots" }) !== null).toBe(
       role === "owner",
     );

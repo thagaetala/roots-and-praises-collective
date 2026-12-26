@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { permissionsFor, type FamilyRole } from "@/lib/heritage-permissions";
 import {
   TREE_COLUMN_WIDTH,
   arrangeFamilyTree,
@@ -593,4 +594,172 @@ describe("non-blocking similar people warning", () => {
     );
     expect(findSimilarPeople({ full_name: "", surname: "Thobejane" }, [me])).toEqual([]);
   });
+});
+
+// Additional edge cases use only one-way parent links and first-class partnerships.
+describe("genealogy edge cases across marriages and generations", () => {
+  const link = (
+    parent_person_id: string,
+    child_person_id: string,
+    parentage_type_code = "biological",
+  ) => ({
+    id: `${parent_person_id}>${child_person_id}`,
+    parent_person_id,
+    child_person_id,
+    parentage_type_code,
+  });
+  it("keeps three marriages, full siblings and half siblings independent in both directions", () => {
+    const people = ["father", "first", "second", "third", "a", "b", "c", "d"].map((id) => ({ id }));
+    const unions = ["first", "second", "third"].map((spouse) => ({
+      union_partners: [{ person_id: "father" }, { person_id: spouse }],
+    }));
+    const links = [
+      link("father", "a"),
+      link("first", "a"),
+      link("father", "b"),
+      link("first", "b"),
+      link("father", "c"),
+      link("second", "c"),
+      link("father", "d"),
+      link("third", "d"),
+    ];
+    expect(getRelatives("father", people, links, unions).partners.map(({ id }) => id)).toEqual([
+      "first",
+      "second",
+      "third",
+    ]);
+    expect(getRelatives("a", people, links, unions).siblingKinds).toEqual({
+      b: "full",
+      c: "half",
+      d: "half",
+    });
+    expect(getRelatives("c", people, links, unions).siblingKinds).toEqual({
+      a: "half",
+      b: "half",
+      d: "half",
+    });
+    expect(getRelatives("first", people, links, unions).children.map(({ id }) => id)).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(getRelatives("a", people, links, unions).partners).toEqual([]);
+  });
+  it.each(["adoptive", "step", "foster"])(
+    "preserves %s family links without inventing biological half-siblings",
+    (kind) => {
+      const people = ["carer", "biological", "child", "other"].map((id) => ({ id }));
+      const links = [
+        link("carer", "child", kind),
+        link("biological", "child"),
+        link("carer", "other", kind),
+      ];
+      expect(getRelatives("child", people, links).parents.map(({ id }) => id)).toEqual([
+        "carer",
+        "biological",
+      ]);
+      expect(getRelatives("carer", people, links).children.map(({ id }) => id)).toEqual([
+        "child",
+        "other",
+      ]);
+      expect(getRelatives("child", people, links).siblingKinds).toEqual({ other: "shared_parent" });
+      expect(getRelatives("other", people, links).siblingKinds).toEqual({ child: "shared_parent" });
+    },
+  );
+  it("deduplicates repeated links and marriages, and ignores self-links", () => {
+    const people = ["parent", "child", "partner"].map((id) => ({ id }));
+    const links = [link("parent", "child"), link("parent", "child"), link("child", "child")];
+    const unions = [
+      {
+        union_partners: [
+          { person_id: "parent" },
+          { person_id: "partner" },
+          { person_id: "parent" },
+        ],
+      },
+    ];
+    const relatives = getRelatives("parent", people, links, [...unions, ...unions]);
+    expect(relatives.children).toEqual([{ id: "child" }]);
+    expect(relatives.partners).toEqual([{ id: "partner" }]);
+    expect(getRelatives("child", people, links).parents).toEqual([{ id: "parent" }]);
+    expect(getRelatives("child", people, links).siblings).toEqual([]);
+  });
+  it("rejects cycles over five generations while allowing an unrelated branch and unchanged edits", () => {
+    const people = Array.from({ length: 5 }, (_, index) => ({ id: `g${index}` }));
+    const ancestry = people.slice(1).map((person, index) => link(`g${index}`, person.id));
+    expect(getGenerationDepth(people, ancestry)).toBe(4);
+    expect(wouldCreateAncestryCycle("g4", "g0", ancestry)).toBe(true);
+    expect(wouldCreateAncestryCycle("g4", "g2", ancestry)).toBe(true);
+    expect(wouldCreateAncestryCycle("unrelated", "g0", ancestry)).toBe(false);
+    expect(wouldCreateAncestryCycle("g2", "g3", ancestry, "g2>g3")).toBe(false);
+    const broken = [...ancestry, link("g4", "g1")];
+    expect(wouldCreateAncestryCycle("unrelated", "g1", broken)).toBe(false);
+    const tree = arrangeFamilyTree(people, broken, []);
+    expect(tree.positions.size).toBe(5);
+    expect(
+      [...tree.positions.values()].every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y)),
+    ).toBe(true);
+    expect(new Set([...tree.positions.values()].map(({ x, y }) => `${x}:${y}`)).size).toBe(5);
+  });
+});
+
+describe("approximate chronology and duplicate matching edge cases", () => {
+  it.each([
+    ["year", 1934, "1934"],
+    ["decade", 1930, "1930s"],
+    ["circa", 1942, "c. 1942"],
+    ["unknown", null, ""],
+  ] as const)(
+    "preserves %s dates without inventing a birthday or age",
+    (precision, year, label) => {
+      const date = { year, month: null, day: null, precision };
+      expect(formatHeritageDate(date)).toBe(label);
+      expect(readDateDraft(toDateDraft(date))).toEqual({ date });
+      expect(yearsBetween(date, dateOf("2026-12-26"))).toBeNull();
+    },
+  );
+  it("returns every similar record without merging or mutating people", () => {
+    const people = [
+      { id: "one", full_name: "Naledi Mokoena", surname: "Mokoena" },
+      { id: "two", full_name: "NALEDI MOKOENA", surname: "Mokoena" },
+      { id: "other", full_name: "Sipho Mokoena", surname: "Mokoena" },
+    ];
+    const before = JSON.stringify(people);
+    const matches = findSimilarPeople(
+      { full_name: "  Naledi-Mokoena ", surname: "Mokoena" },
+      people,
+    );
+    expect(matches.map(({ id }) => id)).toEqual(["one", "two"]);
+    expect(matches[0]).toBe(people[0]);
+    expect(matches[1]).toBe(people[1]);
+    expect(JSON.stringify(people)).toBe(before);
+    expect(findSimilarPeople({ full_name: "...", surname: "Mokoena" }, people)).toEqual([]);
+    expect(findSimilarPeople({ full_name: "Naledi Mokoena", surname: "Mokoena" }, [])).toEqual([]);
+  });
+});
+
+describe("genealogy role-permission boundaries", () => {
+  it.each([
+    ["owner", true, true],
+    ["editor", true, false],
+    ["viewer", false, false],
+  ] as const)(
+    "keeps %s genealogy reads separate from edits and Owner-only deletion",
+    (role, canEdit, ownerOnly) => {
+      expect(permissionsFor(role)).toEqual({
+        canRead: true,
+        canEdit,
+        canManageCollaborators: ownerOnly,
+        canDelete: ownerOnly,
+      });
+    },
+  );
+  it.each(["Owner", "OWNER", "editor ", "admin", "", null, undefined])(
+    "does not grant write or Owner privileges to malformed role %j",
+    (role) => {
+      const permissions = permissionsFor(role as unknown as FamilyRole);
+      expect(permissions.canEdit).toBe(false);
+      expect(permissions.canDelete).toBe(false);
+      expect(permissions.canManageCollaborators).toBe(false);
+    },
+  );
 });

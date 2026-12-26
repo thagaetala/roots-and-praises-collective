@@ -36,6 +36,7 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 - [ ] **FAM-02 — Create the Owner account.** Enter the Owner's display name, real test email, and a password of at least eight characters; choose **Create my account**. Complete email confirmation if requested, then sign in.  
   **Expected:** Authentication succeeds without an unexpected error and the family workspace or initial family-creation form opens.  
   **Result (2026-12-18):** Partial — existing Owner account signed in; a fresh sign-up with email confirmation was not repeated
+  **Required next verification:** Follow [FAM-02 fresh email-confirmed Owner sign-up](#fam-02-fresh-email-confirmed-owner-sign-up). Instructions added on 2026-12-26; this item is not marked Pass until a tester completes the real inbox confirmation.
 
 - [x] **FAM-03 — Create the family space.** Complete **Family surname or name**, **Your name in the family story**, and, for story coverage, **Your birth date**, **Home village or place**, **A family saying or motto**, and **A note about your family**. Choose **Create our family space**.
   **Expected:** The new family opens without a full-page error; the supplied family name and details are visible, and the Owner's named person appears in the family records/tree.  
@@ -340,3 +341,63 @@ A temporary family was created through the signed-in Owner account. Its real fam
 - **Account deletion:** The real Owner account's attempted deletion was correctly blocked because it is a sole Owner. No real account was deleted. An isolated Postgres test covers ownership handover, allowed account deletion, anonymous attribution on retained stories, and preservation of the shared family.
 - **Editor/Viewer restrictions:** Automated UI and Postgres tests verify hidden activity/archive/deletion controls, unreadable Owner-only activity, and refusal of privileged cleanup calls. These roles were not separately signed into in the browser this time.
 - **Limits:** Browser checks used Chromium, not physical phones or Safari. These are data-rights controls, not a legal certification of POPIA compliance.
+
+## FAM-02 fresh email-confirmed Owner sign-up
+
+**Status: Not run — FAM-02 remains Partial.** Automated sign-in as an existing account, a seeded profile, a mocked confirmation response, an admin-confirmed account, or a Google sign-in does not close this check. These instructions require a real email address the tester controls and the actual confirmation email. They do not change auth settings or database rows.
+
+### Manual run: desktop, then phone
+
+1. Record the tested URL, commit, date and browser. Use the published app for a release sign-off. Start a fresh private browser window with no Heritage Roots session; use an email address never registered in this app. Keep the password outside this report.
+2. Open `/auth`, choose **Create an account**, and enter **Your name**, **Email address**, and **Password** (at least eight characters). Choose **Create my account** once.
+3. Expect the status **Your account is ready. Please check your email to confirm it, then sign in.** and the sign-in form. If a session opens immediately, record that email confirmation was not required; do not mark the email-confirmed variant Pass. Do not switch off confirmation to make this check pass.
+4. Check the real inbox (and spam folder) for the email. Open its confirmation link in the same private browser. Record receipt and successful confirmation, but never copy the link, token or full callback URL into this checklist or a screenshot. If it expires or does not arrive, record the actual issue and leave FAM-02 Blocked/Partial.
+5. Return to `/auth` if needed. Enter the same email/password and choose **Sign in to your family space**. Expect the initial family screen, headed **The best stories start with a name.**, or the workspace if the confirmed flow already opened it. Do not accept a profile loaded under an older account as evidence.
+6. Create a unique, non-sensitive test family through **Create our family space**. Open **My profile**: the new display name must match. Open **Relatives**: the new account must be its **Owner**. This proves a confirmed new account has a usable profile and Owner role, not just a successful email link.
+7. Reload, sign out, then sign back in. The same family, profile and Owner role must remain. Repeat the sign-in/reload portion in a fresh phone-sized browser at 375×812. A full independent phone sign-up needs a second unused email address and another real confirmation link.
+8. Record each result and retain only sanitized screenshots. Delete only the test family through the guarded **Delete family space** workflow. Delete the test account through **Delete my account** only after it owns no other family, and only if the tester intends to remove it.
+
+### Optional Python Playwright assistance (real inbox still required)
+
+Use Python Playwright with headless Chromium, `viewport={"width": 1280, "height": 1800}` (375×812 for the phone portion) and a fresh `browser.new_context()`. Do **not** restore an existing account session or use admin APIs. Supply the test name/email/password from environment variables inside the script; never print their values. Only run against the app origin the tester selected.
+
+- Open `/auth`; wait for `get_by_role("button", name="Create an account", exact=True)` to be visible before clicking it.
+- Fill `get_by_label("Your name", exact=True)`, `get_by_label("Email address", exact=True)` and `get_by_label("Password", exact=True)`. Click `get_by_role("button", name="Create my account", exact=True)`.
+- Use `await expect(page.get_by_role("status")).to_have_text("Your account is ready. Please check your email to confirm it, then sign in.")`. Missing email-confirmation notice is a recorded failure/unsupported test variant, not a reason to weaken the assertion.
+- Keep that context alive while the tester retrieves the actual confirmation link. Read it privately from an environment variable or terminal prompt and navigate to it in **the same context**. Do not log the callback URL, save the session state to the repo, or take a screenshot while the URL contains confirmation tokens. No automated mailbox integration is assumed.
+- Return to `/auth`, fill the sign-in labels above, and click `get_by_role("button", name="Sign in to your family space", exact=True)`. Use `await expect(page.get_by_role("heading", name="The best stories start with a name.", exact=True)).to_be_visible()` for a fresh account with no family.
+- Complete FAM-03/FAM-04 with that new account, then `page.reload()` and await the same visible family/profile evidence. For screenshots or failure reports, wait until navigation is on `/app` without auth tokens; redact the email. On failure capture a sanitized ARIA snapshot and re-raise the error. Never use fixed sleeps, `networkidle`, mocked confirmation responses or direct database writes.
+
+### Sign-off record
+
+- Tester/date/commit/URL: not supplied
+- Fresh email used (masked): not supplied
+- Actual confirmation email received and link completed: not verified
+- Confirmed sign-in opens the app: not verified
+- Correct new profile and Owner role: not verified
+- Reload and fresh phone sign-in: not verified
+- Test family/account cleanup and sanitized evidence: not verified
+- **FAM-02 final result: Partial until the evidence above is recorded.** Only then tick FAM-02 and update the family flow and release sign-off. Do not erase the earlier partial run.
+
+## Deterministic genealogy scale regression
+
+`src/test/family-tree-scale.test.ts` creates only synthetic in-memory people: 10, 100, 500 and 1,000 nodes over ten generations. The 10-person case is a ten-generation chain; it cannot also have unrelated same-generation spouses with only ten nodes. The larger cases include multiple marriages per descendant and spouses marrying into each generation.
+
+Each case checks complete placement, ten distinct generations, finite coordinates and line points, non-overlapping **card rectangles** (not merely unique coordinates), exact descendant levels, repeatable positions/lines and correct oldest/youngest relatives. After one warm-up, five timed samples must have a median below 200 ms for layout and below 200 ms for the pair of `getRelatives` queries. The threshold does not claim that every sample, every possible family graph, browser rendering, or physical-phone interaction takes under 200 ms. Existing tree-layout tests separately cover branch routing; these scale tests do not assert every connecting line is crossing-free.
+
+Run `npm test -- --maxWorkers=2 && npm run lint && npm run build`, sequentially. The worker cap prevents the database regression suite and performance tests from exhausting the preview's memory. For stability checks, repeat `npm test -- --maxWorkers=2 src/test/family-tree-scale.test.ts` in fresh runs; deterministic output is required, identical timing is not. These tests cannot verify inbox delivery or close FAM-02.
+
+### Automated run result — 2026-12-26
+
+- `npm test -- --maxWorkers=2`: **303/303 tests pass**, 23 test files.
+- `npm run lint`: **exit 0, zero errors**. Eight existing Fast Refresh warnings remain in production component files; none were changed in this test-only task. One pre-existing formatting error in `story-editing.test.tsx` was corrected without changing its test behaviour.
+- `npm run build`: **exit 0**, production build completed.
+
+| People | Layout median | Two relative-query median | Card overlap | Generations |
+| --- | ---: | ---: | --- | ---: |
+| 10 | 0.16 ms | 0.02 ms | None | 10 |
+| 100 | 1.39 ms | 0.13 ms | None | 10 |
+| 500 | 4.78 ms | 0.26 ms | None | 10 |
+| 1,000 | 6.82 ms | 0.30 ms | None | 10 |
+
+Three further fresh scale runs passed all four cases. The 1,000-person layout medians ranged from 6.38 to 6.96 ms; the two-relative-query medians ranged from 0.29 to 0.31 ms. These measurements describe this sandbox, not a guarantee for other hardware or every possible family structure. No production code, live data, auth settings or database schema changed. **FAM-02 remains Partial**: the real-inbox procedure above has been documented, not executed.
