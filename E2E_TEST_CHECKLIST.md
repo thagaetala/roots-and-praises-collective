@@ -248,6 +248,17 @@ Checked as a temporary Owner in a throwaway family that was removed afterwards. 
 - At 320×693: a partnership is edited from its own card; removing a partnership and a parent link keeps all 11 people and the other links; an Owner deletes one person and the rest stay. The profile does not scroll sideways.
 - A Viewer's read-only profile is covered by an automated test only.
 
+## Approximate dates and similar people — 2026-12-26
+
+Checked in throwaway families using a temporary Owner account; both test families and the uploaded recording were removed afterwards.
+
+- At 1280×1800: a 1930s ancestor saves and shows “1930s” on the profile; a circa 1942 birth saves and shows “Born c. 1942” on the tree.
+- At 320×693: adding an existing name prompts a confirmation, then saves a separate person; an exact 2015 birthday counts as a minor; an explicit Minor choice persists; switching someone back to living keeps no death date.
+- The optional calendar is interactive inside the date picker in a phone-sized dialog.
+- Year-only and undated events save; an undated one shows “Date not known”. A decade recording shows “1930s” on its memory card and oral history, including after reload.
+- No horizontal overflow in the forms checked. All 165 tests pass, including all six date precisions, ordering, minor status, non-blocking duplicate confirmation, and atomic dates with tags. Independent review found no critical or high issues.
+- Not checked on a physical phone. Existing records and published-app save signatures remain unchanged.
+
 ## Release sign-off
 
 - [ ] All four flow results are **Pass**; no required check is Failed or Blocked.

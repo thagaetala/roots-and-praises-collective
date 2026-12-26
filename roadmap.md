@@ -20,4 +20,4 @@
 - [x] Complete dated unions, optional parent-link union selection, and evidence-based full/half-sibling labels; verified with 124 tests and desktop/phone walkthroughs.
 - [x] Give partnerships their own form, put each link's details, Edit and Remove beside that relative, and count partners as one generation.
 
-- [ ] Add elder-friendly approximate dates, country-aware minor choices, and a non-blocking similar-person warning; verify saves and date displays.
+- [x] Add elder-friendly approximate dates, country-aware minor choices, and a non-blocking similar-person warning; verified saving and date displays on desktop and phone sizes.
