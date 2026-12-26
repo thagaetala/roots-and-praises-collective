@@ -40,3 +40,4 @@ use the editor.
 - Protect stamped fields (`created_at`, invitation acceptance, media file paths) with triggers on new tables too, because access policies cannot stop a permitted editor from rewriting them.
 - Store files only through `src/lib/heritage-files.ts`, which shrinks large photos and removes the files when their record is not saved.
 - Run destructive family/account cleanup through authenticated server functions and service-only RPCs, never client row deletion; guard ownership and cleanup state in the database so concurrent requests cannot bypass them.
+- Rebrand only user-facing copy, metadata and accessible names; preserve route paths, source filenames, CSS tokens, `heritage-next`, `heritage-media` and database identifiers so naming changes cannot break saved data or redirects.
