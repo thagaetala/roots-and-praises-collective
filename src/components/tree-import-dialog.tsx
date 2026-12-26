@@ -5,8 +5,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FormError, controlClass } from "@/components/form-fields";
 import { supabase } from "@/integrations/supabase/client";
-import { findImportMatches, parseTreeImportFile, type TreeImport } from "@/lib/tree-import";
+import {
+  findImportMatches,
+  parseTreeImportFile,
+  type ReplacementBlocker,
+  type TreeImport,
+} from "@/lib/tree-import";
 import { formatHeritageDate, type Person } from "@/lib/heritage-data";
+
+/** Why an import was refused, in the words the database gives when the family can act on them. */
+function importProblem(reason: unknown) {
+  const { message = "", code } = (reason ?? {}) as { message?: string; code?: string };
+  return message &&
+    (reason instanceof Error || /^(22023|23514|42501|P0001)$/.test(code ?? "")) &&
+    !/violates|permission denied|failed to fetch/i.test(message)
+    ? `${message} Nothing was imported.`
+    : "The import could not be saved. Nothing was imported; please check your connection and try again.";
+}
 
 const steps = ["Upload file", "Preview & permission", "Import & finish"];
 export function TreeImportDialog({
@@ -14,6 +29,7 @@ export function TreeImportDialog({
   familyName,
   people,
   canReplace,
+  replacementBlockers,
   onSaved,
   onClose,
 }: {
@@ -21,6 +37,8 @@ export function TreeImportDialog({
   familyName: string;
   people: Person[];
   canReplace: boolean;
+  /** What a replacement would cut loose; while there is any, only adding is offered. */
+  replacementBlockers: ReplacementBlocker[];
   onSaved: () => void;
   onClose: () => void;
 }) {
@@ -44,7 +62,8 @@ export function TreeImportDialog({
   const eligible =
     !!preview &&
     confirmed &&
-    (!replace || (canReplace && people.length > 0 && typedName === familyName));
+    (!replace ||
+      (canReplace && people.length > 0 && !replacementBlockers.length && typedName === familyName));
   const mutation = useMutation({
     mutationFn: async () => {
       if (!preview || !eligible) throw new Error("Review and confirm the import first.");
@@ -62,12 +81,7 @@ export function TreeImportDialog({
       return data as { added: number; reused: number; parent_links: number; unions: number };
     },
     onSuccess: onSaved,
-    onError: (error) =>
-      setProblem(
-        error instanceof Error
-          ? error.message
-          : "The import could not be saved. Nothing was imported; please try again.",
-      ),
+    onError: (error) => setProblem(importProblem(error)),
   });
   const choose = async (file: File | undefined, placeholders = createMissingPlaceholders) => {
     if (selectedFile.current !== file) namespace.current = crypto.randomUUID();
@@ -280,7 +294,30 @@ export function TreeImportDialog({
               </ul>
             </section>
           )}
-          {canReplace && people.length > 0 && (
+          {canReplace && people.length > 0 && replacementBlockers.length > 0 && (
+            <section
+              aria-label="Replacing this tree"
+              className="space-y-2 rounded-xl border border-border bg-secondary/40 p-4 text-sm leading-6 wrap-anywhere"
+            >
+              <h4 className="font-semibold">This import will add to your tree</h4>
+              <p>Your current tree can’t be replaced, because these details would be lost:</p>
+              <ul className="list-disc space-y-1 pl-5">
+                {replacementBlockers.map(({ label, names }) => (
+                  <li key={label}>
+                    {label}: {names.slice(0, 5).join(", ")}
+                    {names.length > 5 && ` and ${names.length - 5} more`}
+                  </li>
+                ))}
+              </ul>
+              {suggestions.length > 0 && (
+                <p>
+                  To avoid adding anyone twice, link the people listed below who are already in your
+                  tree.
+                </p>
+              )}
+            </section>
+          )}
+          {canReplace && people.length > 0 && replacementBlockers.length === 0 && (
             <div className="space-y-3 rounded-xl border border-destructive/30 p-4 text-sm leading-6">
               <label className="flex min-h-12 cursor-pointer items-start gap-3 py-3">
                 <input
@@ -298,9 +335,7 @@ export function TreeImportDialog({
                 <>
                   <p>
                     This removes existing people, parent links and partnerships. Media, clan
-                    profiles and praise poetry are kept untouched. Replacement is blocked if it
-                    would discard links to memories, recordings, praises, timeline events, portraits
-                    or identities. Resolve those links or import into a new family.
+                    profiles and praise poetry are kept untouched.
                   </p>
                   <Label htmlFor="import-family-name">
                     Type {familyName} to confirm replacement

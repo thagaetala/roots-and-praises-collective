@@ -6,6 +6,7 @@ import { TreeSection } from "@/components/workspace/tree-section";
 import { permissionsFor } from "@/lib/heritage-permissions";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
 import type { Person } from "@/lib/heritage-data";
+import { findReplacementBlockers, type ReplacementBlocker } from "@/lib/tree-import";
 
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
@@ -18,7 +19,11 @@ const existing = {
   gedcom_uid: "gogo-stable",
   birth_year: 1938,
 } as Person;
-function show(canReplace = true, people: Person[] = [existing]) {
+function show(
+  canReplace = true,
+  people: Person[] = [existing],
+  replacementBlockers: ReplacementBlocker[] = [],
+) {
   const onSaved = vi.fn(),
     onClose = vi.fn();
   render(
@@ -30,6 +35,7 @@ function show(canReplace = true, people: Person[] = [existing]) {
         familyName="Dube"
         people={people}
         canReplace={canReplace}
+        replacementBlockers={replacementBlockers}
         onSaved={onSaved}
         onClose={onClose}
       />
@@ -137,17 +143,54 @@ describe("guided tree import", () => {
     expect(permission()).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Continue to import" })).toBeDisabled();
   });
+  it("says who blocks a replacement before anything is saved, and offers only adding", async () => {
+    const person = (id: string, more: Partial<Person> = {}) =>
+      ({
+        id,
+        full_name: id,
+        clans: [],
+        cultures: [],
+        avatar_storage_path: null,
+        ...more,
+      }) as Person;
+    const nothing = { media: [], histories: [], events: [], poetry: [] };
+    expect(findReplacementBlockers({ people: [person("Ada")], ...nothing })).toEqual([]);
+    const blockers = findReplacementBlockers({
+      people: [
+        person("Ada", { cultures: [{ affiliation_label: "Bapedi", language_code: null }] }),
+        person("Ben"),
+        person("Carol"),
+      ],
+      ...nothing,
+      histories: [{ person_ids: [], storyteller_person_id: "Ben" }],
+    });
+    show(true, [existing], blockers);
+    await preview();
+    const notice = screen.getByRole("region", { name: "Replacing this tree" });
+    expect(notice).toHaveTextContent("Clan or cultural details: Ada");
+    expect(notice).toHaveTextContent("Told or mentioned in recordings: Ben");
+    expect(notice).not.toHaveTextContent("Carol");
+    expect(screen.queryByRole("checkbox", { name: /Replace current/ })).not.toBeInTheDocument();
+    fireEvent.click(permission());
+    fireEvent.click(screen.getByRole("button", { name: "Continue to import" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import into this family" }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledOnce());
+    expect(rpc.mock.calls[0]?.[1]).toMatchObject({ p_replace_existing: false });
+  });
   it("keeps a failed import open for retry without claiming success", async () => {
     rpc.mockResolvedValueOnce({
       data: null,
-      error: new Error("Replacement blocked by linked memories"),
+      // The shape the database client really returns: a plain object, not an Error.
+      error: { code: "23514", message: "This tree has linked memories or identities." },
     });
     const { onSaved } = show();
     await preview();
     fireEvent.click(permission());
     fireEvent.click(screen.getByRole("button", { name: "Continue to import" }));
     fireEvent.click(screen.getByRole("button", { name: "Import into this family" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Replacement blocked");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This tree has linked memories or identities. Nothing was imported.",
+    );
     expect(onSaved).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Import into this family" }));
     await screen.findByText("Imported 0 relatives and 0 connections");

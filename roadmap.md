@@ -1,5 +1,6 @@
 # Setlogo roadmap
 
+- [x] Show why an import is refused, name what blocks tree replacement before saving, and keep one partnership for matched couples.
 - [x] Add and verify local Excel/enhanced CSV import, cultural notes, placeholder controls and Excel-ready template.
 
 - [x] Add and verify the accessible three-step tree import wizard, preview samples, result counts and imported profile details.

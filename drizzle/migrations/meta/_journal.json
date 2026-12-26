@@ -211,6 +211,13 @@
       "when": 1798286237347,
       "tag": "0029_keep_imported_separations",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798289057099,
+      "tag": "0030_reuse_saved_partnerships_on_import",
+      "breakpoints": true
     }
   ]
 }

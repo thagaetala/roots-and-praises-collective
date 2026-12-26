@@ -1,5 +1,5 @@
 import { createClientOnlyFn } from "@tanstack/react-start";
-import { similarPeopleFinder, type HeritageDate } from "@/lib/heritage-data";
+import { similarPeopleFinder, type HeritageDate, type Person } from "@/lib/heritage-data";
 
 export type ImportPerson = {
   ref: string;
@@ -903,6 +903,35 @@ export function findImportMatches<T extends MatchPerson>(incoming: ImportPerson[
       for (const saved of findSimilar({ ...draft, surname: draft.married_surname }, near))
         matches.add(saved);
     return matches.size ? [{ ref: draft.ref, matches: [...matches], exactUid: false }] : [];
+  });
+}
+
+export type ReplacementBlocker = { label: string; names: string[] };
+
+/** The people whose saved links a tree replacement would lose, matching what the database refuses. */
+export function findReplacementBlockers(family: {
+  people: Pick<Person, "id" | "full_name" | "clans" | "cultures" | "avatar_storage_path">[];
+  media: { person_ids: string[] }[];
+  histories: { person_ids: string[]; storyteller_person_id: string | null }[];
+  events: { person_ids: string[] }[];
+  poetry: { reciter_person_id: string | null }[];
+}): ReplacementBlocker[] {
+  const { people, media, histories, events, poetry } = family;
+  const tagged = (ids: (string | null)[]) => (person: { id: string }) => ids.includes(person.id);
+  const groups: [string, (person: (typeof people)[number]) => boolean][] = [
+    ["Clan or cultural details", (person) => person.clans.length > 0 || person.cultures.length > 0],
+    ["Profile photo", (person) => !!person.avatar_storage_path],
+    ["Tagged in photos or files", tagged(media.flatMap((item) => item.person_ids))],
+    [
+      "Told or mentioned in recordings",
+      tagged(histories.flatMap((item) => [...item.person_ids, item.storyteller_person_id])),
+    ],
+    ["Tagged in timeline events", tagged(events.flatMap((item) => item.person_ids))],
+    ["Recited a praise", tagged(poetry.map((item) => item.reciter_person_id))],
+  ];
+  return groups.flatMap(([label, linked]) => {
+    const names = people.filter(linked).map((person) => person.full_name);
+    return names.length ? [{ label, names }] : [];
   });
 }
 

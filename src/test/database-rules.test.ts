@@ -1485,6 +1485,53 @@ describe("family record rules in the database", () => {
       await expect(run(id, incoming(), links)).rejects.toThrow("valid and ordered");
       expect(await count("persons WHERE family_id=$1", [id])).toBe(0);
     });
+    it("keeps one partnership when a matched couple is already joined, but saves a different marriage", async () => {
+      const id = await space();
+      const [p, m, c] = await addPeople(id, "Father Here", "Mother Here", "Child Here");
+      const union = (
+        await db.query<{ id: string }>(
+          "INSERT INTO unions(family_id,notes) VALUES($1,'Our words') RETURNING id",
+          [id],
+        )
+      ).rows[0]?.id;
+      await db.query(
+        "INSERT INTO union_partners(family_id,union_id,person_id) VALUES($1,$2,$3),($1,$2,$4)",
+        [id, union, p, m],
+      );
+      await db.query(
+        "INSERT INTO parent_child_links(family_id,parent_person_id,child_person_id,source_notes) VALUES($1,$2,$3,'Saved note')",
+        [id, p, c],
+      );
+      const matched = [
+        { ref: "p", existing_person_id: p },
+        { ref: "m", existing_person_id: m },
+        { ref: "c", existing_person_id: c },
+      ];
+      const first = (await run(id, matched)).rows[0]?.result;
+      expect(first).toEqual({ added: 0, reused: 3, parent_links: 1, unions: 0 });
+      expect((await db.query("SELECT id,notes FROM unions WHERE family_id=$1", [id])).rows).toEqual(
+        [{ id: union, notes: "Our words" }],
+      );
+      expect(
+        await count("parent_child_links WHERE family_id=$1 AND union_id=$2", [id, union ?? ""]),
+      ).toBe(2);
+      expect(
+        await count("parent_child_links WHERE family_id=$1 AND source_notes='Saved note'", [id]),
+      ).toBe(1);
+      const marriage = (start_year: number, union_group_id: string) => ({
+        from: "p",
+        to: "m",
+        relationship_type: "spouse",
+        union_group_id,
+        start_year,
+      });
+      await db.query("UPDATE unions SET start_year=1960 WHERE id=$1", [union]);
+      await run(id, matched, [
+        marriage(1960, "aaaaaaaa-aaaa-5aaa-aaaa-aaaaaaaaaaa1"),
+        marriage(1980, "aaaaaaaa-aaaa-5aaa-aaaa-aaaaaaaaaaa2"),
+      ]);
+      expect(await count("unions WHERE family_id=$1", [id])).toBe(2);
+    });
     it("reuses a selected person without overwriting their biography and never assigns civil marriage by default", async () => {
       const id = await space();
       const [existing] = await addPeople(id, "Already Here");

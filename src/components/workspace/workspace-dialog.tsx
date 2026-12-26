@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { TreeImportDialog } from "@/components/tree-import-dialog";
+import { findReplacementBlockers } from "@/lib/tree-import";
 import { permissionsFor } from "@/lib/heritage-permissions";
 import { AddRelative } from "@/components/workspace/add-relative";
 import { OralHistoryForm, type OralHistory } from "@/components/oral-history-form";
@@ -128,6 +129,7 @@ export function WorkspaceDialog({
             familyName={data.family.surname}
             people={data.people}
             canReplace={permissionsFor(data.role).canDelete}
+            replacementBlockers={findReplacementBlockers(data)}
             onSaved={() => refresh("people", "parentLinks", "unions")}
             onClose={onClose}
           />
