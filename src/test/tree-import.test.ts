@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  findCircularMatches,
   findImportMatches,
   generateCsvTemplate,
   parseCsv,
@@ -403,6 +404,35 @@ describe("CSV import and non-blocking matching", () => {
       ["palesa"],
     ]);
     expect(found.every(({ exactUid }) => !exactUid)).toBe(true);
+  });
+  it("does not suggest a namesake without a birth year once the relative is clearly found", () => {
+    const { persons } = parseGedcom(
+      header +
+        indi("I1", "Themba Sipho /Mokoena/") +
+        "1 BIRT\n2 DATE 30 JUL 1940\n" +
+        indi("I2", "Sipho /Mokoena/"),
+    );
+    const sipho = { full_name: "Sipho Themba Mokoena", surname: "Mokoena" };
+    const refs = (birth_year: number | null) =>
+      findImportMatches(persons, [{ ...sipho, id: "s", birth_year }]).map(({ ref }) => ref);
+    expect(refs(1940)).toEqual(["@I1@"]);
+    expect(refs(null)).toEqual(["@I1@", "@I2@"]);
+  });
+  it("finds links that make someone their own ancestor through the file or the saved tree", () => {
+    const parent = (from: string, to: string) =>
+      ({ from, to, relationship_type: "parent" }) as Parameters<typeof findCircularMatches>[0][0];
+    const file = [parent("elder", "middle"), parent("middle", "child")];
+    expect(findCircularMatches(file, { child: "C" }, [])).toEqual([]);
+    expect(findCircularMatches(file, { elder: "C", child: "C" }, []).sort()).toEqual([
+      "child",
+      "elder",
+    ]);
+    const saved = [{ parent_person_id: "A", child_person_id: "B" }];
+    expect(findCircularMatches(file, { elder: "A", child: "B" }, saved)).toEqual([]);
+    expect(findCircularMatches(file, { elder: "B", child: "A" }, saved).sort()).toEqual([
+      "child",
+      "elder",
+    ]);
   });
   it("refuses unknown formats and oversized batches", () => {
     expect(() => parseTreeImport("text", "file.txt")).toThrow("GEDCOM");

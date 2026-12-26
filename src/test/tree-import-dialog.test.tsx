@@ -34,6 +34,7 @@ function show(
         familyId="family"
         familyName="Dube"
         people={people}
+        parentLinks={[]}
         canReplace={canReplace}
         replacementBlockers={replacementBlockers}
         onSaved={onSaved}
@@ -65,6 +66,54 @@ beforeEach(() => {
   rpc.mockResolvedValue({ data: { added: 0, reused: 1, parent_links: 0, unions: 0 }, error: null });
 });
 describe("guided tree import", () => {
+  it("stops links that make someone their own ancestor, and never links two people to one relative", async () => {
+    // A grandfather and grandson who share a name, neither with a birth year in the file.
+    const text =
+      "0 HEAD\n0 @I1@ INDI\n1 NAME Sipho /Dube/\n0 @I2@ INDI\n1 NAME Themba /Dube/\n0 @I3@ INDI\n1 NAME Sipho Neo /Dube/\n" +
+      "0 @F1@ FAM\n1 HUSB @I1@\n1 CHIL @I2@\n0 @F2@ FAM\n1 HUSB @I2@\n1 CHIL @I3@\n0 TRLR\n";
+    const saved = (id: string, full_name: string) =>
+      ({ id, full_name, surname: "Dube", gedcom_uid: null, birth_year: null }) as Person;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TreeImportDialog
+          familyId="family"
+          familyName="Dube"
+          people={[saved("neo", "Sipho Neo Dube"), saved("themba", "Themba Dube")]}
+          parentLinks={[{ parent_person_id: "themba", child_person_id: "neo" }]}
+          canReplace={false}
+          replacementBlockers={[]}
+          onSaved={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    const file = new File([text], "names.ged");
+    Object.defineProperty(file, "text", { value: async () => text });
+    fireEvent.change(screen.getByLabelText("Family tree file (.ged, .gedcom, .csv or .xlsx)"), {
+      target: { files: [file] },
+    });
+    await screen.findByText("names.ged · 3 relatives ready to review");
+    fireEvent.click(screen.getByRole("button", { name: "Continue to preview" }));
+    const grandfather = screen.getByLabelText("Sipho Dube · year unknown");
+    const grandson = screen.getByLabelText("Sipho Neo Dube · year unknown");
+    expect(screen.getByText("In your file: parent of Themba Dube")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Themba Dube · year unknown"), {
+      target: { value: "themba" },
+    });
+    fireEvent.change(grandfather, { target: { value: "neo" } });
+    fireEvent.click(permission());
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Sipho Dube in your file → Sipho Neo Dube in your tree",
+    );
+    expect(screen.getByRole("button", { name: "Continue to import" })).toBeDisabled();
+    expect(grandson.querySelector('option[value="neo"]')).toBeDisabled();
+
+    fireEvent.change(grandfather, { target: { value: "" } });
+    fireEvent.change(grandson, { target: { value: "neo" } });
+    fireEvent.click(permission());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue to import" })).toBeEnabled();
+  });
   it("requires reviewed permission and an explicit third-step save, and reports actual added counts", async () => {
     const { onSaved, onClose } = show();
     await preview();

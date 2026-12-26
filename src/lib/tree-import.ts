@@ -890,7 +890,7 @@ export function findImportMatches<T extends MatchPerson>(incoming: ImportPerson[
     existing.flatMap((saved) => (saved.gedcom_uid ? [[saved.gedcom_uid, saved] as const] : [])),
   );
   const findSimilar = similarPeopleFinder(existing);
-  return incoming.flatMap((draft) => {
+  const found = incoming.flatMap((draft) => {
     const imported = draft.gedcom_uid ? byUid.get(draft.gedcom_uid) : undefined;
     if (imported) return [{ ref: draft.ref, matches: [imported], exactUid: true }];
     // Same-named relatives a year or two apart are often one person remembered differently.
@@ -904,6 +904,61 @@ export function findImportMatches<T extends MatchPerson>(incoming: ImportPerson[
         matches.add(saved);
     return matches.size ? [{ ref: draft.ref, matches: [...matches], exactUid: false }] : [];
   });
+  // Names repeat down a family. Once someone in the file is clearly this saved relative, a
+  // namesake with no birth year is far more likely a grandfather or cousin than the same person.
+  const birthYear = new Map(incoming.map((draft) => [draft.ref, draft.birth_year]));
+  const clear = new Set(
+    found.flatMap(({ ref, matches, exactUid }) =>
+      matches.filter(
+        (saved) =>
+          exactUid || (saved.birth_year !== null && saved.birth_year === birthYear.get(ref)),
+      ),
+    ),
+  );
+  return found.flatMap((suggestion) => {
+    if (suggestion.exactUid || birthYear.get(suggestion.ref) !== null) return [suggestion];
+    const matches = suggestion.matches.filter((saved) => !clear.has(saved));
+    return matches.length ? [{ ...suggestion, matches }] : [];
+  });
+}
+
+/**
+ * The people in the file whose links to saved relatives would together make someone their own
+ * ancestor, which the database refuses. `links` maps a person in the file to a saved relative.
+ */
+export function findCircularMatches(
+  relationships: TreeImport["relationships"],
+  links: Record<string, string>,
+  savedParentLinks: { parent_person_id: string; child_person_id: string }[],
+): string[] {
+  const children = new Map<string, string[]>();
+  const add = (parent: string, child: string) =>
+    children.set(parent, [...(children.get(parent) ?? []), child]);
+  const inFile = (ref: string) => (links[ref] ? `saved:${links[ref]}` : `file:${ref}`);
+  for (const link of relationships)
+    if (link.relationship_type === "parent") add(inFile(link.from), inFile(link.to));
+  for (const link of savedParentLinks)
+    add(`saved:${link.parent_person_id}`, `saved:${link.child_person_id}`);
+  // The file and the saved tree are each free of circles, so any circle passes a linked person.
+  for (const start of new Set(
+    Object.values(links)
+      .filter(Boolean)
+      .map((id) => `saved:${id}`),
+  )) {
+    const cameFrom = new Map<string, string>();
+    const queue = [start];
+    for (const current of queue)
+      for (const child of children.get(current) ?? []) {
+        if (cameFrom.has(child)) continue;
+        cameFrom.set(child, current);
+        queue.push(child);
+      }
+    if (!cameFrom.has(start)) continue;
+    const circle = new Set([start]);
+    for (let at = cameFrom.get(start); at && at !== start; at = cameFrom.get(at)) circle.add(at);
+    return Object.keys(links).filter((ref) => links[ref] && circle.has(inFile(ref)));
+  }
+  return [];
 }
 
 export type ReplacementBlocker = { label: string; names: string[] };

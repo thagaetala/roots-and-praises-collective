@@ -128,6 +128,7 @@ export function WorkspaceDialog({
             familyId={familyId}
             familyName={data.family.surname}
             people={data.people}
+            parentLinks={data.parentLinks}
             canReplace={permissionsFor(data.role).canDelete}
             replacementBlockers={findReplacementBlockers(data)}
             onSaved={() => refresh("people", "parentLinks", "unions")}

@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { FormError, controlClass } from "@/components/form-fields";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  findCircularMatches,
   findImportMatches,
   parseTreeImportFile,
   type ReplacementBlocker,
@@ -28,6 +29,7 @@ export function TreeImportDialog({
   familyId,
   familyName,
   people,
+  parentLinks,
   canReplace,
   replacementBlockers,
   onSaved,
@@ -36,6 +38,7 @@ export function TreeImportDialog({
   familyId: string;
   familyName: string;
   people: Person[];
+  parentLinks: { parent_person_id: string; child_person_id: string }[];
   canReplace: boolean;
   /** What a replacement would cut loose; while there is any, only adding is offered. */
   replacementBlockers: ReplacementBlocker[];
@@ -59,9 +62,40 @@ export function TreeImportDialog({
   useEffect(() => {
     heading.current?.focus();
   }, [step]);
+  const suggestions = useMemo(
+    () => (preview ? findImportMatches(preview.persons, people) : []),
+    [preview, people],
+  );
+  const incoming = new Map(preview?.persons.map((person) => [person.ref, person]));
+  // Which saved relative each person in the file becomes, both already imported and chosen here.
+  const linked: Record<string, string> = {};
+  for (const { ref, matches: candidates, exactUid } of suggestions) {
+    const id = exactUid ? candidates[0]?.id : matches[ref];
+    if (id) linked[ref] = id;
+  }
+  const circular =
+    preview && !replace ? findCircularMatches(preview.relationships, linked, parentLinks) : [];
+  const circularChoices = circular.filter((ref) => matches[ref]);
+  const nameOf = (ref: string) => incoming.get(ref)?.full_name ?? "";
+  const savedName = (id: string | undefined) =>
+    people.find((person) => person.id === id)?.full_name ?? "";
+  const relativesInFile = (ref: string) => {
+    const links =
+      preview?.relationships.filter((link) => link.relationship_type === "parent") ?? [];
+    const parents = links.filter((link) => link.to === ref).map((link) => nameOf(link.from));
+    const children = links.filter((link) => link.from === ref).map((link) => nameOf(link.to));
+    return [
+      parents.length && `child of ${parents.join(" and ")}`,
+      children.length &&
+        `parent of ${children.slice(0, 3).join(", ")}${children.length > 3 ? ` and ${children.length - 3} more` : ""}`,
+    ]
+      .filter(Boolean)
+      .join("; ");
+  };
   const eligible =
     !!preview &&
     confirmed &&
+    circular.length === 0 &&
     (!replace ||
       (canReplace && people.length > 0 && !replacementBlockers.length && typedName === familyName));
   const mutation = useMutation({
@@ -120,11 +154,6 @@ export function TreeImportDialog({
       if (current === readId.current) setReading(false);
     }
   };
-  const suggestions = useMemo(
-    () => (preview ? findImportMatches(preview.persons, people) : []),
-    [preview, people],
-  );
-  const incoming = new Map(preview?.persons.map((person) => [person.ref, person]));
   const parentCount =
     preview?.relationships.filter((link) => link.relationship_type === "parent").length ?? 0;
   const unionCount =
@@ -357,17 +386,23 @@ export function TreeImportDialog({
             <section className="space-y-3">
               <h4 className="font-semibold">People who may already be here</h4>
               <p className="text-sm leading-6 text-muted-foreground">
-                Similar names are suggestions, never automatic merges. Link anyone who is the same
-                person, otherwise they are added a second time. Already-imported _UID records are
-                skipped as new relatives and reused for connections without overwriting saved
-                details.
+                Similar names are suggestions, never automatic merges. Names often repeat in a
+                family, so check the parents and children: link only someone who is the same person,
+                and leave a grandparent, uncle or cousin with the same name on “Add as new”.
+                Already-imported _UID records are skipped as new relatives and reused for
+                connections without overwriting saved details.
               </p>
               {suggestions.map(({ ref, matches: candidates, exactUid }) => (
-                <div key={ref} className="min-w-0 space-y-2">
+                <div key={ref} className="min-w-0 space-y-2 wrap-anywhere">
                   <Label htmlFor={`match-${ref}`}>
                     {incoming.get(ref)?.full_name} ·{" "}
                     {incoming.get(ref)?.birth_year ?? "year unknown"}
                   </Label>
+                  {!exactUid && relativesInFile(ref) && (
+                    <p id={`match-family-${ref}`} className="text-sm text-muted-foreground">
+                      In your file: {relativesInFile(ref)}
+                    </p>
+                  )}
                   {exactUid ? (
                     <p className="text-sm">
                       Skip already-imported _UID · reuse the existing relative for connections.
@@ -376,6 +411,8 @@ export function TreeImportDialog({
                     <select
                       id={`match-${ref}`}
                       value={matches[ref] ?? ""}
+                      aria-invalid={circularChoices.includes(ref) || undefined}
+                      aria-describedby={relativesInFile(ref) ? `match-family-${ref}` : undefined}
                       className={`${controlClass} min-h-12 min-w-0 w-full`}
                       onChange={(event) => {
                         setConfirmed(false);
@@ -383,17 +420,45 @@ export function TreeImportDialog({
                       }}
                     >
                       <option value="">Add as new</option>
-                      {candidates.map((person) => (
-                        <option key={person.id} value={person.id}>
-                          Link to existing: {person.full_name} ·{" "}
-                          {person.birth_year ?? "year unknown"}
-                        </option>
-                      ))}
+                      {candidates.map((person) => {
+                        const taken = Object.keys(linked).find(
+                          (other) => other !== ref && linked[other] === person.id,
+                        );
+                        return (
+                          <option key={person.id} value={person.id} disabled={!!taken}>
+                            Link to existing: {person.full_name} ·{" "}
+                            {person.birth_year ?? "year unknown"}
+                            {taken && ` (already linked to ${nameOf(taken)})`}
+                          </option>
+                        );
+                      })}
                     </select>
                   )}
                 </div>
               ))}
             </section>
+          )}
+          {circular.length > 0 && (
+            <div
+              role="alert"
+              className="space-y-2 rounded-xl border border-destructive/40 p-4 text-sm leading-6 wrap-anywhere"
+            >
+              <p className="font-semibold">
+                These links would make someone their own parent or grandparent
+              </p>
+              <ul className="list-disc space-y-1 pl-5">
+                {circular.map((ref) => (
+                  <li key={ref}>
+                    {nameOf(ref)} in your file → {savedName(linked[ref])} in your tree
+                  </li>
+                ))}
+              </ul>
+              <p>
+                {circularChoices.length > 0
+                  ? "Set the one that is a different person back to “Add as new” above."
+                  : "Your file and your tree disagree about who is the parent. Correct the parent link in your tree, then import again."}
+              </p>
+            </div>
           )}
           <label className="flex min-h-12 cursor-pointer items-start gap-3 py-3 text-sm leading-6">
             <input
