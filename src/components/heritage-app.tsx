@@ -29,12 +29,15 @@ export function HeritageApp({
   albumId,
   personSearch,
   personId,
+  treeView,
+  focusId,
   inviteToken,
   onSectionChange,
   onFamilyChange,
   onAlbumChange,
   onPersonSearchChange,
   onPersonChange,
+  onTreeChange,
   onInviteHandled,
 }: {
   userId: string;
@@ -43,12 +46,15 @@ export function HeritageApp({
   albumId?: string;
   personSearch?: string;
   personId?: string;
+  treeView?: string;
+  focusId?: string;
   inviteToken?: string;
   onSectionChange: (section: string) => void;
   onFamilyChange: (familyId: string, section?: string) => void;
   onAlbumChange: (albumId: string) => void;
   onPersonSearchChange: (search: string) => void;
   onPersonChange: (personId: string, section?: string) => void;
+  onTreeChange: (change: { view?: string; focus?: string }) => void;
   onInviteHandled: () => void;
 }) {
   const account = useAccount(userId);
@@ -256,8 +262,11 @@ export function HeritageApp({
               permissions={permissions}
               personSearch={personSearch}
               personId={personId}
+              chosenView={treeView}
+              focusId={focusId}
               onPersonSearchChange={onPersonSearchChange}
               onPersonChange={onPersonChange}
+              onTreeChange={onTreeChange}
               onOpen={setDialog}
             />
           )}

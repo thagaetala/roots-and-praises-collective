@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { FamilyUnion } from "@/lib/heritage-data";
 
 /** One fixed choice; retired ones are kept so records that use them still show their name. */
 export type Choice = { code: string; label: string; is_active: boolean };
@@ -76,3 +77,15 @@ export function useHeritageLookups() {
 
 export const labelOf = (choices: Choice[], code: string) =>
   choices.find((choice) => choice.code === code)?.label ?? code;
+
+/** What is known about a partnership, such as "Customary marriage · Former · 1980–1990". */
+export function describeUnion(union: FamilyUnion, lookups: HeritageLookups) {
+  const { start_year: start, end_year: end } = union;
+  return [
+    union.union_type_code ? labelOf(lookups.union_types, union.union_type_code) : "",
+    labelOf(lookups.union_statuses, union.status_code),
+    start && end ? `${start}–${end}` : start ? `From ${start}` : end ? `Until ${end}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}

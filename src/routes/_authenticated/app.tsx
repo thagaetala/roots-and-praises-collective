@@ -2,7 +2,11 @@ import { z } from "zod";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { HeritageApp } from "@/components/heritage-app";
-import { changeFamilySearch, changePersonSearch as openPersonSearch } from "@/lib/heritage-data";
+import {
+  changeFamilySearch,
+  changePersonSearch as openPersonSearch,
+  changeTreeSearch,
+} from "@/lib/heritage-data";
 
 export const Route = createFileRoute("/_authenticated/app")({
   validateSearch: z.object({
@@ -12,6 +16,8 @@ export const Route = createFileRoute("/_authenticated/app")({
     album: z.string().uuid().optional(),
     personSearch: z.string().optional(),
     person: z.string().uuid().optional(),
+    treeView: z.string().optional(),
+    focus: z.string().uuid().optional(),
   }),
   head: () => ({
     meta: [
@@ -74,6 +80,7 @@ function AppRoute() {
           const { personSearch: _oldPersonSearch, ...rest } = previous;
           return personSearch ? { ...rest, personSearch } : rest;
         },
+        resetScroll: false,
       });
     },
     [navigate],
@@ -83,6 +90,17 @@ function AppRoute() {
       void navigate({
         to: ".",
         search: (previous) => openPersonSearch(previous, person, section),
+        resetScroll: Boolean(section),
+      });
+    },
+    [navigate],
+  );
+  const changeTree = useCallback(
+    (change: { view?: string; focus?: string }) => {
+      void navigate({
+        to: ".",
+        search: (previous) => changeTreeSearch(previous, change),
+        resetScroll: false,
       });
     },
     [navigate],
@@ -105,12 +123,15 @@ function AppRoute() {
       {...(search.album ? { albumId: search.album } : {})}
       {...(search.personSearch ? { personSearch: search.personSearch } : {})}
       {...(search.person ? { personId: search.person } : {})}
+      {...(search.treeView ? { treeView: search.treeView } : {})}
+      {...(search.focus ? { focusId: search.focus } : {})}
       {...(search.invite ? { inviteToken: search.invite } : {})}
       onSectionChange={changeSection}
       onFamilyChange={changeFamily}
       onAlbumChange={changeAlbum}
       onPersonSearchChange={changePersonSearch}
       onPersonChange={changePerson}
+      onTreeChange={changeTree}
       onInviteHandled={clearInvite}
     />
   );

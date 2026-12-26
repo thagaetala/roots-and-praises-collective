@@ -21,3 +21,4 @@
 - [x] Give partnerships their own form, put each link's details, Edit and Remove beside that relative, and count partners as one generation.
 
 - [x] Add elder-friendly approximate dates, country-aware minor choices, and a non-blocking similar-person warning; verified saving and date displays on desktop and phone sizes.
+- [x] Give each partnership its own branch on the tree, highlight search results without hiding relatives, and add the Focus view for phones.

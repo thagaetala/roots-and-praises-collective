@@ -259,6 +259,17 @@ Checked in throwaway families using a temporary Owner account; both test familie
 - No horizontal overflow in the forms checked. All 165 tests pass, including all six date precisions, ordering, minor status, non-blocking duplicate confirmation, and atomic dates with tags. Independent review found no critical or high issues.
 - Not checked on a physical phone. Existing records and published-app save signatures remain unchanged.
 
+### Family tree views, verified 2026-12-26
+
+A temporary 14-person, five-generation family with three partnerships for one person, checked at 1280×1800, 375×812 and 320×546, then removed.
+
+- The tree opens in Canvas view on desktop and Focus view on both phone sizes. Switching back and forth works at every size, and Canvas opens on the person Focus view was showing.
+- Canvas draws a mark for each partnership and its own children branch from it. “Show whole tree” brings in every generation. Searching highlights and centres the match while all 14 people stay.
+- Focus view reaches generation 5 from generation 1 by tapping only, each chosen name stays on screen, and the browser's Back button returns to the previous person.
+- Search in Focus view lists matches and moves to the chosen one.
+- “Add relative” adds a new partner, adds a new child to the partnership shown, and refuses a circular parent with a clear message.
+- A Viewer seeing no Edit or Add buttons is covered by an automated test only.
+
 ## Release sign-off
 
 - [ ] All four flow results are **Pass**; no required check is Failed or Blocked.

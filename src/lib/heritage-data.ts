@@ -7,17 +7,49 @@ type FamilySearch = {
   personSearch?: string | undefined;
   person?: string | undefined;
   invite?: string | undefined;
+  treeView?: string | undefined;
+  focus?: string | undefined;
 };
 
 export function changeFamilySearch(previous: FamilySearch, family: string, section?: string) {
-  const { album: _album, personSearch: _personSearch, person: _person, ...rest } = previous;
+  const {
+    album: _album,
+    personSearch: _personSearch,
+    person: _person,
+    focus: _focus,
+    ...rest
+  } = previous;
   return { ...rest, family, ...(section ? { section } : {}) };
 }
 
-/** Opens one person's profile, or closes it with an empty id; optionally moves to a section. */
+export type TreeView = "focus" | "canvas";
+
+/** The tree view to show: the one that was chosen, or else the Focus view on a narrow screen. */
+export const treeViewFor = (chosen: string | undefined, narrowScreen: boolean): TreeView =>
+  chosen === "focus" || chosen === "canvas" ? chosen : narrowScreen ? "focus" : "canvas";
+
+/** Chooses how the tree is shown, or the person the Focus view centres on. */
+export function changeTreeSearch(
+  previous: FamilySearch,
+  change: { view?: string; focus?: string },
+) {
+  // Going to someone ends the search that found them.
+  const { personSearch, ...rest } = previous;
+  return {
+    ...rest,
+    ...(personSearch && !change.focus ? { personSearch } : {}),
+    ...(change.view ? { treeView: change.view } : {}),
+    ...(change.focus ? { focus: change.focus } : {}),
+  };
+}
+
+/**
+ * Opens one person's profile, or closes it with an empty id; optionally moves to a section. The
+ * Focus view stays on whoever was opened last.
+ */
 export function changePersonSearch(previous: FamilySearch, person: string, section?: string) {
   const { person: _person, ...rest } = previous;
-  return { ...rest, ...(person ? { person } : {}), ...(section ? { section } : {}) };
+  return { ...rest, ...(person ? { person, focus: person } : {}), ...(section ? { section } : {}) };
 }
 
 type Tables = Database["public"]["Tables"];
@@ -95,6 +127,8 @@ export type ParentLink = {
   parent_person_id: string;
   child_person_id: string;
   parentage_type_code?: string;
+  /** The partnership this child was born or raised in, when the family has said. */
+  union_id?: string | null;
 };
 export type FamilyUnion = Tables["unions"]["Row"] & {
   union_partners: { person_id: string }[];
@@ -231,35 +265,92 @@ type Pair = readonly [string, string];
 /**
  * The row each person belongs to: children sit below their parents and partners share a row.
  * Partnerships that contradict the ancestry (someone's partner is also their grandchild's parent)
- * cannot share a row, so then only the parent links decide.
+ * cannot share a row, so then only the parent links decide. Every link is read once: partners are
+ * gathered into one group, and the groups are ranked from the eldest down.
  */
 function generationLevels(ids: string[], parentLinks: Pair[], partnerLinks: Pair[]) {
-  const settle = (partners: Pair[], deepest: number) => {
-    const levels = new Map(ids.map((id) => [id, 0]));
-    for (let pass = 0; pass <= ids.length * 2; pass += 1) {
-      let changed = false;
-      const raise = (id: string, level: number) => {
-        const current = levels.get(id);
-        const wanted = Math.min(level, deepest);
-        if (current === undefined || current >= wanted) return;
-        levels.set(id, wanted);
-        changed = true;
-      };
-      for (const [parent, child] of parentLinks) {
-        const level = levels.get(parent);
-        if (level !== undefined) raise(child, level + 1);
-      }
-      for (const [first, second] of partners) {
-        const shared = Math.max(levels.get(first) ?? 0, levels.get(second) ?? 0);
-        raise(first, shared);
-        raise(second, shared);
-      }
-      if (!changed) return { levels, settled: true };
+  const known = new Set(ids);
+  const inFamily = ([first, second]: Pair) =>
+    first !== second && known.has(first) && known.has(second);
+  const ancestry = parentLinks.filter(inFamily);
+  const settle = (partners: Pair[]) => {
+    const leader = new Map(ids.map((id) => [id, id]));
+    const groupOf = (id: string) => {
+      let top = id;
+      for (let next = leader.get(top); next !== undefined && next !== top; next = leader.get(top))
+        top = next;
+      leader.set(id, top);
+      return top;
+    };
+    for (const [first, second] of partners) leader.set(groupOf(first), groupOf(second));
+    const below = new Map<string, string[]>();
+    const waiting = new Map<string, number>();
+    for (const [parent, child] of ancestry) {
+      const [older, younger] = [groupOf(parent), groupOf(child)];
+      if (older === younger) return null;
+      const list = below.get(older);
+      if (list) list.push(younger);
+      else below.set(older, [younger]);
+      waiting.set(younger, (waiting.get(younger) ?? 0) + 1);
     }
-    return { levels, settled: false };
+    const rank = new Map<string, number>();
+    const ready: string[] = [];
+    for (const id of ids) {
+      const group = groupOf(id);
+      if (rank.has(group)) continue;
+      rank.set(group, 0);
+      if (!waiting.get(group)) ready.push(group);
+    }
+    for (let at = 0; at < ready.length; at += 1) {
+      const group = ready[at] ?? "";
+      const level = rank.get(group) ?? 0;
+      for (const younger of below.get(group) ?? []) {
+        rank.set(younger, Math.max(rank.get(younger) ?? 0, level + 1));
+        const left = (waiting.get(younger) ?? 1) - 1;
+        waiting.set(younger, left);
+        if (left === 0) ready.push(younger);
+      }
+    }
+    const settled = ready.length === rank.size;
+    if (settled) {
+      // Someone who married into the family brings their parents down to the row above them.
+      for (const group of [...ready].reverse()) {
+        const younger = below.get(group);
+        if (!younger) continue;
+        const withChildren = younger.filter((other) => below.has(other));
+        let nearest = Number.POSITIVE_INFINITY;
+        for (const other of withChildren.length ? withChildren : younger)
+          nearest = Math.min(nearest, rank.get(other) ?? 0);
+        rank.set(group, nearest - 1);
+      }
+      const lowest = new Map<string, number>();
+      for (const [group, younger] of below)
+        for (const other of younger)
+          if (!below.has(other))
+            lowest.set(other, Math.max(lowest.get(other) ?? 0, (rank.get(group) ?? 0) + 1));
+      for (const [group, level] of lowest) rank.set(group, level);
+    }
+    return { levels: new Map(ids.map((id) => [id, rank.get(groupOf(id)) ?? 0])), settled };
   };
-  const together = settle(partnerLinks, Number.POSITIVE_INFINITY);
-  return together.settled ? together.levels : settle([], Math.max(ids.length - 1, 0)).levels;
+  const together = settle(partnerLinks.filter(inFamily));
+  if (together?.settled) return together.levels;
+  return settle([])?.levels ?? new Map(ids.map((id) => [id, 0]));
+}
+
+/** The generation each person belongs to, counted from the eldest as 0. */
+export function generationLevelsOf(
+  people: { id: string }[],
+  relationships: GenealogyLink[],
+  unions: Pick<FamilyUnion, "union_partners">[] = [],
+) {
+  const partnerLinks = unions.flatMap(({ union_partners: [first, ...others] }) =>
+    first ? others.map((other): Pair => [first.person_id, other.person_id]) : [],
+  );
+  return generationLevels(
+    [...new Set(people.map((person) => person.id))],
+    parentEnds(relationships),
+    partnerLinks,
+  );
 }
 
 /** How many generations lie below the oldest one; partners belong to the same generation. */
@@ -268,16 +359,7 @@ export function getGenerationDepth(
   relationships: GenealogyLink[],
   unions: Pick<FamilyUnion, "union_partners">[] = [],
 ) {
-  const known = new Set(people.map((person) => person.id));
-  const partnerLinks = unions.flatMap(({ union_partners: [first, ...others] }) =>
-    first && known.has(first.person_id)
-      ? others
-          .filter((other) => known.has(other.person_id))
-          .map((other): Pair => [first.person_id, other.person_id])
-      : [],
-  );
-  const levels = generationLevels([...known], parentEnds(relationships), partnerLinks);
-  return Math.max(0, ...levels.values());
+  return Math.max(0, ...generationLevelsOf(people, relationships, unions).values());
 }
 
 export const fullMonthNames = [
@@ -580,94 +662,604 @@ export function getRelatives<T extends { id: string }>(
 }
 
 export const TREE_COLUMN_WIDTH = 300;
-export const TREE_ROW_HEIGHT = 320;
+export const TREE_ROW_HEIGHT = 360;
+export const TREE_CARD_WIDTH = 220;
+export const TREE_CARD_HEIGHT = 232;
+
+type TreeUnion = { id: string; union_partners: { person_id: string }[] };
+
+/** Who is connected to whom, worked out once so nothing has to search the saved links again. */
+export type FamilyGraph<U extends TreeUnion = TreeUnion> = {
+  known: Set<string>;
+  parentsOf: Map<string, string[]>;
+  childrenOf: Map<string, string[]>;
+  partnersOf: Map<string, string[]>;
+  /** The partnerships each person is in, in the order they were saved. */
+  unionsOf: Map<string, U[]>;
+  /** The partners of each partnership who are in this family. */
+  partnersIn: Map<string, string[]>;
+  /** The partnership a parent's link to a child belongs to; see `linkKey`. */
+  unionOfLink: Map<string, string>;
+};
+
+const linkKey = (parentId: string, childId: string) => `${parentId}>${childId}`;
+const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+function addTo<K, T>(lists: Map<K, T[]>, key: K, value: T) {
+  const list = lists.get(key);
+  if (!list) lists.set(key, [value]);
+  else if (!list.includes(value)) list.push(value);
+}
 
 /**
- * Places every person on the tree: children sit one row below their parents, and partners
- * share a row and stand next to each other.
+ * Reads every parent link and partnership once. A child belongs to a partnership when their parent
+ * link names it, or when two of their recorded parents are partners; a missing parent is never
+ * filled in.
  */
-export function arrangeFamilyTree(people: { id: string }[], relationships: LinkEnds[]) {
+export function buildFamilyGraph<U extends TreeUnion>(
+  people: { id: string }[],
+  parentLinks: ParentLink[],
+  unions: U[],
+): FamilyGraph<U> {
   const known = new Set(people.map((person) => person.id));
-  const parentLinks: Pair[] = [];
-  const partnerLinks: Pair[] = [];
-  for (const relation of relationships) {
-    const { person_id: first, related_person_id: second, relationship_type: type } = relation;
-    if (first === second || !known.has(first) || !known.has(second)) continue;
-    if (type === "parent") parentLinks.push([first, second]);
-    else if (type === "spouse") partnerLinks.push([first, second]);
+  const parentsOf = new Map<string, string[]>();
+  const childrenOf = new Map<string, string[]>();
+  const partnersOf = new Map<string, string[]>();
+  const unionsOf = new Map<string, U[]>();
+  const partnersIn = new Map<string, string[]>();
+  const unionOfLink = new Map<string, string>();
+  const links = parentLinks.filter(
+    (link) =>
+      link.parent_person_id !== link.child_person_id &&
+      known.has(link.parent_person_id) &&
+      known.has(link.child_person_id),
+  );
+  for (const link of links) {
+    addTo(parentsOf, link.child_person_id, link.parent_person_id);
+    addTo(childrenOf, link.parent_person_id, link.child_person_id);
   }
-
-  const levels = generationLevels([...known], parentLinks, partnerLinks);
-
-  const positions = new Map<string, { x: number; y: number }>();
-  const rows = new Map<number, string[]>();
-  for (const person of people) {
-    const level = levels.get(person.id) ?? 0;
-    rows.set(level, [...(rows.get(level) ?? []), person.id]);
+  for (const union of unions) {
+    const partners = [...new Set(union.union_partners.map((partner) => partner.person_id))].filter(
+      (id) => known.has(id),
+    );
+    partnersIn.set(union.id, partners);
+    for (const partner of partners) {
+      addTo(unionsOf, partner, union);
+      for (const other of partners) if (other !== partner) addTo(partnersOf, partner, other);
+    }
   }
-  for (const level of [...rows.keys()].sort((a, b) => a - b)) {
-    const row = rows.get(level) ?? [];
-    const anchor = new Map<string, number>();
-    for (const id of row) {
-      const parentXs = parentLinks.flatMap(([parent, child]) => {
-        const spot = child === id ? positions.get(parent) : undefined;
-        return spot ? [spot.x] : [];
-      });
-      if (parentXs.length)
-        anchor.set(id, parentXs.reduce((sum, x) => sum + x, 0) / parentXs.length);
-    }
-    // Partners in the same row travel together as one group.
-    const groupOf = new Map(row.map((id) => [id, id]));
-    const find = (id: string): string => {
-      const parent = groupOf.get(id) ?? id;
-      if (parent === id) return id;
-      const root = find(parent);
-      groupOf.set(id, root);
-      return root;
-    };
-    for (const [first, second] of partnerLinks) {
-      if (groupOf.has(first) && groupOf.has(second)) groupOf.set(find(first), find(second));
-    }
-    const groups = new Map<string, string[]>();
-    for (const id of row) {
-      const root = find(id);
-      groups.set(root, [...(groups.get(root) ?? []), id]);
-    }
-    const ordered = [...groups.values()]
-      .map((members, index) => {
-        const anchors = members.flatMap((id) => {
-          const value = anchor.get(id);
-          return value === undefined ? [] : [value];
-        });
-        return {
-          index,
-          wanted: anchors.length ? Math.min(...anchors) : undefined,
-          members: [...members].sort(
-            (a, b) =>
-              (anchor.get(a) ?? Number.POSITIVE_INFINITY) -
-              (anchor.get(b) ?? Number.POSITIVE_INFINITY),
+  for (const link of links) {
+    const { parent_person_id: parent, child_person_id: child } = link;
+    const named = link.union_id ? partnersIn.get(link.union_id) : undefined;
+    const otherParents = parentsOf.get(child) ?? [];
+    const union = named?.includes(parent)
+      ? link.union_id
+      : (unionsOf.get(parent) ?? []).find((candidate) =>
+          (partnersIn.get(candidate.id) ?? []).some(
+            (partner) => partner !== parent && otherParents.includes(partner),
           ),
-        };
-      })
-      .sort(
-        (a, b) =>
-          (a.wanted ?? Number.POSITIVE_INFINITY) - (b.wanted ?? Number.POSITIVE_INFINITY) ||
-          a.index - b.index,
+        )?.id;
+    if (union) unionOfLink.set(linkKey(parent, child), union);
+  }
+  return { known, parentsOf, childrenOf, partnersOf, unionsOf, partnersIn, unionOfLink };
+}
+
+/** Everyone who shares a parent with this person. */
+export function siblingsIn(graph: FamilyGraph, personId: string) {
+  const siblings = new Set<string>();
+  for (const parent of graph.parentsOf.get(personId) ?? [])
+    for (const child of graph.childrenOf.get(parent) ?? [])
+      if (child !== personId) siblings.add(child);
+  return [...siblings];
+}
+
+/** A person with their parents, partners and children. */
+export const closeFamily = (graph: FamilyGraph, personId: string) => [
+  personId,
+  ...(graph.parentsOf.get(personId) ?? []),
+  ...(graph.partnersOf.get(personId) ?? []),
+  ...(graph.childrenOf.get(personId) ?? []),
+];
+
+/**
+ * One person's family for the Focus view: their parents, each partnership with the children who
+ * belong to it, and the children no partnership is recorded for.
+ */
+export function focusFamily<U extends TreeUnion>(graph: FamilyGraph<U>, personId: string) {
+  const childrenIn = new Map<string, string[]>();
+  const otherChildren: string[] = [];
+  for (const child of graph.childrenOf.get(personId) ?? []) {
+    const unionId = graph.unionOfLink.get(linkKey(personId, child));
+    if (unionId) addTo(childrenIn, unionId, child);
+    else otherChildren.push(child);
+  }
+  return {
+    parents: graph.parentsOf.get(personId) ?? [],
+    unions: (graph.unionsOf.get(personId) ?? []).map((union) => ({
+      union,
+      partners: (graph.partnersIn.get(union.id) ?? []).filter((id) => id !== personId),
+      children: childrenIn.get(union.id) ?? [],
+    })),
+    otherChildren,
+  };
+}
+
+type Point = { x: number; y: number };
+
+/** The mark a partnership is drawn as; `x` and `y` are its centre. */
+export type TreeJunction<U extends TreeUnion = TreeUnion> = Point & {
+  id: string;
+  /** More than one when the same partners came together again. */
+  unions: U[];
+  /** The partners it joins, from left to right. */
+  partners: string[];
+  level: number;
+};
+
+/** A line on the tree, drawn through `points`. */
+export type TreeLine = {
+  id: string;
+  /** "apart" joins partners whose generations differ, so they cannot stand side by side. */
+  kind: "partner" | "apart" | "child";
+  from: string;
+  to: string;
+  points: Point[];
+};
+
+/** Everyone in an order that keeps families joined by marriage next to each other. */
+function discoveryOrder(ids: string[], graph: FamilyGraph) {
+  const order = new Map<string, number>();
+  for (const first of ids) {
+    const waiting = [first];
+    while (waiting.length) {
+      const id = waiting.pop();
+      if (id === undefined || order.has(id)) continue;
+      order.set(id, order.size);
+      const next = [graph.partnersOf, graph.parentsOf, graph.childrenOf].flatMap(
+        (lists) => lists.get(id) ?? [],
       );
-    let nextFree = Number.NEGATIVE_INFINITY;
-    for (const group of ordered) {
-      const width = (group.members.length - 1) * TREE_COLUMN_WIDTH;
-      const centred = group.wanted === undefined ? 0 : group.wanted - width / 2;
-      let x = Math.max(nextFree === Number.NEGATIVE_INFINITY ? centred : nextFree, centred);
-      if (group.wanted === undefined && nextFree === Number.NEGATIVE_INFINITY) x = 0;
-      for (const id of group.members) {
-        positions.set(id, { x, y: level * TREE_ROW_HEIGHT });
-        x += TREE_COLUMN_WIDTH;
-      }
-      nextFree = x;
+      waiting.push(...next.reverse());
     }
   }
-  return { levels, positions };
+  return order;
+}
+
+/** Moves things that are too close apart, each as near as possible to where it wants to be. */
+function spreadOut(items: { wanted: number; width: number; weight: number }[]) {
+  const pools: { total: number; weight: number; count: number }[] = [];
+  let offset = 0;
+  for (const item of items) {
+    let pool = { total: (item.wanted - offset) * item.weight, weight: item.weight, count: 1 };
+    for (
+      let last = pools.at(-1);
+      last && last.total / last.weight > pool.total / pool.weight;
+      last = pools.at(-1)
+    ) {
+      pool = {
+        total: pool.total + last.total,
+        weight: pool.weight + last.weight,
+        count: pool.count + last.count,
+      };
+      pools.pop();
+    }
+    pools.push(pool);
+    offset += item.width;
+  }
+  const shifts = pools.flatMap((pool) =>
+    Array.from({ length: pool.count }, () => pool.total / pool.weight),
+  );
+  offset = 0;
+  return items.map((item, index) => {
+    const start = (shifts[index] ?? 0) + offset;
+    offset += item.width;
+    return start;
+  });
+}
+
+/** Partners who stand together in one row, from left to right. */
+type TreeBlock = {
+  line: string[];
+  /** Where in the line the person with the most partners stands. */
+  hub: number;
+  /** The people in the line whose parents are on the tree, and what they hang from. */
+  held: { index: number; x: number; key: string }[];
+  /** What everyone held hangs from, when that is one and the same. */
+  key: string | undefined;
+  /** The family they stand with, and on which side of it when they join two families. */
+  home: { x: number; key: string } | undefined;
+  side: -1 | 0 | 1;
+  order: number;
+};
+
+/**
+ * Places every person and partnership on the tree. Children sit one row below their parents,
+ * centred beneath the partnership they belong to. Partners stand side by side with their
+ * partnership in the space between them, so each partnership's children branch from it alone.
+ */
+export function arrangeFamilyTree<U extends TreeUnion>(
+  people: { id: string }[],
+  parentLinks: ParentLink[],
+  unions: U[],
+) {
+  const graph = buildFamilyGraph(people, parentLinks, unions);
+  const ids = [...graph.known];
+  const ancestry: Pair[] = [];
+  for (const [child, parents] of graph.parentsOf)
+    for (const parent of parents) ancestry.push([parent, child]);
+  const couples: Pair[] = [];
+  for (const [first, ...others] of graph.partnersIn.values())
+    if (first) for (const other of others) couples.push([first, other]);
+  const levels = generationLevels(ids, ancestry, couples);
+  const levelOf = (id: string) => levels.get(id) ?? 0;
+  const discovered = discoveryOrder(ids, graph);
+  const listed = new Map(ids.map((id, index) => [id, index]));
+
+  const rows: string[][] = [];
+  for (const id of ids) (rows[levelOf(id)] ??= []).push(id);
+  /** The horizontal centre of every card and partnership placed so far. */
+  const centre = new Map<string, number>();
+  const centreOf = (id: string) => centre.get(id) ?? 0;
+  /** The centres of the cards in each row, from left to right. */
+  const rowCentres: number[][] = [];
+  const junctions: TreeJunction<U>[] = [];
+  const junctionOf = new Map<string, TreeJunction<U>>();
+  const lines: TreeLine[] = [];
+
+  // What a child hangs from: the partnership they belong to, or else each parent directly.
+  const sourcesOf = (child: string) => {
+    const sources: string[] = [];
+    for (const parent of graph.parentsOf.get(child) ?? []) {
+      const junction = junctionOf.get(graph.unionOfLink.get(linkKey(parent, child)) ?? "");
+      const source = junction && junction.level < levelOf(child) ? junction.id : parent;
+      if (!sources.includes(source)) sources.push(source);
+    }
+    return sources;
+  };
+
+  rows.forEach((row, level) => {
+    const top = level * TREE_ROW_HEIGHT;
+    const middle = top + TREE_CARD_HEIGHT / 2;
+
+    // Which partnerships are on this row, and who should stand next to whom.
+    const couplesHere = new Map<string, { unions: U[]; partners: string[] }>();
+    const beside = new Map<string, string[]>();
+    const seen = new Set<string>();
+    for (const id of row)
+      for (const union of graph.unionsOf.get(id) ?? []) {
+        if (seen.has(union.id)) continue;
+        seen.add(union.id);
+        const partners = (graph.partnersIn.get(union.id) ?? []).filter(
+          (partner) => levelOf(partner) === level,
+        );
+        const [first, ...others] = partners;
+        if (!first || !others.length) continue;
+        const pair = [...partners].sort().join("+");
+        const again = couplesHere.get(pair);
+        if (again) again.unions.push(union);
+        else couplesHere.set(pair, { unions: [union], partners });
+        for (const other of others) {
+          addTo(beside, first, other);
+          addTo(beside, other, first);
+        }
+      }
+
+    const familySize = new Map<string, number>();
+    for (const id of row) {
+      const key = sourcesOf(id).join("+");
+      familySize.set(key, (familySize.get(key) ?? 0) + 1);
+    }
+
+    const lined = new Set<string>();
+    const blocks: TreeBlock[] = [];
+    for (const start of row) {
+      if (lined.has(start)) continue;
+      const members = [start];
+      const reached = new Set(members);
+      for (let at = 0; at < members.length; at += 1)
+        for (const partner of beside.get(members[at] ?? "") ?? [])
+          if (!reached.has(partner)) {
+            reached.add(partner);
+            members.push(partner);
+          }
+      const hub = members.reduce((most, id) =>
+        (beside.get(id)?.length ?? 0) > (beside.get(most)?.length ?? 0) ? id : most,
+      );
+      // Partners go to the right and left of the hub in turn, taking their own partners along.
+      const line = [hub];
+      lined.add(hub);
+      const extend = (person: string, side: -1 | 0 | 1) => {
+        let turn = 0;
+        for (const partner of beside.get(person) ?? []) {
+          if (lined.has(partner)) continue;
+          lined.add(partner);
+          const direction = side || (turn % 2 === 0 ? 1 : -1);
+          turn += 1;
+          if (direction === 1) line.push(partner);
+          else line.unshift(partner);
+          extend(partner, direction);
+        }
+      };
+      extend(hub, 0);
+      const heldBy = () =>
+        line.flatMap((id, index) => {
+          const sources = sourcesOf(id);
+          return sources.length
+            ? [{ index, x: mean(sources.map(centreOf)), key: sources.join("+") }]
+            : [];
+        });
+      let held = heldBy();
+      // Each partner stands on the side their own parents are on.
+      if ((held[0]?.x ?? 0) > (held.at(-1)?.x ?? 0)) {
+        line.reverse();
+        held = heldBy();
+      }
+      const [first, last] = [held[0], held.at(-1)];
+      const shared = first && held.every((item) => item.key === first.key) ? first : undefined;
+      // Partners from two families stand at the end of the larger one, beside the other, so
+      // brothers and sisters are never parted by somebody else's children.
+      const joinsLast =
+        !shared && (familySize.get(last?.key ?? "") ?? 0) > (familySize.get(first?.key ?? "") ?? 0);
+      const home = joinsLast ? last : first;
+      blocks.push({
+        line,
+        hub: line.indexOf(hub),
+        held,
+        key: shared?.key,
+        home,
+        side: shared || !home ? 0 : joinsLast ? -1 : 1,
+        order: home ? (listed.get(line[home.index] ?? "") ?? 0) : (discovered.get(hub) ?? 0),
+      });
+    }
+    const placeOf = ({ home }: TreeBlock) => home?.x ?? Number.MAX_VALUE;
+    blocks.sort(
+      (a, b) =>
+        placeOf(a) - placeOf(b) ||
+        (a.home?.key ?? "").localeCompare(b.home?.key ?? "") ||
+        a.side - b.side ||
+        a.order - b.order,
+    );
+
+    // Brothers and sisters are placed as one group, centred beneath the parents they share.
+    const groups: { blocks: TreeBlock[]; wanted: number; width: number; weight: number }[] = [];
+    for (const block of blocks) {
+      const width = block.line.length * TREE_COLUMN_WIDTH;
+      const last = groups.at(-1);
+      const joins = last && block.key !== undefined && last.blocks[0]?.key === block.key;
+      const group = joins ? last : { blocks: [], wanted: 0, width: 0, weight: 0 };
+      if (!joins) groups.push(group);
+      for (const { index, x } of block.held) {
+        const start = x - group.width - index * TREE_COLUMN_WIDTH;
+        group.wanted = (group.wanted * group.weight + start) / (group.weight + 1);
+        group.weight += 1;
+      }
+      group.blocks.push(block);
+      group.width += width;
+    }
+    const starts = spreadOut(groups.filter((group) => group.weight > 0));
+    let nextFree = 0;
+    groups.forEach((group, index) => {
+      let x = starts[index] ?? nextFree;
+      for (const block of group.blocks)
+        for (const id of block.line) {
+          centre.set(id, x);
+          x += TREE_COLUMN_WIDTH;
+        }
+      nextFree = x;
+    });
+    rowCentres[level] = blocks.flatMap((block) => block.line.map(centreOf));
+
+    const spot = new Map<string, { block: TreeBlock; index: number }>();
+    for (const block of blocks) block.line.forEach((id, index) => spot.set(id, { block, index }));
+    const takenGaps = new Set<string>();
+    for (const { unions: joined, partners } of couplesHere.values()) {
+      const sorted = [...partners].sort((a, b) => centreOf(a) - centreOf(b));
+      const [left, right] = [sorted[0] ?? "", sorted.at(-1) ?? ""];
+      const [from, to] = [spot.get(left), spot.get(right)];
+      if (!from || !to) continue;
+      const { hub } = from.block;
+      const leftIsOuter = Math.abs(from.index - hub) > Math.abs(to.index - hub);
+      const [outer, inner] = leftIsOuter ? [left, right] : [right, left];
+      const towardsInner = leftIsOuter ? 1 : -1;
+      // The space beside the outer partner, which no other partnership of theirs needs.
+      const gap = leftIsOuter ? left : (from.block.line[to.index - 1] ?? left);
+      const inGap = sorted.length === 2 && !takenGaps.has(gap);
+      const junction: TreeJunction<U> = {
+        id: `union:${joined[0]?.id}`,
+        unions: joined,
+        partners: sorted,
+        level,
+        x: centreOf(outer) + (towardsInner * TREE_COLUMN_WIDTH) / 2 + (inGap ? 0 : 24),
+        y: inGap ? middle : top + TREE_CARD_HEIGHT + 14,
+      };
+      const { x, y } = junction;
+      junctions.push(junction);
+      for (const union of joined) junctionOf.set(union.id, junction);
+      centre.set(junction.id, x);
+      const join = (partner: string, points: Point[]) =>
+        lines.push({
+          id: `${junction.id}:${partner}`,
+          kind: "partner",
+          from: partner,
+          to: junction.id,
+          points: [...points, { x, y }],
+        });
+      if (!inGap) {
+        for (const partner of sorted)
+          join(partner, [
+            { x: centreOf(partner), y: top + TREE_CARD_HEIGHT },
+            { x: centreOf(partner), y },
+          ]);
+        continue;
+      }
+      takenGaps.add(gap);
+      join(outer, [{ x: centreOf(outer) + (towardsInner * TREE_CARD_WIDTH) / 2, y }]);
+      const edge = centreOf(inner) - (towardsInner * TREE_CARD_WIDTH) / 2;
+      const between = to.index - from.index - 1;
+      if (!between) join(inner, [{ x: edge, y }]);
+      else {
+        // Passes over the partners who stand in between, leaving their children's lines clear.
+        const step = Math.min(between - 1, 3);
+        const riser = edge - towardsInner * (30 - 7 * step);
+        const leaves = y - 28 - 14 * step;
+        const over = top - 10 - 8 * step;
+        join(inner, [
+          { x: edge, y: leaves },
+          { x: riser, y: leaves },
+          { x: riser, y: over },
+          { x, y: over },
+        ]);
+      }
+    }
+  });
+
+  // A line that passes a row on its way further down goes between the cards there.
+  const clearOfCards = (level: number, x: number) => {
+    const centres = rowCentres[level] ?? [];
+    let [low, high] = [0, centres.length];
+    while (low < high) {
+      const at = (low + high) >> 1;
+      if ((centres[at] ?? 0) < x) low = at + 1;
+      else high = at;
+    }
+    for (const card of [centres[low - 1], centres[low]])
+      if (card !== undefined && Math.abs(card - x) < TREE_CARD_WIDTH / 2 + 12)
+        return card + (x < card ? -1 : 1) * (TREE_CARD_WIDTH / 2 + 18);
+    return x;
+  };
+  const descend = (start: Point, from: number, to: number) => {
+    const points = [start];
+    let { x } = start;
+    for (let level = from + 1; level < to; level += 1) {
+      const clear = clearOfCards(level, x);
+      const y = level * TREE_ROW_HEIGHT - 41;
+      if (clear !== x) points.push({ x, y }, { x: clear, y });
+      x = clear;
+    }
+    return { x, points };
+  };
+
+  // Lines to a row of children turn sideways in the space above it. Where one family's line runs
+  // past another family's way down, the other turns higher up, so the two never cross.
+  const junctionById = new Map(junctions.map((junction) => [junction.id, junction]));
+  rows.forEach((row, level) => {
+    const top = level * TREE_ROW_HEIGHT;
+    const feeds = new Map<
+      string,
+      { x: number; path: Point[]; from: number; to: number; children: string[] }
+    >();
+    for (const child of row)
+      for (const source of sourcesOf(child)) {
+        let feed = feeds.get(source);
+        if (!feed) {
+          const junction = junctionById.get(source);
+          const sourceLevel = junction?.level ?? levelOf(source);
+          const { x, points } = descend(
+            {
+              x: centreOf(source),
+              y: junction?.y ?? sourceLevel * TREE_ROW_HEIGHT + TREE_CARD_HEIGHT,
+            },
+            sourceLevel,
+            level,
+          );
+          feed = { x, path: points, from: x, to: x, children: [] };
+          feeds.set(source, feed);
+        }
+        feed.from = Math.min(feed.from, centreOf(child));
+        feed.to = Math.max(feed.to, centreOf(child));
+        feed.children.push(child);
+      }
+    const ordered = [...feeds].sort((a, b) => a[1].x - b[1].x);
+    const lanes = ordered.map(() => 0);
+    let [reach, lane] = [Number.NEGATIVE_INFINITY, 0];
+    ordered.forEach(([, feed], index) => {
+      lane = reach >= feed.x ? lane + 1 : 0;
+      lanes[index] = lane;
+      reach = Math.max(reach, feed.to);
+    });
+    [reach, lane] = [Number.POSITIVE_INFINITY, 0];
+    for (let index = ordered.length - 1; index >= 0; index -= 1) {
+      const feed = ordered[index]?.[1];
+      if (!feed) continue;
+      lane = reach <= feed.x ? lane + 1 : 0;
+      lanes[index] = Math.max(lanes[index] ?? 0, lane);
+      reach = Math.min(reach, feed.from);
+    }
+    const spacing = Math.min(14, 60 / Math.max(1, ...lanes));
+    ordered.forEach(([source, feed], index) => {
+      const y = top - 48 - spacing * (lanes[index] ?? 0);
+      for (const child of feed.children)
+        lines.push({
+          id: linkKey(source, child),
+          kind: "child",
+          from: source,
+          to: child,
+          points: [
+            ...feed.path,
+            { x: feed.x, y },
+            { x: centreOf(child), y },
+            { x: centreOf(child), y: top },
+          ],
+        });
+    });
+  });
+
+  for (const union of unions) {
+    const partners = graph.partnersIn.get(union.id) ?? [];
+    const first = junctionOf.get(union.id)?.partners[0] ?? partners[0];
+    if (!first) continue;
+    for (const partner of partners) {
+      if (levelOf(partner) === levelOf(first)) continue;
+      const [from, to] = levelOf(first) < levelOf(partner) ? [first, partner] : [partner, first];
+      const end = { x: centreOf(to) + 60, y: levelOf(to) * TREE_ROW_HEIGHT };
+      const { x, points } = descend(
+        { x: centreOf(from) + 60, y: levelOf(from) * TREE_ROW_HEIGHT + TREE_CARD_HEIGHT },
+        levelOf(from),
+        levelOf(to),
+      );
+      lines.push({
+        id: `union:${union.id}:${from}:${to}`,
+        kind: "apart",
+        from,
+        to,
+        points: [...points, { x, y: end.y - 41 }, { x: end.x, y: end.y - 41 }, end],
+      });
+    }
+  }
+
+  const positions = new Map<string, Point>();
+  for (const id of ids)
+    positions.set(id, {
+      x: centreOf(id) - TREE_CARD_WIDTH / 2,
+      y: levelOf(id) * TREE_ROW_HEIGHT,
+    });
+  return { levels, positions, junctions, lines, graph };
+}
+
+/** Everyone whose name contains what was typed, however it is capitalised. */
+export function findByName<T extends { full_name: string }>(people: T[], search: string): T[] {
+  const wanted = search.trim().toLowerCase();
+  return wanted ? people.filter((person) => person.full_name.toLowerCase().includes(wanted)) : [];
+}
+
+/** Whom the Focus view opens on when nobody was chosen: the person with the most close family. */
+export function bestConnected<T extends { id: string }>(people: T[], graph: FamilyGraph) {
+  let best = people[0];
+  let most = 0;
+  for (const person of people) {
+    const total = closeFamily(graph, person.id).length;
+    if (total > most) [best, most] = [person, total];
+  }
+  return best;
+}
+
+/** What someone calls this relative, such as "Mother", or "Parent" when no gender was given. */
+export function relationWord(kind: RelativeGroup, gender: string) {
+  const words = {
+    parents: { male: "Father", female: "Mother", other: "Parent" },
+    partners: { male: "Partner", female: "Partner", other: "Partner" },
+    children: { male: "Son", female: "Daughter", other: "Child" },
+    siblings: { male: "Brother", female: "Sister", other: "Sibling" },
+  }[kind];
+  return gender === "male" ? words.male : gender === "female" ? words.female : words.other;
 }
 
 /** A saved day such as "2026-12-25" written out for reading. */

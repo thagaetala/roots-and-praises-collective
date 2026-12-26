@@ -28,6 +28,7 @@ import {
   deathOf,
   describeLifeDates,
   formatHeritageDate,
+  relationWord,
   yearsBetween,
   type FamilyLink,
   type Person,
@@ -38,16 +39,6 @@ import {
 
 // Enough for the enlarged photo in this panel on a sharp phone screen.
 const PORTRAIT_EDGE = 960;
-
-function relationWord(kind: RelativeGroup, gender: string) {
-  const words = {
-    parents: { male: "Father", female: "Mother", other: "Parent" },
-    partners: { male: "Partner", female: "Partner", other: "Partner" },
-    children: { male: "Son", female: "Daughter", other: "Child" },
-    siblings: { male: "Brother", female: "Sister", other: "Sibling" },
-  }[kind];
-  return gender === "male" ? words.male : gender === "female" ? words.female : words.other;
-}
 
 const groups: { kind: RelativeGroup; title: string }[] = [
   { kind: "parents", title: "Parents" },

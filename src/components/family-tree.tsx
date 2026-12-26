@@ -1,5 +1,6 @@
 import {
   Background,
+  BaseEdge,
   MiniMap,
   Panel,
   ReactFlow,
@@ -8,11 +9,12 @@ import {
   useNodesInitialized,
   useReactFlow,
   type Edge,
+  type EdgeProps,
   type Node,
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useEffect } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   MapPin,
@@ -26,13 +28,31 @@ import {
 import { Button } from "@/components/ui/button";
 import { PersonPortrait } from "@/components/person-portrait";
 import {
+  describeUnion,
+  labelOf,
+  noLookups,
+  useHeritageLookups,
+} from "@/hooks/use-heritage-lookups";
+import {
+  TREE_CARD_HEIGHT,
+  TREE_CARD_WIDTH,
   arrangeFamilyTree,
+  closeFamily,
   describeLifeDates,
-  getRelatives,
-  type FamilyLink,
+  siblingsIn,
+  type FamilyGraph,
+  type FamilyUnion,
+  type ParentLink,
   type Person,
+  type TreeLine,
 } from "@/lib/heritage-data";
 import { cn } from "@/lib/utils";
+
+const JUNCTION_SIZE = 28;
+// Every card is the same size. Saying so up front keeps "Show whole tree" and search working
+// after the cards change, because the canvas would otherwise wait to measure them again.
+const cardSize = { width: TREE_CARD_WIDTH, height: TREE_CARD_HEIGHT };
+const junctionSize = { width: JUNCTION_SIZE, height: JUNCTION_SIZE };
 
 type MemberNode = Node<
   {
@@ -40,6 +60,10 @@ type MemberNode = Node<
     photoUrl: string | null;
     connections: string;
     selected: boolean;
+    /** Whether a search found this person. */
+    found: boolean;
+    /** Fades someone who is neither found nor close family of anyone found. */
+    faded: boolean;
     editable: boolean;
     onOpen: (person: Person) => void;
     onEdit: (person: Person) => void;
@@ -47,31 +71,54 @@ type MemberNode = Node<
   "member"
 >;
 
-const handleClass = "!size-2 !border-2 !border-card !bg-primary";
-const sideHandleClass = "!size-1.5 !border-0 !bg-transparent";
+type JunctionNode = Node<
+  {
+    /** Who is joined and how, in words. */
+    description: string;
+    /** Shown above the mark when the partnership has ended or changed. */
+    status: string;
+  },
+  "junction"
+>;
+
+/** Lines are drawn from the arrangement's own points, so these only tie them to a card. */
+function HiddenHandles() {
+  return (
+    <>
+      <Handle type="target" position={Position.Top} className="pointer-events-none !opacity-0" />
+      <Handle type="source" position={Position.Bottom} className="pointer-events-none !opacity-0" />
+    </>
+  );
+}
 
 function count(total: number, one: string, many: string) {
   return total ? [`${total} ${total === 1 ? one : many}`] : [];
 }
 
-function MemberCard({ data }: NodeProps<MemberNode>) {
+const MemberCard = memo(function MemberCard({ data }: NodeProps<MemberNode>) {
   const person = data.person;
   const lifeDates = describeLifeDates(person);
   return (
     <article
       className={cn(
-        "pointer-events-auto w-[220px] rounded-2xl border bg-card shadow-lg shadow-primary/5 transition",
-        data.selected ? "border-primary ring-2 ring-primary/30" : "border-border",
+        "pointer-events-auto flex flex-col rounded-2xl border bg-card shadow-lg shadow-primary/5 transition",
+        data.found
+          ? "border-primary bg-accent ring-4 ring-primary"
+          : data.selected
+            ? "border-primary ring-2 ring-primary/30"
+            : "border-border",
+        data.faded && "opacity-50",
       )}
+      style={{ width: TREE_CARD_WIDTH, height: TREE_CARD_HEIGHT }}
+      data-found={data.found || undefined}
     >
-      <Handle id="top" type="target" position={Position.Top} className={handleClass} />
-      <Handle id="left" type="target" position={Position.Left} className={sideHandleClass} />
+      <HiddenHandles />
       <button
         type="button"
         onClick={() => data.onOpen(person)}
         aria-label={`Open ${person.full_name}'s profile`}
         aria-pressed={data.selected}
-        className="block w-full cursor-pointer rounded-2xl p-4 text-left outline-hidden transition hover:bg-secondary/50 focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-0 w-full flex-1 cursor-pointer flex-col rounded-2xl p-4 text-left outline-hidden transition hover:bg-secondary/50 focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="flex items-center gap-3">
           <PersonPortrait name={person.full_name} photoUrl={data.photoUrl} className="size-12" />
@@ -124,23 +171,109 @@ function MemberCard({ data }: NodeProps<MemberNode>) {
           </Button>
         )}
       </div>
-      <Handle id="right" type="source" position={Position.Right} className={sideHandleClass} />
-      <Handle id="bottom" type="source" position={Position.Bottom} className={handleClass} />
     </article>
   );
+});
+
+/** Where two partners meet and their own children branch down. */
+const UnionMark = memo(function UnionMark({ data }: NodeProps<JunctionNode>) {
+  return (
+    <div
+      role="img"
+      aria-label={data.description}
+      title={data.description}
+      className={cn(
+        "relative rounded-full border-4",
+        data.status ? "border-primary bg-card" : "border-card bg-primary ring-2 ring-primary",
+      )}
+      style={{ width: JUNCTION_SIZE, height: JUNCTION_SIZE }}
+    >
+      <HiddenHandles />
+      {data.status && (
+        <span className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-semibold text-secondary-foreground">
+          {data.status}
+        </span>
+      )}
+    </div>
+  );
+});
+
+const nodeTypes = { member: MemberCard, junction: UnionMark };
+
+type FamilyLine = Edge<Pick<TreeLine, "points">, "family">;
+
+/** Joins the points with straight lines and softly rounded corners. */
+function pathThrough(points: TreeLine["points"]) {
+  const [first, ...rest] = points.filter(
+    (point, index) => point.x !== points[index - 1]?.x || point.y !== points[index - 1]?.y,
+  );
+  if (!first) return "";
+  let path = `M ${first.x} ${first.y}`;
+  let from = first;
+  rest.forEach((corner, index) => {
+    const next = rest[index + 1];
+    const before = Math.hypot(corner.x - from.x, corner.y - from.y);
+    const after = next ? Math.hypot(next.x - corner.x, next.y - corner.y) : 0;
+    const radius = Math.min(10, before / 2, after / 2);
+    if (!next || !radius) path += ` L ${corner.x} ${corner.y}`;
+    else {
+      const towards = (point: typeof corner, distance: number) =>
+        `${corner.x + ((point.x - corner.x) * radius) / distance} ${corner.y + ((point.y - corner.y) * radius) / distance}`;
+      path += ` L ${towards(from, before)} Q ${corner.x} ${corner.y} ${towards(next, after)}`;
+    }
+    from = corner;
+  });
+  return path;
 }
 
-const nodeTypes = { member: MemberCard };
+const edgeTypes = {
+  family: memo(function FamilyEdge({ id, data, style }: EdgeProps<FamilyLine>) {
+    return <BaseEdge id={id} path={pathThrough(data?.points ?? [])} style={style ?? {}} />;
+  }),
+};
+const lineStyles: Record<TreeLine["kind"], React.CSSProperties> = {
+  child: { stroke: "var(--color-primary)", strokeWidth: 2.5 },
+  partner: { stroke: "var(--color-accent-foreground)", strokeWidth: 2.5, strokeDasharray: "7 5" },
+  apart: { stroke: "var(--color-accent-foreground)", strokeWidth: 2.5, strokeDasharray: "2 6" },
+};
+
 // Never shrink the cards below half size: on a phone a large family is explored by dragging.
 const fitOptions = { padding: 0.18, minZoom: 0.5 };
 
-/** Brings the whole family into view once the cards are measured, and again when the family changes. */
-function FitToFamily({ shape }: { shape: string }) {
+const glide = (duration: number) =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : duration;
+
+/**
+ * Brings the people a search found to the middle. Without a search it shows the person the tree was
+ * opened on, or else the whole family, and the whole family again when somebody is added.
+ */
+function KeepInView({
+  shape,
+  found,
+  openOn,
+}: {
+  shape: string;
+  found: string;
+  openOn: string | undefined;
+}) {
   const { fitView } = useReactFlow();
   const ready = useNodesInitialized();
+  const [opened] = useState({ shape, on: openOn });
   useEffect(() => {
-    if (ready) void fitView(fitOptions);
-  }, [ready, shape, fitView]);
+    if (!ready) return;
+    const people = found || (shape === opened.shape ? opened.on : "");
+    void fitView(
+      people
+        ? {
+            nodes: people.split(",").map((id) => ({ id })),
+            padding: 0.2,
+            minZoom: 0.35,
+            maxZoom: 0.68,
+            duration: glide(found ? 400 : 0),
+          }
+        : fitOptions,
+    );
+  }, [ready, shape, found, opened, fitView]);
   return null;
 }
 
@@ -156,7 +289,7 @@ function TreeControls() {
         size="icon"
         className={controlClass}
         aria-label="Zoom out"
-        onClick={() => void zoomOut({ duration: 200 })}
+        onClick={() => void zoomOut({ duration: glide(200) })}
       >
         <Minus />
       </Button>
@@ -165,13 +298,13 @@ function TreeControls() {
         size="icon"
         className={controlClass}
         aria-label="Zoom in"
-        onClick={() => void zoomIn({ duration: 200 })}
+        onClick={() => void zoomIn({ duration: glide(200) })}
       >
         <Plus />
       </Button>
       <Button
         className="h-11 rounded-xl px-3 shadow-md"
-        onClick={() => void fitView({ padding: 0.1, duration: 400 })}
+        onClick={() => void fitView({ padding: 0.1, duration: glide(400) })}
       >
         <Maximize2 /> Show whole tree
       </Button>
@@ -189,108 +322,124 @@ function TreeLegend() {
         <span className="h-0.5 w-6 rounded-full bg-primary" /> Parent and child
       </span>
       <span className="flex items-center gap-2">
-        <span className="w-6 border-t-2 border-dashed border-accent-foreground" /> Partners
+        <span className="flex w-6 items-center" aria-hidden>
+          <span className="flex-1 border-t-2 border-dashed border-accent-foreground" />
+          <span className="size-2.5 rounded-full bg-primary" />
+          <span className="flex-1 border-t-2 border-dashed border-accent-foreground" />
+        </span>{" "}
+        Partners
       </span>
     </Panel>
   );
 }
 
-function buildEdges(relationships: FamilyLink[], positions: Map<string, { x: number; y: number }>) {
-  const drawnPartners = new Set<string>();
-  return relationships.flatMap((relationship): Edge[] => {
-    const { key, person_id: first, related_person_id: second } = relationship;
-    if (!positions.has(first) || !positions.has(second)) return [];
-    if (relationship.relationship_type === "parent")
-      return [
-        {
-          id: key,
-          source: first,
-          target: second,
-          sourceHandle: "bottom",
-          targetHandle: "top",
-          type: "smoothstep",
-          style: { stroke: "var(--color-primary)", strokeWidth: 2.5 },
-        },
-      ];
-    // The same two people can share more than one union, such as a remarriage.
-    const pair = [first, second].sort().join(":");
-    if (drawnPartners.has(pair)) return [];
-    drawnPartners.add(pair);
-    const leftFirst = (positions.get(first)?.x ?? 0) <= (positions.get(second)?.x ?? 0);
-    return [
-      {
-        id: key,
-        source: leftFirst ? first : second,
-        target: leftFirst ? second : first,
-        sourceHandle: "right",
-        targetHandle: "left",
-        type: "straight",
-        label: "partners",
-        labelStyle: { fontSize: 11, fontWeight: 600, fill: "var(--color-foreground)" },
-        labelBgStyle: { fill: "var(--color-background)" },
-        labelBgPadding: [6, 3],
-        labelBgBorderRadius: 6,
-        style: {
-          stroke: "var(--color-accent-foreground)",
-          strokeWidth: 2.5,
-          strokeDasharray: "7 5",
-        },
-      },
-    ];
-  });
-}
+const buildEdges = (lines: TreeLine[]): FamilyLine[] =>
+  lines.map((line) => ({
+    id: line.id,
+    type: "family",
+    source: line.from,
+    target: line.to,
+    focusable: false,
+    data: { points: line.points },
+    style: lineStyles[line.kind],
+  }));
+
+const describeConnections = (graph: FamilyGraph, id: string) =>
+  [
+    ...count(graph.parentsOf.get(id)?.length ?? 0, "parent", "parents"),
+    ...count(graph.partnersOf.get(id)?.length ?? 0, "partner", "partners"),
+    ...count(graph.childrenOf.get(id)?.length ?? 0, "child", "children"),
+    ...count(siblingsIn(graph, id).length, "sibling", "siblings"),
+  ].join(" · ");
 
 export function FamilyTree({
   people,
-  relationships,
+  parentLinks,
+  unions,
   photoUrls,
   selectedPersonId,
+  foundIds,
+  openOnId,
   editable,
   onOpenPerson,
   onEditPerson,
 }: {
   people: Person[];
-  relationships: FamilyLink[];
+  parentLinks: ParentLink[];
+  unions: FamilyUnion[];
   photoUrls: Record<string, string>;
   selectedPersonId?: string;
+  /** The people a search found; everyone else stays on the tree. */
+  foundIds: string[];
+  /** Whom to show first, instead of the whole family. */
+  openOnId?: string | undefined;
   editable: boolean;
   onOpenPerson: (person: Person) => void;
   onEditPerson: (person: Person) => void;
 }) {
-  const { positions } = arrangeFamilyTree(people, relationships);
-  const nodes: MemberNode[] = people.map((person) => {
-    const relatives = getRelatives(person.id, people, relationships);
+  const { data: lookups = noLookups } = useHeritageLookups();
+  // Everything here depends only on the family itself, so searching never arranges it again.
+  const tree = useMemo(() => {
+    const { positions, junctions, lines, graph } = arrangeFamilyTree(people, parentLinks, unions);
     return {
-      id: person.id,
-      type: "member",
-      position: positions.get(person.id) ?? { x: 0, y: 0 },
-      initialWidth: 220,
-      initialHeight: 225,
-      data: {
-        person,
-        photoUrl: photoUrls[person.id] ?? null,
-        connections: [
-          ...count(relatives.parents.length, "parent", "parents"),
-          ...count(relatives.partners.length, "partner", "partners"),
-          ...count(relatives.children.length, "child", "children"),
-          ...count(relatives.siblings.length, "sibling", "siblings"),
-        ].join(" · "),
-        selected: person.id === selectedPersonId,
-        editable,
-        onOpen: onOpenPerson,
-        onEdit: onEditPerson,
-      },
+      positions,
+      junctions,
+      graph,
+      edges: buildEdges(lines),
+      connections: new Map(people.map(({ id }) => [id, describeConnections(graph, id)])),
+      shape: people.map((person) => person.id).join(",") + lines.map((line) => line.id).join(","),
     };
-  });
-  const edges = buildEdges(relationships, positions);
-  const shape = `${people.map((person) => person.id).join(",")}|${edges.length}|${editable}`;
+  }, [people, parentLinks, unions]);
+  const junctionNodes = useMemo(() => {
+    const nameOf = new Map(people.map((person) => [person.id, person.full_name]));
+    return tree.junctions.map((junction): JunctionNode => {
+      const latest = junction.unions.at(-1);
+      return {
+        id: junction.id,
+        type: "junction",
+        position: { x: junction.x - JUNCTION_SIZE / 2, y: junction.y - JUNCTION_SIZE / 2 },
+        measured: junctionSize,
+        focusable: false,
+        data: {
+          description: `${junction.partners.map((id) => nameOf.get(id)).join(" and ")}: ${junction.unions
+            .map((union) => describeUnion(union, lookups))
+            .join("; ")}`,
+          status:
+            latest && latest.status_code !== "current"
+              ? labelOf(lookups.union_statuses, latest.status_code)
+              : "",
+        },
+      };
+    });
+  }, [people, tree, lookups]);
+
+  const found = new Set(foundIds);
+  const near = new Set(foundIds.flatMap((id) => closeFamily(tree.graph, id)));
+  const memberNodes = people.map((person): MemberNode => ({
+    id: person.id,
+    type: "member",
+    position: tree.positions.get(person.id) ?? { x: 0, y: 0 },
+    measured: cardSize,
+    data: {
+      person,
+      photoUrl: photoUrls[person.id] ?? null,
+      connections: tree.connections.get(person.id) ?? "",
+      selected: person.id === selectedPersonId,
+      found: found.has(person.id),
+      faded: found.size > 0 && !near.has(person.id),
+      editable,
+      onOpen: onOpenPerson,
+      onEdit: onEditPerson,
+    },
+  }));
 
   return (
     <div className="relative h-[min(540px,72svh)] overflow-hidden rounded-2xl border border-border bg-background sm:h-[660px]">
       <ReactFlow
-        nodes={nodes}
-        edges={edges}
+        nodes={[...junctionNodes, ...memberNodes]}
+        edges={tree.edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         fitView
         fitViewOptions={fitOptions}
         minZoom={0.18}
@@ -303,7 +452,7 @@ export function FamilyTree({
         elementsSelectable={false}
         proOptions={{ hideAttribution: true }}
       >
-        <FitToFamily shape={shape} />
+        <KeepInView shape={tree.shape} found={foundIds.join(",")} openOn={openOnId} />
         <Background color="var(--color-border)" gap={24} size={1} />
         <TreeLegend />
         <TreeControls />

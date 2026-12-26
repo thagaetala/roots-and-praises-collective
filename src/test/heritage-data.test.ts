@@ -344,7 +344,21 @@ describe("family tree people", () => {
   });
 
   it("puts children one row below their parents and partners side by side", () => {
-    const { levels, positions } = arrangeFamilyTree(people, relationships);
+    const { levels, positions } = arrangeFamilyTree(
+      people,
+      relationships
+        .filter((link) => link.relationship_type === "parent")
+        .map((link) => ({
+          parent_person_id: link.person_id,
+          child_person_id: link.related_person_id,
+        })),
+      relationships
+        .filter((link) => link.relationship_type === "spouse")
+        .map((link) => ({
+          id: link.person_id,
+          union_partners: [{ person_id: link.person_id }, { person_id: link.related_person_id }],
+        })),
+    );
     expect(levels.get("grandfather")).toBe(0);
     expect(levels.get("grandmother")).toBe(0);
     expect(levels.get("father")).toBe(1);
@@ -366,9 +380,10 @@ describe("family tree people", () => {
     const { positions } = arrangeFamilyTree(
       [{ id: "a" }, { id: "b" }],
       [
-        { person_id: "a", related_person_id: "b", relationship_type: "parent" },
-        { person_id: "b", related_person_id: "a", relationship_type: "parent" },
+        { parent_person_id: "a", child_person_id: "b" },
+        { parent_person_id: "b", child_person_id: "a" },
       ],
+      [],
     );
     expect(positions.size).toBe(2);
   });
@@ -403,6 +418,7 @@ describe("family tree people", () => {
       family: "f",
       section: "tree",
       person: "p",
+      focus: "p",
     });
     expect(
       changePersonSearch({ family: "f", section: "tree", person: "p" }, "", "timeline"),

@@ -315,7 +315,7 @@ export function PersonForm({
   people: Person[];
   person?: Person;
   clanNames: string[];
-  onSaved: () => void;
+  onSaved: (personId: string, fullName: string) => void;
 }) {
   const [fullName, setFullName] = useState(person?.full_name ?? "");
   const [surname, setSurname] = useState(person?.surname ?? "");
@@ -382,9 +382,9 @@ export function PersonForm({
         ...(language ? { p_cultural_language: language } : {}),
       });
       if (result.error) throw result.error;
-      return true;
+      return result.data;
     },
-    onSuccess: onSaved,
+    onSuccess: (personId) => onSaved(personId, fullName.trim()),
     onError: () =>
       setError("We couldn't save that person's details. Please check the fields and try again."),
   });
@@ -629,6 +629,8 @@ export function PersonForm({
 /** Ties the two people chosen above to whichever connection form is showing. */
 const CONNECTION_FORM = "connection-form";
 
+type NamedPerson = Pick<Person, "id" | "full_name">;
+export type ConnectionKind = "parent" | "child" | "spouse";
 type Evidence = { certainty: string; notes: string };
 type ConnectionFormProps = {
   familyId: string;
@@ -657,22 +659,32 @@ export function RelationshipForm({
   familyId,
   people,
   initialFirst,
+  initialSecond,
+  initialKind,
+  initialUnion,
   relationship: existing,
   relationships,
   unions = [],
   onSaved,
 }: {
   familyId: string;
-  people: Person[];
+  people: NamedPerson[];
   initialFirst?: string;
+  initialSecond?: string;
+  /** What the first person is to the second. */
+  initialKind?: ConnectionKind;
+  /** The partnership a new child is offered first. */
+  initialUnion?: string;
   relationship?: FamilyLink;
   relationships: FamilyLink[];
   unions?: FamilyUnion[];
   onSaved: () => void;
 }) {
   const [first, setFirst] = useState(existing?.person_id ?? initialFirst ?? "");
-  const [second, setSecond] = useState(existing?.related_person_id ?? "");
-  const [relationship, setRelationship] = useState<string>(existing?.relationship_type ?? "parent");
+  const [second, setSecond] = useState(existing?.related_person_id ?? initialSecond ?? "");
+  const [relationship, setRelationship] = useState<string>(
+    existing?.relationship_type ?? initialKind ?? "parent",
+  );
   // Kept here so switching the kind of connection does not lose what was written.
   const [evidence, setEvidence] = useState<Evidence>({
     certainty: existing?.certainty ?? "confirmed",
@@ -741,6 +753,7 @@ export function RelationshipForm({
         <ParentLinkForm
           {...shared}
           firstIsParent={relationship === "parent"}
+          {...(initialUnion ? { initialUnion } : {})}
           people={people}
           relationships={relationships}
           unions={unions}
@@ -792,6 +805,7 @@ function ParentLinkForm({
   first,
   second,
   firstIsParent,
+  initialUnion,
   existing,
   people,
   relationships,
@@ -801,13 +815,14 @@ function ParentLinkForm({
   onSaved,
 }: ConnectionFormProps & {
   firstIsParent: boolean;
+  initialUnion?: string;
   existing?: FamilyLink;
-  people: Person[];
+  people: NamedPerson[];
   relationships: FamilyLink[];
   unions: FamilyUnion[];
 }) {
   const [parentage, setParentage] = useState(existing?.subtype || "biological");
-  const [chosenUnion, setChosenUnion] = useState(existing?.unionId ?? "");
+  const [chosenUnion, setChosenUnion] = useState(existing?.unionId ?? initialUnion ?? "");
   const [error, setError] = useState("");
   const { data: lookups = noLookups } = useHeritageLookups();
   const [parentId, childId] = firstIsParent ? [first, second] : [second, first];

@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { AddRelative } from "@/components/workspace/add-relative";
 import { StoryForm } from "@/components/story-form";
 import {
   Dialog,
@@ -30,6 +31,8 @@ import type { FamilyLink, Person } from "@/lib/heritage-data";
 /** The form to open, with the record it starts from. */
 export type DialogRequest =
   | { mode: "person"; person?: Person }
+  /** Someone new or already on the tree, connected to `from`; `unionId` is offered for a child. */
+  | { mode: "relative"; from: Person; unionId?: string }
   | { mode: "relationship"; link?: FamilyLink; from?: string }
   | { mode: "clan"; clan?: FamilyWorkspace["clans"][number] }
   | { mode: "upload"; files: File[] }
@@ -103,6 +106,16 @@ export function WorkspaceDialog({
             familyCountry={data.family.country_code}
             clanNames={data.clans.map((clan) => clan.clan_name)}
             onSaved={saved("Family member saved.", "people", "clans")}
+          />
+        )}
+        {request?.mode === "relative" && (
+          <AddRelative
+            key={request.from.id}
+            data={data}
+            from={request.from}
+            {...(request.unionId ? { unionId: request.unionId } : {})}
+            onPersonAdded={() => refresh("people", "clans")}
+            onConnected={saved("Family connection saved.", "parentLinks", "unions")}
           />
         )}
         {request?.mode === "relationship" && (
@@ -196,6 +209,8 @@ function dialogTitle(mode: DialogRequest["mode"] | undefined) {
   switch (mode) {
     case "person":
       return "A person in your story";
+    case "relative":
+      return "Add a relative";
     case "relationship":
       return "Connect family members";
     case "clan":
@@ -225,6 +240,8 @@ function dialogDescription(mode: DialogRequest["mode"] | undefined) {
   switch (mode) {
     case "person":
       return "Add what you know now. You can return and fill in more details later.";
+    case "relative":
+      return "Add someone new, or connect someone who is already in the tree.";
     case "relationship":
       return "Choose two people and describe how they are connected.";
     case "clan":
