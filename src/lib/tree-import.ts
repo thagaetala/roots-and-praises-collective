@@ -1,3 +1,4 @@
+import { createClientOnlyFn } from "@tanstack/react-start";
 import type { HeritageDate } from "@/lib/heritage-data";
 
 export type ImportPerson = {
@@ -38,6 +39,7 @@ export type TreeImport = {
   persons: ImportPerson[];
   relationships: ImportRelationship[];
   warnings: string[];
+  placeholderCount?: number;
 };
 const emptyDate = (): HeritageDate => ({
   year: null,
@@ -332,13 +334,24 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
   return cleanImport({ persons, relationships, warnings });
 }
 
-/** Quoted CSV fields may contain commas, escaped quotes and newlines. */
+/** Quoted CSV fields may contain separators, escaped quotes and newlines. */
 function csvRows(text: string): string[][] {
+  const input = text.replace(/^\uFEFF/, "");
+  // Count only separators outside quoted cells in the header.
+  let quotes = false,
+    commas = 0,
+    semicolons = 0;
+  for (const char of input) {
+    if (char === '"') quotes = !quotes;
+    if (!quotes && (char === "\n" || char === "\r")) break;
+    if (!quotes && char === ",") commas++;
+    if (!quotes && char === ";") semicolons++;
+  }
+  const delimiter = semicolons > commas ? ";" : ",";
   const rows: string[][] = [];
   let row: string[] = [],
     field = "",
     quoted = false;
-  const input = text.replace(/^\uFEFF/, "");
   for (let index = 0; index < input.length; index++) {
     const char = input[index];
     if (char === '"') {
@@ -347,7 +360,7 @@ function csvRows(text: string): string[][] {
         index++;
       } else if (!field || quoted) quoted = !quoted;
       else throw new Error("A CSV quote is misplaced. Use the template or export as standard CSV.");
-    } else if (char === "," && !quoted) {
+    } else if (char === delimiter && !quoted) {
       row.push(field);
       field = "";
     } else if ((char === "\n" || char === "\r") && !quoted) {
@@ -363,146 +376,332 @@ function csvRows(text: string): string[][] {
   if (row.some((item) => item.trim())) rows.push(row);
   return rows;
 }
-const csvColumns = [
-  "ref",
-  "gedcom_uid",
+const spreadsheetColumns = [
+  "row_id",
   "full_name",
   "surname",
   "married_surname",
   "gender",
   "birth_date",
-  "birth_place",
   "death_date",
-  "resting_place",
-  "is_living",
+  "father",
+  "mother",
+  "parent_type",
+  "spouse",
+  "spouse_status",
+  "clan_name",
+  "maternal_clan_name",
+  "praise_name",
+  "home_village",
+  "town_city",
+  "province",
   "biography",
-  "father_ref",
-  "mother_ref",
-  "parentage_type",
-  "spouse_ref",
-  "union_group",
-  "marriage_date",
-  "divorce_date",
-  "marriage_place",
 ];
+const csvCell = (value: string) =>
+  /[",;\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 export function generateCsvTemplate() {
+  const examples: Record<string, string>[] = [
+    {
+      row_id: "G1",
+      full_name: "Thandi Mokoena",
+      surname: "Mokoena",
+      gender: "F",
+      birth_date: "1942",
+      clan_name: "Mokoena",
+      praise_name: "Mohlalefi",
+      home_village: "Ga-Mphahlele",
+      town_city: "Polokwane",
+      province: "Limpopo",
+      biography:
+        "Fictional grandparent example — replace with your family’s details. Sepedi: ditšo.",
+    },
+    {
+      row_id: "P1",
+      full_name: "Lerato Mokoena",
+      surname: "Mokoena",
+      gender: "F",
+      birth_date: "c. 1970",
+      mother: "G1",
+      parent_type: "biological",
+      clan_name: "Mokoena",
+      maternal_clan_name: "Dube",
+      home_village: "Marble Hall",
+      province: "Limpopo",
+      biography: "Fictional parent example.",
+    },
+    {
+      row_id: "C1",
+      full_name: "Neo Mokoena",
+      surname: "Mokoena",
+      gender: "M",
+      birth_date: "2000-09-19",
+      mother: "P1",
+      parent_type: "biological",
+      clan_name: "Mokoena",
+      maternal_clan_name: "Dube",
+      town_city: "Pretoria",
+      province: "Gauteng",
+      biography: "Fictional child example.",
+    },
+  ];
   return (
-    csvColumns.join(",") +
-    "\r\n" +
+    "\uFEFF" +
     [
-      "I1",
-      "",
-      "Thandi Mokoena",
-      "Mokoena",
-      "",
-      "F",
-      "ABT 1942",
-      "",
-      "",
-      "",
-      "true",
-      "",
-      "",
-      "",
-      "biological",
-      "",
-      "",
-      "",
-      "",
-      "",
-    ].join(",") +
+      spreadsheetColumns.join(","),
+      ...examples.map((row) => spreadsheetColumns.map((key) => csvCell(row[key] ?? "")).join(",")),
+    ].join("\r\n") +
     "\r\n"
   );
 }
-export function parseCsv(text: string, namespace = crypto.randomUUID()): TreeImport {
-  const [header, ...rows] = csvRows(text);
-  if (!header || !header.includes("full_name") || !header.includes("ref"))
+export type SpreadsheetCell = string | number | boolean | Date | null | undefined;
+export type SpreadsheetOptions = { createMissingPlaceholders?: boolean; namespace?: string };
+/** Excel date cells represent a calendar date at UTC midnight, not a local-time instant. */
+export function normaliseSpreadsheetCell(value: SpreadsheetCell): string {
+  if (value instanceof Date) {
+    if (!Number.isFinite(value.getTime()))
+      throw new Error("The spreadsheet contains an invalid date cell.");
+    return `${String(value.getUTCFullYear()).padStart(4, "0")}-${String(value.getUTCMonth() + 1).padStart(2, "0")}-${String(value.getUTCDate()).padStart(2, "0")}`;
+  }
+  return value === null || value === undefined ? "" : String(value);
+}
+function spreadsheetDate(value: string) {
+  const decade = value.match(/^(\d{3})0s$/i);
+  if (decade)
+    return {
+      date: { year: Number(decade[1]) * 10, month: null, day: null, precision: "decade" },
+      note: "",
+    };
+  return parseGedcomDate(value.replace(/^(?:circa\s+|c\.?\s*(?=\d))/i, "ABT "));
+}
+const normaliseHeader = (value: string) =>
+  value
+    .replace(/^\uFEFF/, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_");
+const normaliseName = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
+const splitPartners = (value: string) =>
+  value
+    .split(/[;|]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+/** One mapping for Excel and CSV; local row ids never become cross-file identifiers. */
+export function parseSpreadsheetRows(
+  input: SpreadsheetCell[][],
+  options: SpreadsheetOptions = {},
+): TreeImport {
+  const [rawHeader, ...rawRows] = input;
+  const header = rawHeader?.map((cell) => normaliseHeader(normaliseSpreadsheetCell(cell))) ?? [];
+  if (!header.includes("full_name") || (!header.includes("row_id") && !header.includes("ref")))
     throw new Error(
-      "The CSV needs ref and full_name columns. Download the template for the column names.",
+      "The spreadsheet needs row_id (or ref) and full_name columns. Download the template for the column names.",
     );
-  if (new Set(header).size !== header.length) throw new Error("The CSV repeats a column name.");
+  if (new Set(header).size !== header.length)
+    throw new Error("The spreadsheet repeats a column name.");
+  const rows = rawRows.filter((row) => row.some((cell) => normaliseSpreadsheetCell(cell).trim()));
   if (rows.length > 1500) throw new Error("Import at most 1,500 people at a time.");
+  const namespace = options.namespace ?? crypto.randomUUID();
   const warnings: string[] = [],
     relationships: ImportRelationship[] = [];
-  const explicitUids = new Map(
-    rows.map((row) => [
-      row[header.indexOf("ref")]?.trim() ?? "",
-      row[header.indexOf("gedcom_uid")]?.trim() || null,
-    ]),
-  );
-  const persons = rows.map((row, index) => {
-    if (row.length !== header.length)
-      throw new Error(`CSV row ${index + 2} has the wrong number of fields.`);
-    const data = Object.fromEntries(header.map((key, offset) => [key.trim(), row[offset] ?? ""]));
-    const read = (key: string) => data[key]?.trim() ?? "";
-    const draft = person(read("ref"));
-    if (!draft.ref || !read("full_name"))
-      throw new Error(`CSV row ${index + 2} needs a reference and name.`);
-    draft.full_name = read("full_name");
-    draft.gedcom_uid = read("gedcom_uid") || null;
-    draft.surname = read("surname");
-    draft.married_surname = read("married_surname");
-    draft.maiden_surname = read("maiden_surname");
-    draft.gender = genderOf(read("gender"));
-    draft.birth_place = read("birth_place");
-    draft.resting_place = read("resting_place");
-    const birth = parseGedcomDate(read("birth_date")),
-      death = parseGedcomDate(read("death_date"));
+  const records = rows.map((row, index) => {
+    if (
+      row.length > header.length &&
+      row.slice(header.length).some((cell) => normaliseSpreadsheetCell(cell).trim())
+    )
+      throw new Error(`Spreadsheet row ${index + 2} has the wrong number of fields.`);
+    return Object.fromEntries(
+      header.map((key, offset) => [key, normaliseSpreadsheetCell(row[offset])]),
+    );
+  });
+  const read = (row: Record<string, string>, key: string) => row[key]?.trim() ?? "";
+  const persons = records.map((row, index) => {
+    const draft = person(read(row, "row_id") || read(row, "ref"));
+    if (!draft.ref || !read(row, "full_name"))
+      throw new Error(`Spreadsheet row ${index + 2} needs a reference and name.`);
+    draft.full_name = read(row, "full_name");
+    draft.gedcom_uid = read(row, "gedcom_uid") || null;
+    draft.surname = read(row, "surname");
+    draft.married_surname = read(row, "married_surname");
+    draft.maiden_surname = read(row, "maiden_surname");
+    draft.gender = genderOf(read(row, "gender"));
+    draft.birth_place = read(row, "birth_place");
+    draft.resting_place = read(row, "resting_place");
+    const birth = spreadsheetDate(read(row, "birth_date")),
+      death = spreadsheetDate(read(row, "death_date"));
     Object.assign(draft, dateFields("birth", birth.date), dateFields("death", death.date));
-    const living = read("is_living").toLowerCase();
+    const living = read(row, "is_living").toLowerCase();
     if (living && !["true", "false", "yes", "no", "1", "0"].includes(living))
-      throw new Error(`CSV row ${index + 2}: is_living must be true or false.`);
+      throw new Error(`Spreadsheet row ${index + 2}: is_living must be true or false.`);
     draft.is_living = living
       ? ["true", "yes", "1"].includes(living)
-      : !read("death_date") && !draft.resting_place;
-    if (draft.is_living && read("death_date"))
-      throw new Error(`CSV row ${index + 2} marks someone living but gives a passing date.`);
+      : !read(row, "death_date") && !draft.resting_place;
+    if (draft.is_living && read(row, "death_date"))
+      throw new Error(
+        `Spreadsheet row ${index + 2} marks someone living but gives a passing date.`,
+      );
+    const cultural = [
+      ["clan_name", "Clan"],
+      ["maternal_clan_name", "Maternal clan"],
+      ["praise_name", "Praise name"],
+      ["home_village", "Home village"],
+      ["town_city", "Town / city"],
+      ["province", "Province"],
+    ];
     draft.biography = [
-      data["biography"] ?? "",
+      row["biography"] ?? "",
+      ...cultural.map(([key, label]) =>
+        key && read(row, key) ? `${label}: ${read(row, key)}` : "",
+      ),
       birth.note && `Birth date: ${birth.note}`,
       death.note && `Passing date: ${death.note}`,
     ]
       .filter(Boolean)
       .join("\n\n");
-    for (const parent of [read("father_ref"), read("mother_ref")].filter(Boolean)) {
-      const link = relationship(parent, draft.ref, "parent");
-      link.relationship_subtype = parentType(read("parentage_type"));
-      relationships.push(link);
+    if (birth.note.startsWith("Unrecognised") || birth.note.startsWith("Invalid"))
+      warnings.push(`${draft.full_name}: ${birth.note}`);
+    if (death.note.startsWith("Unrecognised") || death.note.startsWith("Invalid"))
+      warnings.push(`${draft.full_name}: ${death.note}`);
+    return draft;
+  });
+  if (new Set(persons.map((draft) => draft.ref)).size !== persons.length)
+    throw new Error("Each imported person needs a unique reference.");
+  const byRef = new Map(persons.map((draft) => [draft.ref, draft]));
+  const byName = new Map<string, ImportPerson[]>();
+  for (const draft of persons) {
+    const key = normaliseName(draft.full_name);
+    byName.set(key, [...(byName.get(key) ?? []), draft]);
+  }
+  let placeholders = 0;
+  const resolve = (
+    value: string,
+    owner: ImportPerson,
+    kind: string,
+    idsOnly: boolean,
+  ): ImportPerson | undefined => {
+    if (!value) return undefined;
+    const exact = byRef.get(value);
+    if (exact) return exact;
+    const candidates = idsOnly ? [] : (byName.get(normaliseName(value)) ?? []);
+    if (candidates.length === 1) return candidates[0];
+    if (candidates.length > 1) {
+      warnings.push(
+        `${owner.full_name}: ambiguous ${kind} name “${value}” matches ${candidates.length} rows. Use row_id; no link was created.`,
+      );
+      return undefined;
     }
-    if (read("spouse_ref")) {
-      const partnerUid = explicitUids.get(read("spouse_ref"));
-      const pair =
-        draft.gedcom_uid && partnerUid
-          ? [draft.gedcom_uid, partnerUid].sort()
-          : [draft.ref, read("spouse_ref")].sort();
+    if (idsOnly || options.createMissingPlaceholders === false) {
+      warnings.push(
+        `${owner.full_name}: ${kind} “${value}” is missing from the file; no link was created.`,
+      );
+      return undefined;
+    }
+    if (persons.length >= 1500)
+      throw new Error("Import at most 1,500 people including placeholder relatives.");
+    let ref = `placeholder-${++placeholders}`;
+    while (byRef.has(ref)) ref = `placeholder-${++placeholders}`;
+    const draft = person(ref);
+    draft.full_name = value;
+    draft.biography = "Placeholder relative named in the spreadsheet; details need family review.";
+    persons.push(draft);
+    byRef.set(ref, draft);
+    byName.set(normaliseName(value), [draft]);
+    warnings.push(
+      `Auto-created placeholder relative “${value}” from a named ${kind}. Please check their details and permission.`,
+    );
+    return draft;
+  };
+  for (const [index, row] of records.entries()) {
+    const draft = persons[index];
+    if (!draft) continue;
+    for (const kind of ["father", "mother"] as const) {
+      const legacy = !read(row, kind) && !!read(row, `${kind}_ref`);
+      const parent = resolve(read(row, kind) || read(row, `${kind}_ref`), draft, kind, legacy);
+      if (parent) {
+        const link = relationship(parent.ref, draft.ref, "parent");
+        link.relationship_subtype = parentType(
+          read(row, "parent_type") || read(row, "parentage_type"),
+        );
+        relationships.push(link);
+      }
+    }
+    const legacy = !read(row, "spouse") && !!read(row, "spouse_ref");
+    const statuses = splitPartners(read(row, "spouse_status"));
+    for (const [position, value] of splitPartners(
+      read(row, "spouse") || read(row, "spouse_ref"),
+    ).entries()) {
+      const partner = resolve(value, draft, "spouse", legacy);
+      if (!partner) continue;
+      const stable = !!draft.gedcom_uid && !!partner.gedcom_uid;
+      const pair = stable
+        ? [draft.gedcom_uid, partner.gedcom_uid].sort()
+        : [draft.ref, partner.ref].sort();
       const link = relationship(
         draft.ref,
-        read("spouse_ref"),
+        partner.ref,
         "spouse",
-        groupId(
-          JSON.stringify([
-            draft.gedcom_uid && partnerUid ? "stable" : namespace,
-            pair,
-            read("union_group"),
-          ]),
-        ),
+        groupId(JSON.stringify([stable ? "stable" : namespace, pair, read(row, "union_group")])),
       );
-      const start = parseGedcomDate(read("marriage_date")),
-        end = parseGedcomDate(read("divorce_date"));
+      const start = spreadsheetDate(read(row, "marriage_date")),
+        end = spreadsheetDate(read(row, "divorce_date"));
       link.start_year = start.date.year;
       link.end_year = end.date.year;
-      link.location = read("marriage_place");
-      if (read("divorce_date")) link.relationship_subtype = "former_spouse";
+      link.location = read(row, "marriage_place");
+      const status = (
+        statuses[position] ??
+        (statuses.length === 1 ? statuses[0] : "") ??
+        ""
+      ).toLowerCase();
+      if (
+        ["former", "former_spouse", "divorced", "separated"].includes(status) ||
+        read(row, "divorce_date")
+      )
+        link.relationship_subtype = "former_spouse";
+      else if (["unmarried", "unmarried_partner"].includes(status))
+        link.relationship_subtype = "unmarried_partner";
+      else if (status && !["current", "spouse", "married"].includes(status))
+        warnings.push(
+          `${draft.full_name}: unknown spouse_status “${status}”; partnership retained as current.`,
+        );
       link.notes = [start.note, end.note].filter(Boolean).join("\n");
       relationships.push(link);
     }
-    return draft;
-  });
+  }
+  // An explicit partnership can supply the parents' union without inventing another partnership.
+  for (const row of records) {
+    const childRef = read(row, "row_id") || read(row, "ref");
+    const parents = relationships.filter(
+      (link) => link.relationship_type === "parent" && link.to === childRef,
+    );
+    if (parents.length === 2) {
+      const first = parents[0],
+        second = parents[1];
+      const union = relationships.find(
+        (link) =>
+          link.relationship_type === "spouse" &&
+          ((link.from === first?.from && link.to === second?.from) ||
+            (link.from === second?.from && link.to === first?.from)),
+      );
+      if (union) for (const parent of parents) parent.union_group_id = union.union_group_id;
+    }
+  }
   if (persons.some((draft) => !draft.gedcom_uid))
     warnings.push(
       "Some people have no stable import identifier. Record references are local to this file; review possible matches instead of merging them automatically.",
     );
-  return cleanImport({ persons, relationships, warnings });
+  const placeholderCount = persons.filter(
+    (draft) =>
+      draft.biography ===
+      "Placeholder relative named in the spreadsheet; details need family review.",
+  ).length;
+  return cleanImport({ persons, relationships, warnings, placeholderCount });
+}
+export function parseCsv(
+  text: string,
+  namespace: string = crypto.randomUUID(),
+  options: SpreadsheetOptions = {},
+): TreeImport {
+  return parseSpreadsheetRows(csvRows(text), { ...options, namespace });
 }
 
 function cleanImport(result: TreeImport): TreeImport {
@@ -551,9 +750,13 @@ function cleanImport(result: TreeImport): TreeImport {
   if (clean.length > 4000) throw new Error("Import at most 4,000 connections at a time.");
   return { ...result, relationships: clean };
 }
-export function parseTreeImport(text: string, filename: string): TreeImport {
-  if (text.length > 10_000_000) throw new Error("Choose an import file smaller than 10 MB.");
-  if (/\.csv$/i.test(filename)) return parseCsv(text);
+export function parseTreeImport(
+  text: string,
+  filename: string,
+  options: SpreadsheetOptions = {},
+): TreeImport {
+  if (text.length > 15_000_000) throw new Error("Choose an import file no larger than 15 MB.");
+  if (/\.csv$/i.test(filename)) return parseCsv(text, options.namespace, options);
   if (/\.(ged|gedcom)$/i.test(filename)) return parseGedcom(text);
   throw new Error("Choose a GEDCOM (.ged) or CSV (.csv) file.");
 }
@@ -595,4 +798,22 @@ export function findImportMatches(incoming: ImportPerson[], existing: MatchPerso
         ]
       : [];
   });
+}
+
+const readExcelRows = createClientOnlyFn(async (file: File) => {
+  const { readSheet } = await import("read-excel-file/browser");
+  return readSheet(file, 1);
+});
+
+/** Loaded only after a file selection; never evaluate the Excel reader during SSR. */
+export async function parseTreeImportFile(
+  file: File,
+  options: SpreadsheetOptions = {},
+): Promise<TreeImport> {
+  if (file.size > 15_000_000) throw new Error("Choose an import file no larger than 15 MB.");
+  if (/\.xlsx$/i.test(file.name)) {
+    const rows = await readExcelRows(file);
+    return parseSpreadsheetRows(rows, options);
+  }
+  return parseTreeImport(await file.text(), file.name, options);
 }

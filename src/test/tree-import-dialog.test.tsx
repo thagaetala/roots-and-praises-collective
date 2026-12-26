@@ -40,7 +40,7 @@ async function upload(size?: number) {
   const file = new File([source], "sample.ged");
   Object.defineProperty(file, "text", { value: async () => source });
   if (size) Object.defineProperty(file, "size", { value: size });
-  fireEvent.change(screen.getByLabelText("Family tree file (.ged, .gedcom or .csv)"), {
+  fireEvent.change(screen.getByLabelText("Family tree file (.ged, .gedcom, .csv or .xlsx)"), {
     target: { files: [file] },
   });
   if (!size || size <= 15_000_000)
@@ -113,6 +113,28 @@ describe("guided tree import", () => {
     await upload(15_000_001);
     expect(screen.getByRole("alert")).toHaveTextContent("no larger than 15 MB");
     expect(screen.getByRole("button", { name: "Continue to preview" })).toBeDisabled();
+  });
+  it("reparses spreadsheet placeholders when switched off and resets consent", async () => {
+    show();
+    const file = new File(["row_id,full_name,father\nA,Ada,Missing Elder"], "family.csv");
+    Object.defineProperty(file, "text", {
+      value: async () => "row_id,full_name,father\nA,Ada,Missing Elder",
+    });
+    fireEvent.change(screen.getByLabelText("Family tree file (.ged, .gedcom, .csv or .xlsx)"), {
+      target: { files: [file] },
+    });
+    await screen.findByText("family.csv · 2 relatives ready to review");
+    const toggle = screen.getByRole("checkbox", { name: /Create placeholder relatives/ });
+    expect(toggle).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Continue to preview" }));
+    expect(screen.getByText("Placeholder relatives")).toBeInTheDocument();
+    fireEvent.click(permission());
+    fireEvent.click(screen.getByRole("button", { name: "Back to upload" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Create placeholder relatives/ }));
+    await screen.findByText("family.csv · 1 relatives ready to review");
+    fireEvent.click(screen.getByRole("button", { name: "Continue to preview" }));
+    expect(permission()).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Continue to import" })).toBeDisabled();
   });
   it("keeps a failed import open for retry without claiming success", async () => {
     rpc.mockResolvedValueOnce({

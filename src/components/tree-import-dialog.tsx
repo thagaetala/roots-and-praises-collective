@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FormError, controlClass } from "@/components/form-fields";
 import { supabase } from "@/integrations/supabase/client";
-import { findImportMatches, parseTreeImport, type TreeImport } from "@/lib/tree-import";
+import { findImportMatches, parseTreeImportFile, type TreeImport } from "@/lib/tree-import";
 import { formatHeritageDate, type Person } from "@/lib/heritage-data";
 
 const steps = ["Upload file", "Preview & permission", "Import & finish"];
@@ -33,6 +33,9 @@ export function TreeImportDialog({
   const [confirmed, setConfirmed] = useState(false);
   const [replace, setReplace] = useState(false);
   const [typedName, setTypedName] = useState("");
+  const [createMissingPlaceholders, setCreateMissingPlaceholders] = useState(true);
+  const selectedFile = useRef<File | undefined>(undefined);
+  const namespace = useRef<string>("");
   const readId = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -66,7 +69,9 @@ export function TreeImportDialog({
           : "The import could not be saved. Nothing was imported; please try again.",
       ),
   });
-  const choose = async (file: File | undefined) => {
+  const choose = async (file: File | undefined, placeholders = createMissingPlaceholders) => {
+    if (selectedFile.current !== file) namespace.current = crypto.randomUUID();
+    selectedFile.current = file;
     const current = ++readId.current;
     setPreview(null);
     setProblem("");
@@ -77,8 +82,8 @@ export function TreeImportDialog({
     setReading(false);
     setFileName(file?.name ?? "");
     if (!file) return;
-    if (!/\.(ged|gedcom|csv)$/i.test(file.name)) {
-      setProblem("Choose a .ged, .gedcom or .csv file.");
+    if (!/\.(ged|gedcom|csv|xlsx)$/i.test(file.name)) {
+      setProblem("Choose a .ged, .gedcom, .csv or .xlsx file.");
       return;
     }
     if (file.size > 15_000_000) {
@@ -87,9 +92,11 @@ export function TreeImportDialog({
     }
     setReading(true);
     try {
-      const text = await file.text();
+      const parsed = await parseTreeImportFile(file, {
+        createMissingPlaceholders: placeholders,
+        namespace: namespace.current,
+      });
       if (current !== readId.current) return;
-      const parsed = parseTreeImport(text, file.name);
       if (!parsed.persons.length) throw new Error("No people were found in this file.");
       setPreview(parsed);
     } catch (error) {
@@ -146,7 +153,8 @@ export function TreeImportDialog({
             and can be uploaded separately under Photos & voices.
           </p>
           <p className="text-sm leading-6 text-muted-foreground">
-            Your UTF-8 file is read on this device. Only reviewed relatives and connections are sent
+            Choose MyHeritage (.ged), Excel (.xlsx), or CSV (.csv). Excel reads the first worksheet
+            only. Your file is read on this device. Only reviewed relatives and connections are sent
             to your private family space. Up to 15 MB, 1,500 relatives and 4,000 connections.
           </p>
           <a
@@ -154,18 +162,45 @@ export function TreeImportDialog({
             download="setlogo-tree-template.csv"
             className="inline-flex min-h-12 items-center text-sm font-medium text-primary underline underline-offset-4"
           >
-            Download CSV template
+            Download Excel-ready CSV template
           </a>
           <div className="min-w-0 space-y-2">
-            <Label htmlFor="tree-import-file">Family tree file (.ged, .gedcom or .csv)</Label>
+            <Label htmlFor="tree-import-file">
+              Family tree file (.ged, .gedcom, .csv or .xlsx)
+            </Label>
             <Input
               id="tree-import-file"
               type="file"
-              accept=".ged,.gedcom,.csv"
+              accept=".ged,.gedcom,.csv,.xlsx"
               onChange={(event) => void choose(event.currentTarget.files?.[0])}
               className="h-auto min-h-12 min-w-0 rounded-xl py-3"
             />
           </div>
+          {/\.(csv|xlsx)$/i.test(fileName) && (
+            <div className="space-y-2 rounded-xl border border-border p-3 text-sm leading-6">
+              <label className="flex min-h-12 cursor-pointer items-start gap-3 py-3">
+                <input
+                  type="checkbox"
+                  checked={createMissingPlaceholders}
+                  onChange={(event) => {
+                    setCreateMissingPlaceholders(event.target.checked);
+                    void choose(selectedFile.current, event.target.checked);
+                  }}
+                  className="mt-1 size-5 shrink-0 accent-primary"
+                />
+                <span>
+                  Create placeholder relatives for named parents or spouses missing from this
+                  spreadsheet
+                </span>
+              </label>
+              <p>
+                Placeholders contain only the supplied name and need family review. Duplicate names
+                are never guessed. Cultural columns are kept as labelled notes in each person’s
+                story, not as clan profiles. The template’s three examples are fictional; replace
+                them with your own relatives.
+              </p>
+            </div>
+          )}
           {reading && <p role="status">Reading your family tree…</p>}
           {preview && (
             <p role="status" className="wrap-anywhere">
@@ -186,6 +221,7 @@ export function TreeImportDialog({
               ["Parent-child connections", parentCount],
               ["Relatives with notes / places", notesCount],
               ["Warnings", preview.warnings.length],
+              ["Placeholder relatives", preview.placeholderCount ?? 0],
             ].map(([label, count]) => (
               <div key={label} className="min-w-0 rounded-xl bg-secondary/50 p-3">
                 <dt className="text-sm">{label}</dt>

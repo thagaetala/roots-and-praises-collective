@@ -3,6 +3,8 @@ import {
   findImportMatches,
   generateCsvTemplate,
   parseCsv,
+  parseSpreadsheetRows,
+  normaliseSpreadsheetCell,
   parseGedcom,
   parseGedcomDate,
   parseTreeImport,
@@ -209,7 +211,7 @@ describe("CSV import and non-blocking matching", () => {
     );
   });
   it("rejects malformed CSV, repeated refs and contradictory living/death data", () => {
-    expect(() => parseCsv("full_name\nAda")).toThrow("ref and full_name");
+    expect(() => parseCsv("full_name\nAda")).toThrow("row_id (or ref) and full_name");
     expect(() => parseCsv('ref,full_name\nA,"Ada')).toThrow("unclosed");
     expect(() => parseCsv("ref,full_name\nA,Ada\nA,Ben")).toThrow("unique reference");
     expect(() => parseCsv("ref,full_name,is_living,death_date\nA,Ada,true,1980")).toThrow("living");
@@ -286,5 +288,179 @@ describe("CSV import and non-blocking matching", () => {
   it("keeps CSV unions stable when both partners have real identifiers", () => {
     const csv = "ref,gedcom_uid,full_name,spouse_ref\nI1,real-a,Ada,I2\nI2,real-b,Ben,I1";
     expect(parseCsv(csv).relationships).toEqual(parseCsv(csv).relationships);
+  });
+});
+
+describe("Excel and enhanced CSV family trees", () => {
+  it.each([",", ";"])(
+    "reads %s-separated BOM CSV with quoted separators and multiline notes",
+    (separator) => {
+      const text =
+        "\uFEFFRow ID" +
+        separator +
+        "Full Name" +
+        separator +
+        "Biography" +
+        separator +
+        "Clan Name\r\nA" +
+        separator +
+        '"Mma, Dube; Elder"' +
+        separator +
+        '"She said ""hello""\nDitšo tša rena"' +
+        separator +
+        "Bapedi\r\n";
+      const result = parseCsv(text);
+      expect(result.persons[0]).toMatchObject({
+        ref: "A",
+        full_name: "Mma, Dube; Elder",
+        biography: 'She said "hello"\nDitšo tša rena\n\nClan: Bapedi',
+      });
+    },
+  );
+  it("prefers row IDs to names and refuses ambiguous duplicate-name linking", () => {
+    const result = parseCsv(
+      "row_id,full_name,father,mother\nA,Sipho,,\nB,Sipho,,\nC,Child,A,sipho\nD,A,,\n",
+    );
+    expect(result.relationships).toEqual([
+      expect.objectContaining({ from: "A", to: "C", relationship_type: "parent" }),
+    ]);
+    expect(result.warnings.join(" ")).toContain("ambiguous mother name “sipho” matches 2 rows");
+    expect(result.placeholderCount).toBe(0);
+  });
+  it("resolves unique case-insensitive full names without placeholders", () => {
+    const result = parseCsv("row_id,full_name,father\nA,Sipho Dube,\nC,Neo Dube,  SIPHO DUBE  \n");
+    expect(result.relationships[0]).toMatchObject({ from: "A", to: "C" });
+    expect(result.placeholderCount).toBe(0);
+  });
+  it("supports multiple partners, former spouses, adoptive parents and shared named placeholders", () => {
+    const result = parseCsv(
+      "row_id,full_name,father,parent_type,spouse,spouse_status\nA,Ada,Missing Elder,adoptive,B;Missing Partner,former_spouse;current\nB,Ben,missing elder,foster,,\n",
+    );
+    expect(result.persons).toHaveLength(4);
+    expect(result.placeholderCount).toBe(2);
+    expect(result.relationships).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          to: "A",
+          relationship_subtype: "adoptive",
+          relationship_type: "parent",
+        }),
+        expect.objectContaining({
+          to: "B",
+          relationship_subtype: "foster",
+          relationship_type: "parent",
+        }),
+        expect.objectContaining({ from: "A", to: "B", relationship_subtype: "former_spouse" }),
+      ]),
+    );
+    expect(result.relationships.filter((link) => link.relationship_type === "spouse")).toHaveLength(
+      2,
+    );
+    expect(result.warnings.filter((warning) => warning.startsWith("Auto-created"))).toHaveLength(2);
+  });
+  it("allows placeholders to be disabled without losing rows or guessing links", () => {
+    const result = parseCsv(
+      "row_id,full_name,father,spouse\nA,Ada,Missing Elder,Missing Partner",
+      "test",
+      { createMissingPlaceholders: false },
+    );
+    expect(result.persons).toHaveLength(1);
+    expect(result.placeholderCount).toBe(0);
+    expect(result.relationships).toEqual([]);
+    expect(result.warnings.join(" ")).toContain("no link was created");
+  });
+  it("never overwrites a real row ID with a generated placeholder", () => {
+    const result = parseCsv(
+      "row_id,full_name,father\nplaceholder-1,Existing,\nA,Ada,Missing Elder",
+    );
+    expect(new Set(result.persons.map((person) => person.ref)).size).toBe(3);
+    expect(result.placeholderCount).toBe(1);
+  });
+  it("normalises Date cells with UTC calendar fields even in negative-offset timezones", () => {
+    const previous = process.env["TZ"];
+    process.env["TZ"] = "America/Los_Angeles";
+    try {
+      expect(normaliseSpreadsheetCell(new Date("1977-09-19T00:00:00.000Z"))).toBe("1977-09-19");
+      const result = parseSpreadsheetRows([
+        ["ROW ID", "Full Name", "Birth Date"],
+        [1, "Thandi", new Date("1977-09-19T00:00:00.000Z")],
+      ]);
+      expect(result.persons[0]).toMatchObject({
+        ref: "1",
+        birth_year: 1977,
+        birth_month: 9,
+        birth_day: 19,
+        birth_precision_code: "exact",
+      });
+    } finally {
+      if (previous === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = previous;
+    }
+  });
+  it.each([
+    ["1977-09-19", 1977, "exact"],
+    ["1942", 1942, "year"],
+    ["c. 1938", 1938, "circa"],
+    ["1940s", 1940, "decade"],
+    ["CAL 1940", 1940, "circa"],
+  ])("keeps flexible date %s", (date, year, precision) => {
+    const result = parseCsv(`row_id,full_name,birth_date\nA,Ada,${date}`);
+    expect(result.persons[0]).toMatchObject({ birth_year: year, birth_precision_code: precision });
+  });
+  it("retains all cultural and place columns as labelled notes without claiming birthplace", () => {
+    const result = parseSpreadsheetRows([
+      [
+        "row_id",
+        "full_name",
+        "clan_name",
+        "maternal_clan_name",
+        "praise_name",
+        "home_village",
+        "town_city",
+        "province",
+        "biography",
+      ],
+      [
+        "A",
+        "Ada",
+        "Dube",
+        "Mokoena",
+        "Ditšo",
+        "Ga-Mphahlele",
+        "Polokwane",
+        "Limpopo",
+        "Family memory",
+      ],
+    ]);
+    expect(result.persons[0]?.biography).toBe(
+      "Family memory\n\nClan: Dube\n\nMaternal clan: Mokoena\n\nPraise name: Ditšo\n\nHome village: Ga-Mphahlele\n\nTown / city: Polokwane\n\nProvince: Limpopo",
+    );
+    expect(result.persons[0]?.birth_place).toBe("");
+  });
+  it("generates an Excel-ready BOM template with three connected fictional generations", () => {
+    const template = generateCsvTemplate();
+    expect(template.charCodeAt(0)).toBe(0xfeff);
+    expect(template).toContain("ditšo");
+    const result = parseCsv(template);
+    expect(result.persons).toHaveLength(3);
+    expect(result.relationships.map((link) => [link.from, link.to])).toEqual([
+      ["G1", "P1"],
+      ["P1", "C1"],
+    ]);
+    expect(result.placeholderCount).toBe(0);
+  });
+  it("filters self-links and circular spreadsheet ancestry before saving", () => {
+    const result = parseCsv("row_id,full_name,father,spouse\nA,Ada,C,A\nB,Ben,A,\nC,Carol,B,");
+    expect(result.warnings.join(" ")).toContain("self-link");
+    expect(result.warnings.join(" ")).toContain("circular ancestry");
+    expect(result.relationships).toHaveLength(2);
+  });
+  it("limits total relatives including placeholders and rejects duplicate normalised headers", () => {
+    expect(() => parseCsv("row_id,Full Name,full_name\nA,Ada,Ada")).toThrow("repeats a column");
+    const input = [
+      ["row_id", "full_name", "father"],
+      ...Array.from({ length: 1500 }, (_, i) => [String(i), `Person ${i}`, `Missing ${i}`]),
+    ];
+    expect(() => parseSpreadsheetRows(input)).toThrow("1,500 people including placeholder");
   });
 });

@@ -1,2 +1,4 @@
-ref,gedcom_uid,full_name,surname,married_surname,gender,birth_date,birth_place,death_date,resting_place,is_living,biography,father_ref,mother_ref,parentage_type,spouse_ref,union_group,marriage_date,divorce_date,marriage_place
-I1,,Thandi Mokoena,Mokoena,,F,ABT 1942,,,,true,,,,biological,,,,,
+﻿row_id,full_name,surname,married_surname,gender,birth_date,death_date,father,mother,parent_type,spouse,spouse_status,clan_name,maternal_clan_name,praise_name,home_village,town_city,province,biography
+G1,Thandi Mokoena,Mokoena,,F,1942,,,,,,,Mokoena,,Mohlalefi,Ga-Mphahlele,Polokwane,Limpopo,Fictional grandparent example — replace with your family’s details. Sepedi: ditšo.
+P1,Lerato Mokoena,Mokoena,,F,c. 1970,,,G1,biological,,,Mokoena,Dube,,Marble Hall,,Limpopo,Fictional parent example.
+C1,Neo Mokoena,Mokoena,,M,2000-09-19,,,P1,biological,,,Mokoena,Dube,,,Pretoria,Gauteng,Fictional child example.

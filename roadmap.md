@@ -1,5 +1,7 @@
 # Setlogo roadmap
 
+- [x] Add and verify local Excel/enhanced CSV import, cultural notes, placeholder controls and Excel-ready template.
+
 - [x] Add and verify the accessible three-step tree import wizard, preview samples, result counts and imported profile details.
 - [ ] Verify a real MyHeritage export — waiting for the owner to provide a permitted GEDCOM file.
 
