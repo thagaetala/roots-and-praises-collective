@@ -1,10 +1,14 @@
-import { ArrowRight, Camera, FileText } from "lucide-react";
+import { useId, useState } from "react";
+import { ArrowRight, Camera, FileText, PencilLine } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { PersonChips } from "@/components/person-chips";
+import { SourceBadges } from "@/components/source-badges";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
 import {
   eventDateOf,
   formatHeritageDate,
+  languageTag,
   memoryTitle,
   pickPeople,
   type Person,
@@ -82,12 +86,17 @@ export function OralHistoryCard({
   data,
   on,
   onOpenPerson,
+  onEdit,
 }: {
   history: FamilyWorkspace["histories"][number];
   data: MemoryData;
   on?: Person;
   onOpenPerson: (personId: string) => void;
+  /** Left out for relatives who can only read, and where recordings aren't edited. */
+  onEdit?: () => void;
 }) {
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
+  const transcriptId = useId();
   const recording = data.media.find((item) => item.id === history.media_id);
   const contributor =
     data.memberProfiles.find((member) => member.id === history.created_by)?.display_name ||
@@ -101,9 +110,25 @@ export function OralHistoryCard({
       ].filter(Boolean)
     : [];
   const chips = { photoUrls: data.personPhotos, onOpenPerson };
+  const about = history.summary || recording?.caption;
   return (
     <article className="wrap-anywhere rounded-2xl border border-border bg-card p-4">
-      <p className="text-sm font-semibold">{history.title}</p>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+        <p className="min-w-0 text-sm font-semibold">{history.title}</p>
+        {onEdit && (
+          <Button
+            variant="outline"
+            className="h-11 rounded-xl"
+            aria-label={`Edit recording details: ${history.title}`}
+            onClick={onEdit}
+          >
+            <PencilLine /> Edit
+          </Button>
+        )}
+      </div>
+      <div className="mt-2">
+        <SourceBadges languageCode={history.language_code} sourceCode={history.source_type_code} />
+      </div>
       {parts.length > 0 && (
         <p className="mt-2 flex flex-wrap gap-1.5 text-xs">
           {parts.map((part) => (
@@ -113,10 +138,15 @@ export function OralHistoryCard({
           ))}
         </p>
       )}
-      {history.summary && <p className="mt-1 text-sm text-muted-foreground">{history.summary}</p>}
+      {about && (
+        <p className="mt-3 whitespace-pre-line text-sm leading-6 text-muted-foreground">{about}</p>
+      )}
       <p className="mt-2 text-xs text-muted-foreground">
         Shared by {contributor}
         {recorded ? ` · recorded ${recorded}` : ""}
+        {history.recorded_location
+          ? ` · ${recorded ? "at" : "recorded at"} ${history.recorded_location}`
+          : ""}
       </p>
       <PersonChips
         label="Told by"
@@ -136,6 +166,27 @@ export function OralHistoryCard({
           className="mt-3 w-full"
           aria-label={`Play recording: ${history.title}`}
         />
+      )}
+      {history.transcript && (
+        <>
+          <Button
+            variant="outline"
+            className="mt-3 h-11 rounded-xl"
+            aria-expanded={transcriptOpen}
+            aria-controls={transcriptId}
+            onClick={() => setTranscriptOpen(!transcriptOpen)}
+          >
+            <FileText /> {transcriptOpen ? "Hide transcript" : "Read the transcript"}
+          </Button>
+          <p
+            id={transcriptId}
+            hidden={!transcriptOpen}
+            lang={languageTag(history.language_code)}
+            className="mt-3 whitespace-pre-line border-l-2 border-primary/30 pl-4 leading-7"
+          >
+            {history.transcript}
+          </p>
+        </>
       )}
     </article>
   );

@@ -138,6 +138,9 @@ export function MemoriesSection({
                   history={history}
                   data={data}
                   onOpenPerson={onOpenPerson}
+                  {...(permissions.canEdit
+                    ? { onEdit: () => onOpen({ mode: "history", history }) }
+                    : {})}
                 />
               ))
             ) : (
@@ -194,11 +197,10 @@ function MemoryCard({
   onOpenPerson: (personId: string) => void;
 }) {
   const album = data.albums.find((candidate) => candidate.id === item.album_id);
-  const storyteller = data.histories.find(
-    (history) => history.media_id === item.id,
-  )?.storyteller_person_id;
+  const history = data.histories.find((candidate) => candidate.media_id === item.id);
+  const storyteller = history?.storyteller_person_id;
   const chips = { photoUrls: data.personPhotos, onOpenPerson };
-  const name = memoryTitle(item);
+  const name = item.caption || history?.title || memoryTitle(item);
   const date = formatHeritageDate(eventDateOf(item));
   return (
     <article className="overflow-hidden rounded-2xl border border-border bg-card">

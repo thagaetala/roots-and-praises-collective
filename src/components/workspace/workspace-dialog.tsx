@@ -1,5 +1,7 @@
 import { toast } from "sonner";
 import { AddRelative } from "@/components/workspace/add-relative";
+import { OralHistoryForm, type OralHistory } from "@/components/oral-history-form";
+import { PraiseForm, type Praise } from "@/components/praise-form";
 import { StoryForm } from "@/components/story-form";
 import {
   Dialog,
@@ -15,7 +17,6 @@ import {
   MemoryUploadForm,
   NewFamilyForm,
   PersonForm,
-  PraiseForm,
   ProfileForm,
   RelationshipForm,
   TimelineForm,
@@ -36,7 +37,9 @@ export type DialogRequest =
   | { mode: "relationship"; link?: FamilyLink; from?: string }
   | { mode: "clan"; clan?: Clan }
   | { mode: "upload"; files: File[] }
-  | { mode: "praise" | "timeline" | "album" | "invite" | "story" | "profile" | "new-family" };
+  | { mode: "praise"; praise?: Praise }
+  | { mode: "history"; history: OralHistory }
+  | { mode: "timeline" | "album" | "invite" | "story" | "profile" | "new-family" };
 
 export function WorkspaceDialog({
   request,
@@ -85,7 +88,13 @@ export function WorkspaceDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-h-[90vh] wrap-anywhere overflow-y-auto rounded-2xl p-5 sm:max-w-xl sm:p-7">
+      <DialogContent
+        // A tap beside the form must not throw away an elder's recording.
+        onInteractOutside={(event) => {
+          if (request?.mode === "praise") event.preventDefault();
+        }}
+        className="max-h-[90vh] wrap-anywhere overflow-y-auto rounded-2xl p-5 sm:max-w-xl sm:p-7"
+      >
         <DialogHeader className="mb-2 pr-7 text-left">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
             {data.family.surname || "Your family"}
@@ -140,10 +149,25 @@ export function WorkspaceDialog({
         )}
         {request?.mode === "praise" && (
           <PraiseForm
+            key={request.praise?.id ?? "new-praise"}
             familyId={familyId}
-            userId={userId}
+            {...(request.praise ? { praise: request.praise } : {})}
+            data={data}
+            onSaved={saved(
+              request.praise
+                ? "Your changes to these words are saved."
+                : "These words are now part of your family story.",
+              "poetry",
+              "media",
+            )}
+          />
+        )}
+        {request?.mode === "history" && (
+          <OralHistoryForm
+            key={request.history.id}
+            history={request.history}
             people={data.people}
-            onSaved={saved("These words are now part of your family story.", "poetry")}
+            onSaved={saved("The recording's details are saved.", "histories")}
           />
         )}
         {request?.mode === "timeline" && (
@@ -218,6 +242,8 @@ function dialogTitle(mode: DialogRequest["mode"] | undefined) {
       return "Clan identity";
     case "praise":
       return "Words worth keeping";
+    case "history":
+      return "About this recording";
     case "timeline":
       return "A day the family remembers";
     case "album":
@@ -249,6 +275,8 @@ function dialogDescription(mode: DialogRequest["mode"] | undefined) {
       return "Use the names and spellings your family recognises. Only the clan name is needed.";
     case "praise":
       return "Keep these words in the form and language your relatives use.";
+    case "history":
+      return "Write down what the story is about and who tells it. The recording itself stays as it is.";
     case "timeline":
       return "Add a celebration, a move or another family milestone.";
     case "album":

@@ -1,7 +1,8 @@
-import { BookHeart, Landmark, Leaf, Plus, Search } from "lucide-react";
+import { Landmark, Leaf, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ClanCard } from "@/components/workspace/clan-card";
+import { PraiseCard } from "@/components/workspace/praise-card";
 import type { DialogRequest } from "@/components/workspace/workspace-dialog";
 import { EmptyState, PageHeading } from "@/components/workspace/shared";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
@@ -15,12 +16,14 @@ export function HeritageSection({
   clanSearch,
   onClanSearchChange,
   onOpen,
+  onOpenPerson,
 }: {
   data: FamilyWorkspace;
   permissions: FamilyPermissions;
   clanSearch: string | undefined;
   onClanSearchChange: (search: string) => void;
   onOpen: (dialog: DialogRequest) => void;
+  onOpenPerson: (personId: string) => void;
 }) {
   const { data: lookups = noLookups } = useHeritageLookups();
   // With one clan there is nothing to search, so an old search never hides it.
@@ -103,29 +106,15 @@ export function HeritageSection({
         )}
       </div>
       {data.poetry.length ? (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {data.poetry.map((entry) => (
-            <article
-              key={entry.id}
-              className="relative overflow-hidden rounded-2xl border border-border bg-card p-6 sm:p-8"
-            >
-              <span className="absolute right-4 top-4 text-accent-foreground/35">
-                <BookHeart className="size-7" />
-              </span>
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                {formatPoetryType(entry.poetry_type)}
-                {" · "}
-                {entry.reciter_person_id
-                  ? `Recited by ${data.people.find((person) => person.id === entry.reciter_person_id)?.full_name ?? "a family member"}`
-                  : entry.reciter_label
-                    ? `Recited by ${entry.reciter_label}`
-                    : "Shared by our family"}
-              </p>
-              <h3 className="heritage-display mt-3 wrap-anywhere pr-9 text-2xl">{entry.title}</h3>
-              <div className="mt-5 whitespace-pre-wrap wrap-anywhere font-serif text-base leading-8 text-foreground/85">
-                {entry.vernacular_text}
-              </div>
-            </article>
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+          {data.poetry.map((praise) => (
+            <PraiseCard
+              key={praise.id}
+              praise={praise}
+              data={data}
+              onOpenPerson={onOpenPerson}
+              {...(permissions.canEdit ? { onEdit: () => onOpen({ mode: "praise", praise }) } : {})}
+            />
           ))}
         </div>
       ) : (
@@ -180,14 +169,4 @@ export function HeritageSection({
       )}
     </section>
   );
-}
-
-function formatPoetryType(type: string) {
-  const labels: Record<string, string> = {
-    dithoko: "Dithoko",
-    izithakazelo: "Izithakazelo",
-    clan_praises: "Clan praises",
-    family_motto: "Family motto",
-  };
-  return labels[type] ?? "Family words";
 }

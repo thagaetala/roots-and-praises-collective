@@ -1,14 +1,20 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowRight, LoaderCircle } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ApproximateDatePicker, ChoiceCards } from "@/components/approximate-date-picker";
-import { ChoiceOptions, controlClass, Field } from "@/components/form-fields";
+import {
+  ChoiceOptions,
+  controlClass,
+  Field,
+  FormError,
+  SubmitButton,
+} from "@/components/form-fields";
 import {
   ClanLinksField,
   CulturalIdentitiesField,
   SurnameVariantsField,
 } from "@/components/identity-fields";
+import { noHistoryDetails, OralHistoryFields } from "@/components/oral-history-form";
 import { PeoplePicker } from "@/components/people-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,10 +25,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { labelOf, noLookups, useHeritageLookups } from "@/hooks/use-heritage-lookups";
 import {
   MAX_UPLOAD_BYTES,
+  memoryKind,
   originalFile,
   photoFiles,
   PhotoProblem,
   savePortrait,
+  storedType,
   THUMB_EDGE,
   uploadAndSave,
   WEB_EDGE,
@@ -51,34 +59,6 @@ import { addTypedCulture, readClanLinks, toClanLinks } from "@/lib/identity-draf
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type PersonDraft = Partial<Database["public"]["Tables"]["persons"]["Insert"]>;
 type UploadResult = { added: number; skipped: number };
-
-export function FormError({ message }: { message: string }) {
-  return message ? (
-    <p
-      role="alert"
-      className="rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-    >
-      {message}
-    </p>
-  ) : null;
-}
-
-function SubmitButton({ children, busy }: { children: ReactNode; busy: boolean }) {
-  return (
-    <Button type="submit" disabled={busy} className="h-12 w-full rounded-xl shadow-none">
-      {busy ? (
-        <>
-          <LoaderCircle className="animate-spin" /> Saving…
-        </>
-      ) : (
-        <>
-          {children}
-          <ArrowRight />
-        </>
-      )}
-    </Button>
-  );
-}
 
 /** The parts of a date as the timeline and memory saving functions take them. */
 const eventDateInput = (date: HeritageDate) => ({
@@ -1109,103 +1089,6 @@ export function ClanForm({
   );
 }
 
-export function PraiseForm({
-  familyId,
-  userId,
-  people,
-  onSaved,
-}: {
-  familyId: string;
-  userId: string;
-  people: Person[];
-  onSaved: () => void;
-}) {
-  const [title, setTitle] = useState("");
-  const [type, setType] = useState("clan_praises");
-  const [content, setContent] = useState("");
-  const [personId, setPersonId] = useState("none");
-  const [error, setError] = useState("");
-  const mutation = useMutation({
-    mutationFn: async () => {
-      const { error: saveError } = await supabase.from("praise_poetry").insert({
-        family_id: familyId,
-        created_by: userId,
-        title: title.trim(),
-        poetry_type: type,
-        vernacular_text: content.trim(),
-        reciter_person_id: personId === "none" ? null : personId,
-      });
-      if (saveError) throw saveError;
-      return true;
-    },
-    onSuccess: onSaved,
-    onError: () => setError("We couldn't save these words just yet. Please try again."),
-  });
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError("");
-    mutation.mutate();
-  };
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      <Field label="A name for these words" htmlFor="poetry-title">
-        <Input
-          id="poetry-title"
-          autoFocus
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder="For example, Praise of the Mokoena"
-          required
-          className="h-12 rounded-xl"
-        />
-      </Field>
-      <Field label="Tradition" htmlFor="poetry-type">
-        <select
-          id="poetry-type"
-          value={type}
-          onChange={(event) => setType(event.target.value)}
-          className={controlClass}
-        >
-          <option value="dithoko">Dithoko</option>
-          <option value="izithakazelo">Izithakazelo</option>
-          <option value="clan_praises">Clan praises</option>
-          <option value="family_motto">Family motto</option>
-        </select>
-      </Field>
-      <Field label="Recited or passed on by (optional)" htmlFor="poetry-person">
-        <select
-          id="poetry-person"
-          value={personId}
-          onChange={(event) => setPersonId(event.target.value)}
-          className={controlClass}
-        >
-          <option value="none">Shared by our family</option>
-          {people.map((person) => (
-            <option key={person.id} value={person.id}>
-              {person.full_name}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field
-        label="Your family’s words"
-        htmlFor="poetry-content"
-        hint="Keep each line as it is remembered. Separate verses with a blank line."
-      >
-        <Textarea
-          id="poetry-content"
-          value={content}
-          onChange={(event) => setContent(event.target.value)}
-          required
-          className="min-h-40 rounded-xl font-serif leading-7"
-        />
-      </Field>
-      <FormError message={error} />
-      <SubmitButton busy={mutation.isPending}>Keep these words</SubmitButton>
-    </form>
-  );
-}
-
 export function TimelineForm({
   familyId,
   people,
@@ -1510,15 +1393,7 @@ export function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: (
   );
 }
 
-function memoryKind(file: File) {
-  const mime = file.type.toLowerCase();
-  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-  if (mime.startsWith("image/")) return "photo";
-  return mime.startsWith("audio/") ||
-    ["mp3", "wav", "m4a", "aac", "ogg", "webm"].includes(extension)
-    ? "audio"
-    : "document";
-}
+const nameOf = (file: File) => file.name.replace(/\.[^.]+$/, "");
 
 export function MemoryUploadForm({
   familyId,
@@ -1535,9 +1410,12 @@ export function MemoryUploadForm({
 }) {
   const [caption, setCaption] = useState("");
   const [personIds, setPersonIds] = useState<string[]>([]);
-  const [storytellerId, setStorytellerId] = useState("");
   const [albumId, setAlbumId] = useState("none");
-  const recordings = files.filter((file) => memoryKind(file) === "audio").length;
+  const recordings = files.filter((file) => memoryKind(file) === "audio");
+  const [history, setHistory] = useState({
+    ...noHistoryDetails,
+    title: recordings[0] ? nameOf(recordings[0]) : "",
+  });
   const [when, setWhen] = useState(noDate);
   const [error, setError] = useState("");
   const mutation = useMutation({
@@ -1549,24 +1427,12 @@ export function MemoryUploadForm({
           skipped += 1;
           continue;
         }
-        const mime = file.type.toLowerCase();
-        const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
         const kind = memoryKind(file);
-        const contentType =
-          mime ||
-          (extension === "pdf"
-            ? "application/pdf"
-            : extension === "doc"
-              ? "application/msword"
-              : extension === "docx"
-                ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                : "application/octet-stream");
-        const title = file.name.replace(/\.[^.]+$/, "");
         try {
           const [stored, thumb] =
             kind === "photo"
               ? await photoFiles(familyId, file, WEB_EDGE, THUMB_EDGE)
-              : [originalFile(familyId, file, contentType)];
+              : [originalFile(familyId, file, storedType(file))];
           await uploadAndSave(thumb ? [stored, thumb] : [stored], async () => {
             // The file's record, its tags and a recording's oral history entry are saved together.
             const { error: saveError } = await supabase.rpc("save_memory", {
@@ -1574,13 +1440,27 @@ export function MemoryUploadForm({
               p_media_type: kind,
               p_storage_path: stored.path,
               ...(thumb ? { p_thumb_storage_path: thumb.path } : {}),
-              p_title: title,
+              p_title:
+                kind === "audio" && recordings.length === 1
+                  ? history.title.trim() || nameOf(file)
+                  : nameOf(file),
               p_mime_type: stored.contentType,
               p_file_size_bytes: stored.body.size,
               p_caption: caption.trim(),
               p_person_ids: personIds,
-              ...(kind === "audio" && storytellerId
-                ? { p_storyteller_person_id: storytellerId }
+              ...(kind === "audio"
+                ? {
+                    ...(history.storyteller_person_id
+                      ? { p_storyteller_person_id: history.storyteller_person_id }
+                      : {}),
+                    p_history: {
+                      language_code: history.language_code,
+                      source_type_code: history.source_type_code,
+                      recorded_location: history.recorded_location,
+                      summary: history.summary,
+                      transcript: history.transcript,
+                    },
+                  }
                 : {}),
               ...(albumId === "none" ? {} : { p_album_id: albumId }),
               ...eventDateInput(date),
@@ -1621,7 +1501,11 @@ export function MemoryUploadForm({
           autoFocus
           value={caption}
           onChange={(event) => setCaption(event.target.value)}
-          placeholder="Who is in this picture? What should be remembered?"
+          placeholder={
+            recordings.length === files.length
+              ? "A short name or note to show beside the recording"
+              : "Who is in this picture? What should be remembered?"
+          }
           className="min-h-24 rounded-xl"
         />
       </Field>
@@ -1631,35 +1515,26 @@ export function MemoryUploadForm({
         value={when}
         onChange={setWhen}
       />
-      {recordings > 0 && (
-        <Field
-          label={
-            recordings === 1 ? "Who tells the story in the recording?" : "Who tells the stories?"
-          }
-          htmlFor="memory-storyteller"
-          hint="The person speaking. Tag the people they talk about below."
-        >
-          <select
-            id="memory-storyteller"
-            value={storytellerId}
-            onChange={(event) => setStorytellerId(event.target.value)}
-            className={controlClass}
-          >
-            <option value="">Not sure or not in the family tree</option>
-            {people.map((person) => (
-              <option key={person.id} value={person.id}>
-                {person.full_name}
-              </option>
-            ))}
-          </select>
-        </Field>
+      {recordings.length > 0 && (
+        <fieldset className="min-w-0 space-y-4 rounded-2xl border border-border p-4">
+          <legend className="px-1 text-sm font-semibold">
+            {recordings.length === 1 ? "About the recording" : "About the recordings"}
+          </legend>
+          <OralHistoryFields
+            id="memory-history"
+            details={history}
+            onChange={setHistory}
+            people={people}
+            recordings={recordings.length}
+          />
+        </fieldset>
       )}
       <PeoplePicker
         id="memory-people"
         label={
-          recordings === files.length
+          recordings.length === files.length
             ? "Who is mentioned? (optional)"
-            : recordings
+            : recordings.length
               ? "Who is pictured or mentioned? (optional)"
               : "Who is in these memories? (optional)"
         }

@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { ArrowRight, LoaderCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import type { Choice } from "@/hooks/use-heritage-lookups";
 
@@ -34,4 +36,32 @@ export function ChoiceOptions({ choices, selected }: { choices: Choice[]; select
         {choice.label}
       </option>
     ));
+}
+
+export function FormError({ message }: { message: string }) {
+  return message ? (
+    <p
+      role="alert"
+      className="rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+    >
+      {message}
+    </p>
+  ) : null;
+}
+
+export function SubmitButton({ children, busy }: { children: ReactNode; busy: boolean }) {
+  return (
+    <Button type="submit" disabled={busy} className="h-12 w-full rounded-xl shadow-none">
+      {busy ? (
+        <>
+          <LoaderCircle className="animate-spin" /> Saving…
+        </>
+      ) : (
+        <>
+          {children}
+          <ArrowRight />
+        </>
+      )}
+    </Button>
+  );
 }

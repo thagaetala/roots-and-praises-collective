@@ -283,6 +283,7 @@ export function HeritageApp({
               clanSearch={clanSearch}
               onClanSearchChange={onClanSearchChange}
               onOpen={setDialog}
+              onOpenPerson={onPersonChange}
             />
           )}
           {data && currentSection === "memories" && (

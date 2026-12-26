@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FormError } from "@/components/workspace-forms";
+import { FormError } from "@/components/form-fields";
 import { generateFamilyStory } from "@/lib/family-stories.functions";
 
 export function StoryForm({ familyId, onSaved }: { familyId: string; onSaved: () => void }) {

@@ -1969,6 +1969,7 @@ export type Database = {
           p_event_year?: number
           p_family_id: string
           p_file_size_bytes: number
+          p_history?: Json
           p_media_type: string
           p_mime_type: string
           p_person_id?: string
@@ -1991,6 +1992,15 @@ export type Database = {
           p_family_id: string
           p_person: Json
           p_person_id?: string
+        }
+        Returns: string
+      }
+      save_praise: {
+        Args: {
+          p_family_id: string
+          p_praise: Json
+          p_praise_id?: string
+          p_recitation?: Json
         }
         Returns: string
       }

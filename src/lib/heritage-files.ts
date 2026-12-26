@@ -58,10 +58,47 @@ async function shrinkPhoto(file: File, edges: number[]) {
   }
 }
 
+const audioTypes: Record<string, string> = {
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  opus: "audio/ogg",
+  webm: "audio/webm",
+};
+const documentTypes: Record<string, string> = {
+  pdf: "application/pdf",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+const endingOf = (file: File) => file.name.split(".").pop()?.toLowerCase() ?? "";
+const typeOf = (file: File) => file.type.toLowerCase().split(";")[0] ?? "";
+
+export function memoryKind(file: File) {
+  if (typeOf(file).startsWith("image/")) return "photo";
+  return typeOf(file).startsWith("audio/") || endingOf(file) in audioTypes ? "audio" : "document";
+}
+
+/**
+ * The type to store a file with. Some phones give a voice note no type, or call it a video, and
+ * the family's storage would refuse both.
+ */
+export function storedType(file: File) {
+  if (memoryKind(file) === "audio" && !typeOf(file).startsWith("audio/"))
+    return audioTypes[endingOf(file)] ?? "audio/mpeg";
+  return typeOf(file) || documentTypes[endingOf(file)] || "application/octet-stream";
+}
+
 /** A file stored exactly as it was chosen, under a name no other file has. */
 export function originalFile(folder: string, file: File, contentType = file.type): StoredFile {
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-110);
-  return { path: `${folder}/${crypto.randomUUID()}-${safeName}`, body: file, contentType };
+  return {
+    path: `${folder}/${crypto.randomUUID()}-${safeName}`,
+    // Uploading reads the type from the file itself, so a corrected one has to be put on it.
+    body: file.type === contentType ? file : file.slice(0, file.size, contentType),
+    contentType,
+  };
 }
 
 /**

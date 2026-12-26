@@ -74,6 +74,29 @@ export const memoryTitle = (
   otherwise = "A family memory",
 ) => item.caption || fileTitle(item.web_storage_path) || otherwise;
 
+/** The language as browsers and screen readers know it, when it is one of the listed ones. */
+export const languageTag = (code: string | null) => (code && code !== "other" ? code : undefined);
+
+const stanzasOf = (text: string) =>
+  text
+    .split(/\n[^\S\n]*\n/)
+    .map((stanza) => stanza.replace(/^\n+|\s+$/g, ""))
+    .filter(Boolean);
+
+/**
+ * A praise verse by verse, each with its translation when there is one. When the two don't have
+ * the same number of verses they can't be matched, so the whole translation goes with the whole.
+ */
+export function pairStanzas(words: string, translation: string) {
+  const original = stanzasOf(words);
+  const translated = stanzasOf(translation);
+  if (translated.length && translated.length !== original.length) return [{ original, translated }];
+  return original.map((stanza, index) => ({
+    original: [stanza],
+    translated: translated.slice(index, index + 1),
+  }));
+}
+
 /** The people with these ids, in the family's own order. */
 export const pickPeople = <P extends { id: string }>(people: P[], ids: (string | null)[]): P[] =>
   people.filter((person) => ids.includes(person.id));

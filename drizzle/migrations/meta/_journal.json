@@ -148,6 +148,13 @@
       "when": 1798264299492,
       "tag": "0020_keep_clan_entries_in_order",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798265260718,
+      "tag": "0021_save_praises_and_recording_details",
+      "breakpoints": true
     }
   ]
 }
