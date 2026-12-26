@@ -26,3 +26,4 @@
 - [x] Keep any number of clans with searchable surname variants, and let each person have several clans and cultural identities in their own words.
 - [x] Add languages, parallel translations, sources, audio recitations and editing for praises and recordings; verified Owner, Editor and Viewer access, saved edits and playback at desktop and phone sizes.
 - [x] Add one voice recorder for voice stories and praises, with pause, listen back and microphone help, and show how much smaller each large photo becomes.
+- [x] Build AI family stories from saved family connections and dated events, and keep living children's birth dates, places and surnames out of what is shared.

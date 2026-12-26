@@ -163,7 +163,7 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 **Goal:** Prove that generation is blocked without consent and that an explicitly approved story is generated and saved privately.
 
 - [x] **AI-01 — Open the story form.** In the family created above, open **Our family stories** and choose **Generate a family story** (or **Begin a family story**). Enter a unique **Story title**.  
-  **Expected:** The sharing notice lists the family and heritage details that will be sent to Lovable AI and states that biographies, photos, audio, and documents are not sent.  
+  **Expected:** The sharing notice lists the family and heritage details that will be sent to Lovable AI, including family connections and dated timeline events. It states that living children's birth dates and birthplaces are left out, and that biographies, photos, audio, and documents are not sent.  
   **Result (2026-12-18):** Pass
 
 - [x] **AI-02 — Confirm the no-consent guard.** Without ticking the consent checkbox, inspect **Generate our family story**.  
@@ -189,6 +189,7 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 
 **Story flow result:** Pass (Viewer access confirmed in the 2026-12-18 re-run)  
 **Re-run after database hardening (2026-12-24):** AI-01 to AI-06 pass at 1280×1800 with a newly generated story read by the Viewer; AI-01, AI-02 and AI-06 pass at 320×693, where no story was generated.
+**Re-run after adding family connections and children's protection (2026-12-26):** AI-01 to AI-06 pass at 1280×1800 with one newly generated story from a temporary six-person family; the consent form also passes at 320×693, and the Viewer reads the story at both sizes with no generation control. The story stated the recorded parents and partners, kept oral tradition apart from documented facts, and showed no heading marker. It contained none of the test child's surname, birth date, birthplace or event places. Automated tests check the exact details sent. A failed or unfinished generation was not simulated.  
 **Evidence/notes:**
 
 ## Relationship management regression — 2026-12-25

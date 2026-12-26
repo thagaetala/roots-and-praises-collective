@@ -47,11 +47,26 @@ export function StoryForm({ familyId, onSaved }: { familyId: string; onSaved: ()
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      <div className="rounded-2xl border border-primary/15 bg-secondary/60 p-4 text-sm leading-6 text-secondary-foreground">
-        Before writing, we’ll share the family surname, motto and description; relative names and
-        recorded life dates and places; clan and praise names, clan notes and languages; cultural
-        groups; and family praise poetry with Lovable AI. We do not send biographies, photos, audio,
-        or documents.
+      <div className="space-y-3 rounded-2xl border border-primary/15 bg-secondary/60 p-4 text-sm leading-6 text-secondary-foreground">
+        <p>Before writing, we’ll share these details with Lovable AI:</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>your family’s surname, motto and description;</li>
+          <li>relatives’ names, life dates, places, clan and praise names and cultural groups;</li>
+          <li>who is whose parent, child or partner, and how sure your family is;</li>
+          <li>timeline events with their dates, places and the relatives tagged in them;</li>
+          <li>clan notes, languages and praise poetry.</li>
+        </ul>
+        <p>
+          <strong className="font-semibold">Living children are protected.</strong> For anyone who
+          is or may be under age, we share only a first name, an age group, their family links and
+          the events they are part of, without exact dates or places. Their birth date and
+          birthplace are left out.
+        </p>
+        <p>
+          We never send biographies, photos, audio or documents. Your motto, description, clan
+          notes, praises and event titles are shared in your own words, so please check they don’t
+          say where a child lives.
+        </p>
       </div>
       <div className="space-y-2">
         <Label htmlFor="story-title">Story title</Label>
