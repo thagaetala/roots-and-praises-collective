@@ -330,6 +330,9 @@ describe("oral history editing", () => {
         />,
       );
       const edit = screen.queryByRole("button", { name: "Edit recording details: Our move" });
+      expect(screen.queryAllByRole("button", { name: "Record a voice story" })).toHaveLength(
+        role === "viewer" ? 0 : 1,
+      );
       if (role === "viewer") expect(edit).not.toBeInTheDocument();
       else {
         expect(edit).toBeInTheDocument();
@@ -395,6 +398,12 @@ describe("recording an elder's voice", () => {
     });
     class Recorder {
       static isTypeSupported = (type: string) => type.startsWith("audio/mp4");
+      pause() {
+        this.state = "paused";
+      }
+      resume() {
+        this.state = "recording";
+      }
       mimeType = "audio/mp4";
       state = "inactive";
       ondataavailable: ((event: { data: Blob }) => void) | null = null;
@@ -436,12 +445,89 @@ describe("recording an elder's voice", () => {
     expect(track.stop).toHaveBeenCalledOnce();
     expect(recorded).not.toHaveBeenCalled();
   });
-  it("offers a sound file instead when microphone permission is refused", async () => {
+  it("counts only the time spent recording, and records on after a pause", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      microphone();
+      const recorded = vi.fn();
+      const { result } = renderHook(() => useVoiceRecorder(recorded));
+      await act(async () => result.current.start());
+      act(() => void vi.advanceTimersByTime(5000));
+      act(() => result.current.pause());
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect([result.current.state, result.current.seconds]).toEqual(["paused", 5]);
+      act(() => result.current.resume());
+      act(() => void vi.advanceTimersByTime(3000));
+      expect([result.current.state, result.current.seconds]).toEqual(["recording", 8]);
+      act(() => result.current.stop());
+      expect(recorded).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  const recordStory = async (onSaved: () => void) => {
+    microphone();
+    show(
+      <MemoryUploadForm
+        recording
+        familyId="family"
+        people={data.people}
+        albums={[]}
+        onSaved={onSaved}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Finished" }));
+    expect(screen.getByRole("button", { name: "Listen back" })).toBeInTheDocument();
+    expect(backend.upload).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Who tells the story in the recording?"), {
+      target: { value: "elder" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save this voice story" }));
+  };
+
+  it("saves a voice story recorded in the app as an oral history", async () => {
+    const onSaved = vi.fn();
+    await recordStory(onSaved);
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(backend.upload.mock.calls[0]?.[0]).toMatch(/^family\/.+voice-story\.m4a$/);
+    expect(backend.rpc).toHaveBeenCalledWith(
+      "save_memory",
+      expect.objectContaining({
+        p_media_type: "audio",
+        p_mime_type: "audio/mp4",
+        p_storyteller_person_id: "elder",
+      }),
+    );
+  });
+
+  it("keeps the recording in the open form when saving fails", async () => {
+    backend.upload.mockResolvedValue({ error: { message: "offline" } });
+    const onSaved = vi.fn();
+    await recordStory(onSaved);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("it is still here"));
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Listen back" })).toBeInTheDocument();
+  });
+
+  it("asks before deleting a recording to start again", async () => {
+    await recordStory(() => {});
+    fireEvent.click(screen.getByRole("button", { name: "Record again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(screen.getByRole("button", { name: "Listen back" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Record again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete it" }));
+    expect(screen.getByRole("button", { name: "Start recording" })).toBeInTheDocument();
+  });
+
+  it("explains how to allow a blocked microphone, and what to do instead", async () => {
     const { getUserMedia } = microphone();
     getUserMedia.mockRejectedValue(new DOMException("refused", "NotAllowedError"));
-    const { result } = renderHook(() => useVoiceRecorder(() => {}));
-    act(() => result.current.start());
-    await waitFor(() => expect(result.current.problem).toContain("choose a sound file instead"));
-    expect(result.current.state).toBe("idle");
+    show(<PraiseForm familyId="family" data={data} onSaved={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /allow the microphone.*You can also choose a sound file below/,
+    );
   });
 });

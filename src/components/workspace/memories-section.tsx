@@ -59,6 +59,15 @@ export function MemoriesSection({
         )}
         {permissions.canEdit && (
           <Button
+            variant="outline"
+            className="h-11 rounded-xl"
+            onClick={() => onOpen({ mode: "record" })}
+          >
+            <Mic2 /> Record a voice story
+          </Button>
+        )}
+        {permissions.canEdit && (
+          <Button
             className="h-11 rounded-xl shadow-none"
             onClick={() => fileInput.current?.click()}
           >
@@ -150,17 +159,21 @@ export function MemoriesSection({
                 </span>
                 <p className="mt-3 text-sm font-medium">A voice can bring the past near.</p>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  Upload an audio recording to keep it in your oral history vault.
+                  Record someone now, or upload a recording you already have.
                 </p>
                 {permissions.canEdit && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="mt-4 rounded-lg"
-                    onClick={() => fileInput.current?.click()}
-                  >
-                    <AudioLines /> Add a recording
-                  </Button>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button className="h-11 rounded-xl" onClick={() => onOpen({ mode: "record" })}>
+                      <Mic2 /> Record a voice story
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="h-11 rounded-xl"
+                      onClick={() => fileInput.current?.click()}
+                    >
+                      <AudioLines /> Add a recording
+                    </Button>
+                  </div>
                 )}
               </div>
             )}

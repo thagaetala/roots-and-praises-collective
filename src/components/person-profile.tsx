@@ -96,7 +96,7 @@ export function PersonProfile({
   onClose: () => void;
   onEdit: () => void;
   onAddConnection: () => void;
-  onPhotoSaved: () => void;
+  onPhotoSaved: (file: File, bytesSent: number) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -142,8 +142,8 @@ export function PersonProfile({
   const hasRelatives = groups.some((group) => relatives[group.kind].length > 0);
 
   const savePhoto = useMutation({
-    mutationFn: async (file: File) => {
-      await savePortrait({
+    mutationFn: (file: File) =>
+      savePortrait({
         folder: `${person.family_id}/people`,
         file,
         longestEdge: PORTRAIT_EDGE,
@@ -157,9 +157,8 @@ export function PersonProfile({
             .single();
           if (error) throw error;
         },
-      });
-    },
-    onSuccess: onPhotoSaved,
+      }),
+    onSuccess: (bytesSent, file) => onPhotoSaved(file, bytesSent),
     onError: (reason) =>
       toast.error(
         reason instanceof PhotoProblem

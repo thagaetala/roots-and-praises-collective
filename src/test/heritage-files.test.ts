@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { photoFiles } from "@/lib/heritage-files";
+import { describeSaving, photoFiles, preparePhoto } from "@/lib/heritage-files";
 import { phonePhoto, stubCanvas } from "@/test/fake-canvas";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
@@ -9,7 +9,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const prepare = (file: File) => photoFiles("family", file, 1920, 400);
+const prepare = (file: File) => photoFiles("family", file, [1920, 400]);
 
 describe("preparing a photo", () => {
   it("makes a 1920 px photo and a 400 px preview of a large phone photo", async () => {
@@ -27,12 +27,36 @@ describe("preparing a photo", () => {
     expect(web.path).toMatch(/\.jpg$/);
   });
 
-  it("keeps a photo of 500 KB or less exactly as it is", async () => {
+  it("keeps a photo of 600 KB or less exactly as it is", async () => {
     stubCanvas();
-    const small = phonePhoto("small.jpg", "image/jpeg", 500 * 1024);
+    const small = phonePhoto("small.jpg", "image/jpeg", 600 * 1024);
     const files = await prepare(small);
     expect(files).toHaveLength(1);
     expect(files[0].body).toBe(small);
+  });
+
+  it("lowers the quality a little only while a photo is still over 500 KB", async () => {
+    const sizes = [900, 700, 480].map((kilobytes) => kilobytes * 1024);
+    const tried: number[] = [];
+    stubCanvas({ sizeAt: (quality) => sizes[tried.push(quality) - 1] ?? 0 });
+    const [web] = await photoFiles("family", phonePhoto(), [1920]);
+    expect(tried).toEqual([0.82, 0.74, 0.66]);
+    expect(web.body.size).toBe(480 * 1024);
+  });
+
+  it("makes each photo smaller only once, for the size shown and for saving", async () => {
+    const copies = stubCanvas();
+    const photo = phonePhoto();
+    const [shown] = await preparePhoto(photo, [1920]);
+    const [saved] = await photoFiles("family", photo, [1920]);
+    expect(saved.body).toBe(shown);
+    expect(copies).toHaveLength(1);
+  });
+
+  it("says how much data was saved", () => {
+    expect(describeSaving(5 * 1024 * 1024, 412 * 1024).replaceAll("\u00a0", " ")).toBe(
+      "Made smaller to save your data: 5.0 MB is now 412 KB.",
+    );
   });
 
   it("keeps the original when the browser cannot read the photo", async () => {

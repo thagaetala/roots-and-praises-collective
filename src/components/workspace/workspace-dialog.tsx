@@ -39,7 +39,7 @@ export type DialogRequest =
   | { mode: "upload"; files: File[] }
   | { mode: "praise"; praise?: Praise }
   | { mode: "history"; history: OralHistory }
-  | { mode: "timeline" | "album" | "invite" | "story" | "profile" | "new-family" };
+  | { mode: "record" | "timeline" | "album" | "invite" | "story" | "profile" | "new-family" };
 
 export function WorkspaceDialog({
   request,
@@ -69,6 +69,10 @@ export function WorkspaceDialog({
       toast.success(message);
     };
 
+  const keepRecording = (event: Event) => {
+    if (request?.mode === "praise" || request?.mode === "record") event.preventDefault();
+  };
+
   const shareInvite = async (token: string) => {
     onClose();
     refresh("invites");
@@ -89,10 +93,9 @@ export function WorkspaceDialog({
       }}
     >
       <DialogContent
-        // A tap beside the form must not throw away an elder's recording.
-        onInteractOutside={(event) => {
-          if (request?.mode === "praise") event.preventDefault();
-        }}
+        // A tap beside the form or a stray key must not throw away an elder's recording.
+        onInteractOutside={keepRecording}
+        onEscapeKeyDown={keepRecording}
         className="max-h-[90vh] wrap-anywhere overflow-y-auto rounded-2xl p-5 sm:max-w-xl sm:p-7"
       >
         <DialogHeader className="mb-2 pr-7 text-left">
@@ -222,6 +225,19 @@ export function WorkspaceDialog({
             }}
           />
         )}
+        {request?.mode === "record" && (
+          <MemoryUploadForm
+            recording
+            familyId={familyId}
+            people={data.people}
+            albums={data.albums}
+            onSaved={saved(
+              "The voice story is saved in your oral history vault.",
+              "media",
+              "histories",
+            )}
+          />
+        )}
         {request?.mode === "new-family" && (
           <NewFamilyForm profileName={profile?.display_name ?? ""} onCreated={onFamilyCreated} />
         )}
@@ -256,6 +272,8 @@ function dialogTitle(mode: DialogRequest["mode"] | undefined) {
       return "Your profile";
     case "upload":
       return "Add family memories";
+    case "record":
+      return "Record a voice story";
     case "new-family":
       return "Create another family";
     default:
@@ -289,6 +307,8 @@ function dialogDescription(mode: DialogRequest["mode"] | undefined) {
       return "This profile is separate from the sign-in details for your account.";
     case "upload":
       return "Add a caption, tag your relatives and remember when this was made.";
+    case "record":
+      return "Record someone telling a story, listen back to it, then add who is speaking.";
     case "new-family":
       return "Start a new private family space. Your profile remains the same across the families you create.";
     default:

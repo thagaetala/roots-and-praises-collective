@@ -91,6 +91,7 @@ describe("adding a large photo", () => {
         onSaved={onSaved}
       />,
     );
+    expect(await screen.findByText(/3\.0 MB is now 1 KB/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save family memories" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     return backend.upload.mock.calls.map(([path]) => path as string);

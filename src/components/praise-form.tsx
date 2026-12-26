@@ -58,7 +58,11 @@ export function PraiseForm({
   const [recitation, setRecitation] = useState<Recitation>(
     praise?.audio_media_id ? { mediaId: praise.audio_media_id } : null,
   );
-  const recorder = useVoiceRecorder((file) => setRecitation({ file }));
+  const recorder = useVoiceRecorder((file) => {
+    setRecitation({ file, recorded: true });
+    // A reminder to finish the recording has done its work.
+    setError("");
+  });
   const { data: lookups = noLookups } = useHeritageLookups();
   const [error, setError] = useState("");
 
@@ -106,7 +110,7 @@ export function PraiseForm({
     event.preventDefault();
     const problem =
       recorder.state !== "idle"
-        ? "Stop the recording first, then save."
+        ? "Choose Finished to end the recording first, then save."
         : !details.title.trim() || !details.vernacular_text.trim()
           ? "Please give these words a name, and write down the words themselves."
           : reciter === "elder" && !details.reciter_label.trim()

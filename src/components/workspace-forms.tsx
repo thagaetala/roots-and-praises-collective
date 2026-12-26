@@ -16,24 +16,28 @@ import {
 } from "@/components/identity-fields";
 import { noHistoryDetails, OralHistoryFields } from "@/components/oral-history-form";
 import { PeoplePicker } from "@/components/people-picker";
+import { PhotoSavings } from "@/components/photo-savings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { VoiceRecorder } from "@/components/voice-recorder";
 import type { Database } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
 import { labelOf, noLookups, useHeritageLookups } from "@/hooks/use-heritage-lookups";
+import { useVoiceRecorder } from "@/hooks/use-voice-recorder";
 import {
+  COVER_EDGES,
   MAX_UPLOAD_BYTES,
+  MEMORY_EDGES,
   memoryKind,
   originalFile,
   photoFiles,
   PhotoProblem,
   savePortrait,
   storedType,
-  THUMB_EDGE,
   uploadAndSave,
-  WEB_EDGE,
+  type PhotoEdges,
 } from "@/lib/heritage-files";
 import {
   addSurnameVariants,
@@ -42,6 +46,7 @@ import {
   deathOf,
   describeLifeDates,
   findSimilarPeople,
+  formatHeritageDate,
   isMinor,
   noDate,
   readDateDraft,
@@ -73,7 +78,7 @@ async function saveCover(familyId: string, file: File): Promise<string | null> {
   if (!file.type.startsWith("image/")) return "The file you chose is not a photo.";
   if (file.size > MAX_UPLOAD_BYTES) return "The photo you chose is larger than 100 MB.";
   try {
-    const [cover] = await photoFiles(familyId, file, WEB_EDGE);
+    const [cover] = await photoFiles(familyId, file, COVER_EDGES);
     await uploadAndSave([cover], async () => {
       // Asking for the row back turns a change that was refused into an error.
       const { error } = await supabase
@@ -104,7 +109,8 @@ export function NewFamilyForm({
   const [birth, setBirth] = useState(noDate);
   const [birthPlace, setBirthPlace] = useState("");
   const [country, setCountry] = useState("ZA");
-  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverFiles, setCoverFiles] = useState<File[]>([]);
+  const [coverFile] = coverFiles;
   const { data: lookups = noLookups } = useHeritageLookups();
   const [error, setError] = useState("");
   const mutation = useMutation({
@@ -216,9 +222,10 @@ export function NewFamilyForm({
           id="family-cover"
           type="file"
           accept="image/*"
-          onChange={(event) => setCoverFile(event.currentTarget.files?.[0] ?? null)}
+          onChange={(event) => setCoverFiles(Array.from(event.currentTarget.files ?? []))}
           className="h-auto rounded-xl py-2.5 file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-secondary-foreground"
         />
+        <PhotoSavings files={coverFiles} edges={COVER_EDGES} />
       </Field>
       <FormError message={error} />
       <SubmitButton busy={mutation.isPending}>Create our family space</SubmitButton>
@@ -1316,10 +1323,12 @@ export function InviteForm({
 
 // Shown at most 72 pixels wide, so this stays sharp on every phone.
 const PROFILE_PHOTO_EDGE = 400;
+const PROFILE_EDGES: PhotoEdges = [PROFILE_PHOTO_EDGE];
 
 export function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: () => void }) {
   const [displayName, setDisplayName] = useState(profile.display_name);
-  const [photo, setPhoto] = useState<File | null>(null);
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [photo] = photos;
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
@@ -1380,9 +1389,10 @@ export function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: (
           id="profile-photo"
           type="file"
           accept="image/*"
-          onChange={(event) => setPhoto(event.currentTarget.files?.[0] ?? null)}
+          onChange={(event) => setPhotos(Array.from(event.currentTarget.files ?? []))}
           className="h-auto rounded-xl py-2.5 file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-secondary-foreground"
         />
+        <PhotoSavings files={photos} edges={PROFILE_EDGES} />
       </Field>
       <p className="text-xs leading-5 text-muted-foreground">
         Only people in families you share can see your name and photo.
@@ -1395,28 +1405,49 @@ export function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: (
 
 const nameOf = (file: File) => file.name.replace(/\.[^.]+$/, "");
 
+const todaysDate = (): HeritageDate => {
+  const today = new Date();
+  return {
+    year: today.getFullYear(),
+    month: today.getMonth() + 1,
+    day: today.getDate(),
+    precision: "exact",
+  };
+};
+
+/** Adds chosen files to the family's memories, or a voice story recorded here and now. */
 export function MemoryUploadForm({
   familyId,
   people,
   albums,
-  files,
+  files: chosenFiles = [],
+  recording = false,
   onSaved,
 }: {
   familyId: string;
   people: Person[];
   albums: Database["public"]["Tables"]["albums"]["Row"][];
-  files: File[];
+  files?: File[];
+  /** Records a voice story instead of adding files. */
+  recording?: boolean;
   onSaved: (result: UploadResult) => void;
 }) {
+  const [recordedFiles, setRecordedFiles] = useState<File[]>([]);
+  const files = recording ? recordedFiles : chosenFiles;
+  const recorder = useVoiceRecorder((file) => setRecordedFiles([file]), "voice-story");
   const [caption, setCaption] = useState("");
   const [personIds, setPersonIds] = useState<string[]>([]);
   const [albumId, setAlbumId] = useState("none");
   const recordings = files.filter((file) => memoryKind(file) === "audio");
   const [history, setHistory] = useState({
     ...noHistoryDetails,
-    title: recordings[0] ? nameOf(recordings[0]) : "",
+    title: recording
+      ? `Voice story, ${formatHeritageDate(todaysDate())}`
+      : recordings[0]
+        ? nameOf(recordings[0])
+        : "",
   });
-  const [when, setWhen] = useState(noDate);
+  const [when, setWhen] = useState(() => (recording ? toDateDraft(todaysDate()) : noDate));
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async (date: HeritageDate) => {
@@ -1431,7 +1462,7 @@ export function MemoryUploadForm({
         try {
           const [stored, thumb] =
             kind === "photo"
-              ? await photoFiles(familyId, file, WEB_EDGE, THUMB_EDGE)
+              ? await photoFiles(familyId, file, MEMORY_EDGES)
               : [originalFile(familyId, file, storedType(file))];
           await uploadAndSave(thumb ? [stored, thumb] : [stored], async () => {
             // The file's record, its tags and a recording's oral history entry are saved together.
@@ -1473,11 +1504,17 @@ export function MemoryUploadForm({
         }
         added += 1;
       }
+      // The form stays open, because this is the only copy of the recording.
+      if (recording && skipped) throw new Error("The recording was not saved");
       return { added, skipped };
     },
     onSuccess: onSaved,
     onError: () =>
-      setError("We couldn't add these memories yet. Check your connection and try again."),
+      setError(
+        recording
+          ? "We couldn't save your recording yet, but it is still here. Check your connection, keep this page open and try again."
+          : "We couldn't add these memories yet. Check your connection and try again.",
+      ),
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1485,20 +1522,33 @@ export function MemoryUploadForm({
     setError(problem ? `Recording or memory date: ${problem}` : "");
     if (date) mutation.mutate(date);
   };
+  const voiceRecorder = recording && (
+    <VoiceRecorder
+      recorder={recorder}
+      file={files[0] ?? null}
+      onDelete={() => setRecordedFiles([])}
+      instead="You can also close this and add a voice note with Upload memories."
+    />
+  );
+  // The questions wait until there is a recording to describe.
+  if (voiceRecorder && !files.length) return voiceRecorder;
   return (
     <form onSubmit={submit} className="space-y-4">
-      <div className="rounded-xl bg-secondary/60 p-4">
-        <p className="text-sm font-semibold">
-          {files.length} {files.length === 1 ? "file" : "files"} selected
-        </p>
-        <p className="mt-1 wrap-anywhere text-xs text-muted-foreground">
-          {files.map((file) => file.name).join(" · ")}
-        </p>
-      </div>
+      {voiceRecorder || (
+        <div className="space-y-1 rounded-xl bg-secondary/60 p-4">
+          <p className="text-sm font-semibold">
+            {files.length} {files.length === 1 ? "file" : "files"} selected
+          </p>
+          <p className="wrap-anywhere text-xs text-muted-foreground">
+            {files.map((file) => file.name).join(" · ")}
+          </p>
+          <PhotoSavings files={files} edges={MEMORY_EDGES} />
+        </div>
+      )}
       <Field label="Caption or memory note" htmlFor="memory-caption">
         <Textarea
           id="memory-caption"
-          autoFocus
+          autoFocus={!recording}
           value={caption}
           onChange={(event) => setCaption(event.target.value)}
           placeholder={
@@ -1561,11 +1611,14 @@ export function MemoryUploadForm({
         </select>
       </Field>
       <p className="text-xs leading-5 text-muted-foreground">
-        Private file storage · up to 100 MB per item. Large photos are made smaller before they are
-        saved, so keep your own copy of the originals.
+        {recording
+          ? "Your recording is kept in private file storage."
+          : "Private file storage · up to 100 MB per item. Large photos are made smaller before they are saved, so keep your own copy of the originals."}
       </p>
       <FormError message={error} />
-      <SubmitButton busy={mutation.isPending}>Save family memories</SubmitButton>
+      <SubmitButton busy={mutation.isPending}>
+        {recording ? "Save this voice story" : "Save family memories"}
+      </SubmitButton>
     </form>
   );
 }

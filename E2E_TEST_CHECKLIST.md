@@ -311,3 +311,14 @@ A separate temporary family, with the signed-in account given Owner, Editor and 
 
 **Final result:** Partial — not signed off for release; fresh email-confirmed sign-up remains unverified
 **Tester sign-off and date:** Lovable agent, 2026-12-18 — after invitation and family-opening fixes: 21 pass, 1 partial (FAM-02), 0 fail, 0 blocked, 1 not applicable
+
+## Voice recorder and photo sizes — 2026-12-26
+
+Checked in Chromium with a simulated microphone, as a temporary Owner in a throwaway family that was removed afterwards.
+
+- **MEM-01 to MEM-05 with chosen files:** Pass at 1280×1800 — four large photos, an MP3, a PDF and a Word document saved together with four tagged relatives and are still there after a reload. Pass at 320×693 with one photo and one MP3. Album filtering was not repeated.
+- **MEM-01 to MEM-05 with a recorded voice story:** Pass at both sizes — start, finish, listen back, save, then play after a reload. On desktop: pausing stops the timer, resuming carries on, Escape does not close the form, and a refused save keeps the recording ready to try again.
+- **Praise recitation:** the same recorder saves and shows its player on the praise after a reload (desktop only).
+- **Photo sizes shown before saving:** a 5.0 MB family cover became 375 KB and a 5.8 MB photo became 432 KB, preview included. A 3.9 MB portrait became 253 KB.
+- A blocked microphone and a device without one each show their own guidance. A Viewer has no record button (automated test).
+- Not checked: a real phone, Safari, or a real voice.

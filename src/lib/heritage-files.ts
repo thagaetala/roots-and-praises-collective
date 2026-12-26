@@ -5,18 +5,29 @@ export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 export const WEB_EDGE = 1920;
 export const THUMB_EDGE = 400;
 const MAX_PORTRAIT_BYTES = 10 * 1024 * 1024;
-const SHRINK_OVER_BYTES = 500 * 1024;
+const SHRINK_OVER_BYTES = 600 * 1024;
+/** A photo still larger than this is saved again at a slightly lower quality. */
+const WANTED_BYTES = 500 * 1024;
+const QUALITIES = [0.82, 0.74, 0.66];
+
+/** The longest edge of a photo, then of each preview of it. */
+export type PhotoEdges = readonly [number, ...number[]];
+export const MEMORY_EDGES: PhotoEdges = [WEB_EDGE, THUMB_EDGE];
+export const COVER_EDGES: PhotoEdges = [WEB_EDGE];
 
 type StoredFile = { path: string; body: Blob; contentType: string };
 
-const encode = (canvas: HTMLCanvasElement, type: string) =>
-  new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("The photo could not be resized"))),
-      type,
-      0.82,
-    ),
-  );
+/** The first quality that is small enough, or a single try when the browser can't write `type`. */
+async function encode(canvas: HTMLCanvasElement, type: string) {
+  let copy: Blob | null = null;
+  for (const quality of QUALITIES) {
+    copy = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
+    if (!copy) throw new Error("The photo could not be resized");
+    if (copy.type !== type || copy.size <= WANTED_BYTES) break;
+  }
+  if (!copy) throw new Error("The photo could not be resized");
+  return copy;
+}
 
 async function drawCopy(image: ImageBitmap, longestEdge: number) {
   const scale = Math.min(1, longestEdge / Math.max(image.width, image.height));
@@ -41,22 +52,57 @@ async function drawCopy(image: ImageBitmap, longestEdge: number) {
   return copy;
 }
 
-/** Smaller copies of a photo, or null when it is small already or this browser can't read it. */
-async function shrinkPhoto(file: File, edges: number[]) {
+/** Whether a file is a photo large enough to be made smaller. */
+export const canShrink = (file: File) =>
+  file.size > SHRINK_OVER_BYTES &&
+  file.size <= MAX_UPLOAD_BYTES &&
+  memoryKind(file) === "photo" &&
   // Animated and drawn pictures would lose their movement or sharpness.
-  if (file.size <= SHRINK_OVER_BYTES || /gif|svg/.test(file.type)) return null;
+  !/gif|svg/.test(file.type);
+
+async function shrinkPhoto(file: File, edges: PhotoEdges): Promise<Blob[]> {
+  if (!canShrink(file)) return [file];
   let image: ImageBitmap | undefined;
   try {
     image = await createImageBitmap(file);
     const copies: Blob[] = [];
     for (const edge of edges) copies.push(await drawCopy(image, edge));
-    return copies;
+    const [main, ...previews] = copies;
+    return main && main.size < file.size ? copies : [file, ...previews];
   } catch {
-    return null;
+    // This browser can't read the photo, so it is kept as it is.
+    return [file];
   } finally {
     image?.close();
   }
 }
+
+const preparedPhotos = new WeakMap<File, Map<string, Promise<Blob[]>>>();
+
+/**
+ * What is sent for a photo: the photo itself, made smaller when it is large, then its previews.
+ * The work is done once for each file, so showing the new size and saving share it.
+ */
+export function preparePhoto(file: File, edges: PhotoEdges) {
+  const known = preparedPhotos.get(file) ?? new Map<string, Promise<Blob[]>>();
+  preparedPhotos.set(file, known);
+  const size = edges.join();
+  const copies = known.get(size) ?? shrinkPhoto(file, edges);
+  known.set(size, copies);
+  return copies;
+}
+
+// A no-break space keeps the number and its unit on one line.
+const describeSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.ceil(bytes / 1024)}\u00a0KB`
+    : `${(bytes / (1024 * 1024)).toFixed(1)}\u00a0MB`;
+
+/** How much data making photos smaller saved, worded for the person sending them. */
+export const describeSaving = (before: number, after: number) =>
+  after < before
+    ? `Made smaller to save your data: ${describeSize(before)} is now ${describeSize(after)}.`
+    : `This will be sent at its full size, ${describeSize(before)}.`;
 
 const audioTypes: Record<string, string> = {
   mp3: "audio/mpeg",
@@ -103,16 +149,15 @@ export function originalFile(folder: string, file: File, contentType = file.type
 
 /**
  * The files to store for a photo: the photo itself, then a preview for each further edge.
- * A photo over 500 KB is made smaller first; any other is stored as it is, without previews.
+ * A photo over 600 KB is made smaller first; any other is stored as it is, without previews.
  */
 export async function photoFiles(
   folder: string,
   file: File,
-  ...edges: [number, ...number[]]
+  edges: PhotoEdges,
 ): Promise<[StoredFile, ...StoredFile[]]> {
   const original = originalFile(folder, file);
-  const [main, ...previews] = (await shrinkPhoto(file, edges)) ?? [];
-  if (!main) return [original];
+  const [main, ...previews] = await preparePhoto(file, edges);
   const stem = original.path.replace(/\.[^./]+$/, "");
   const named = (body: Blob, suffix: string): StoredFile => ({
     path: `${stem}${suffix}.${body.type === "image/webp" ? "webp" : "jpg"}`,
@@ -120,7 +165,7 @@ export async function photoFiles(
     contentType: body.type,
   });
   return [
-    main.size < file.size ? named(main, "") : original,
+    main && main !== file ? named(main, "") : original,
     ...previews.map((preview) => named(preview, ".thumb")),
   ];
 }
@@ -143,7 +188,10 @@ export async function uploadAndSave<T>(files: StoredFile[], save: () => Promise<
 /** A reason a photo can't be used, worded for the person who chose it. */
 export class PhotoProblem extends Error {}
 
-/** Stores someone's new photo, records it with `save`, then removes the photo it replaces. */
+/**
+ * Stores someone's new photo, records it with `save`, then removes the photo it replaces.
+ * Returns how many bytes were sent.
+ */
 export async function savePortrait({
   folder,
   file,
@@ -158,11 +206,12 @@ export async function savePortrait({
   save: (path: string) => Promise<void>;
 }) {
   if (!file.type.startsWith("image/")) throw new PhotoProblem("Please choose a photo.");
-  const [photo] = await photoFiles(folder, file, longestEdge);
+  const [photo] = await photoFiles(folder, file, [longestEdge]);
   // Checked after shrinking, so a large phone photo is fine.
   if (photo.body.size > MAX_PORTRAIT_BYTES)
     throw new PhotoProblem("Please choose a photo smaller than 10 MB.");
   await uploadAndSave([photo], () => save(photo.path));
   // Editors may only delete files they uploaded, so an older photo from someone else can stay.
   if (previousPath) await supabase.storage.from("heritage-media").remove([previousPath]);
+  return photo.body.size;
 }

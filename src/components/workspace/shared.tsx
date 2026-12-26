@@ -17,7 +17,7 @@ export function PageHeading({
   children?: ReactNode;
 }) {
   return (
-    <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+    <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-[minmax(20rem,1fr)_auto] sm:items-end">
       <div className="min-w-0">
         <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-primary">
           {icon}

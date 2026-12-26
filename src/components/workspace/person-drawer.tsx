@@ -3,6 +3,7 @@ import { PersonProfile } from "@/components/person-profile";
 import type { DialogRequest } from "@/components/workspace/workspace-dialog";
 import { useFamilyUpdates, type FamilyWorkspace } from "@/hooks/use-family-workspace";
 import { getRelatives, type Person } from "@/lib/heritage-data";
+import { describeSaving } from "@/lib/heritage-files";
 import type { FamilyPermissions } from "@/lib/heritage-permissions";
 
 // Everything that names a person or is connected to one.
@@ -56,9 +57,12 @@ export function PersonDrawer({
       onClose={() => onPersonChange("")}
       onEdit={() => onOpen({ mode: "person", person })}
       onAddConnection={() => onOpen({ mode: "relationship", from: person.id })}
-      onPhotoSaved={() => {
+      onPhotoSaved={(file, bytesSent) => {
         refresh("people");
-        toast.success("Photo saved.");
+        toast.success(
+          "Photo saved.",
+          bytesSent < file.size ? { description: describeSaving(file.size, bytesSent) } : {},
+        );
       }}
     />
   );
