@@ -652,6 +652,55 @@ describe("Excel and enhanced CSV family trees", () => {
     expect(result.warnings.join(" ")).toContain("circular ancestry");
     expect(result.relationships).toHaveLength(2);
   });
+  it("never takes a grandchild or the person themselves for a parent with the same name", () => {
+    const parentsOf = (csv: string) => {
+      const result = parseCsv(csv);
+      const names = new Map(result.persons.map((draft) => [draft.ref, draft]));
+      return {
+        links: result.relationships
+          .filter((link) => link.relationship_type === "parent")
+          .map((link) => [names.get(link.from)?.full_name, link.from, link.to]),
+        warnings: result.warnings.join(" "),
+      };
+    };
+    // Piet's father Motsake is not in the file; the Motsake who is there is Piet's own son.
+    const dated = parentsOf(
+      "row_id,full_name,birth_date,father\nS,Motsake,1970,P\nP,Piet,1940,Motsake\nQ,Klaas,1942,Motsake",
+    );
+    expect(dated.links).toEqual([
+      ["Piet", "P", "S"],
+      ["Motsake", "placeholder-1", "P"],
+      ["Motsake", "placeholder-1", "Q"],
+    ]);
+    // Without years nobody can say which name is wrong, so neither link is guessed.
+    for (const rows of [
+      ["S,Motsake,Piet", "P,Piet,Motsake"],
+      ["P,Piet,Motsake", "S,Motsake,Piet"],
+    ]) {
+      const undated = parentsOf(`row_id,full_name,father\n${rows.join("\n")}`);
+      expect(undated.links).toEqual([]);
+      expect(undated.warnings).toContain("Piet: the parent name “Motsake”");
+    }
+    // A son named after his father.
+    expect(parentsOf("row_id,full_name,father\nJ,John Dube,John Dube").links).toEqual([
+      ["John Dube", "placeholder-1", "J"],
+    ]);
+  });
+  it("keeps two people apart when the file gives them one identifier", () => {
+    const result = parseGedcom(
+      header +
+        indi("I1", "Sipho /Dube/") +
+        "1 _UID SAME\n" +
+        indi("I2", "Themba /Dube/") +
+        "1 _UID SAME\n",
+    );
+    expect(result.persons.map((draft) => draft.gedcom_uid)).toEqual([null, null]);
+    expect(result.warnings.join(" ")).toContain("Sipho Dube and Themba Dube share one import");
+  });
+  it("names the people in a circle the file itself contains", () => {
+    const result = parseCsv("row_id,full_name,father\nA,Ada,B\nB,Ben,A");
+    expect(result.warnings.join(" ")).toContain("Skipped Ada as a parent of Ben");
+  });
   it("limits total relatives including placeholders and rejects duplicate normalised headers", () => {
     expect(() => parseCsv("row_id,Full Name,full_name\nA,Ada,Ada")).toThrow("repeats a column");
     const input = [

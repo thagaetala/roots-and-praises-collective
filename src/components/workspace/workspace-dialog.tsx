@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import { TreeImportDialog } from "@/components/tree-import-dialog";
 import { findReplacementBlockers } from "@/lib/tree-import";
 import { permissionsFor } from "@/lib/heritage-permissions";
+import { WhoIsWho } from "@/components/who-is-who";
 import { AddRelative } from "@/components/workspace/add-relative";
 import { OralHistoryForm, type OralHistory } from "@/components/oral-history-form";
 import { PraiseForm, type Praise } from "@/components/praise-form";
@@ -123,157 +124,159 @@ export function WorkspaceDialog({
             {dialogDescription(request?.mode)}
           </DialogDescription>
         </DialogHeader>
-        {request?.mode === "import-tree" && permissionsFor(data.role).canEdit && (
-          <TreeImportDialog
-            familyId={familyId}
-            familyName={data.family.surname}
-            people={data.people}
-            parentLinks={data.parentLinks}
-            canReplace={permissionsFor(data.role).canDelete}
-            replacementBlockers={findReplacementBlockers(data)}
-            onSaved={() => refresh("people", "parentLinks", "unions")}
-            onClose={onClose}
-          />
-        )}
-        {request?.mode === "person" && (
-          <PersonForm
-            key={request.person?.id ?? "new-person"}
-            familyId={familyId}
-            {...(request.person ? { person: request.person } : {})}
-            people={data.people}
-            familyCountry={data.family.country_code}
-            clans={data.clans}
-            onSaved={saved("Family member saved.", "people", "clans")}
-          />
-        )}
-        {request?.mode === "relative" && (
-          <AddRelative
-            key={request.from.id}
-            data={data}
-            from={request.from}
-            {...(request.unionId ? { unionId: request.unionId } : {})}
-            onPersonAdded={() => refresh("people", "clans")}
-            onConnected={saved("Family connection saved.", "parentLinks", "unions")}
-          />
-        )}
-        {request?.mode === "relationship" && (
-          <RelationshipForm
-            key={request.link?.id ?? request.from ?? "new-connection"}
-            familyId={familyId}
-            {...(request.link ? { relationship: request.link } : {})}
-            relationships={data.relationships}
-            unions={data.unions}
-            {...(request.from ? { initialFirst: request.from } : {})}
-            people={data.people}
-            onSaved={saved("Family connection saved.", "parentLinks", "unions")}
-          />
-        )}
-        {request?.mode === "clan" && (
-          <ClanForm
-            key={request.clan?.id ?? "new-clan"}
-            familyId={familyId}
-            {...(request.clan ? { clan: request.clan } : {})}
-            onSaved={saved("Clan identity saved.", "clans", "people")}
-          />
-        )}
-        {request?.mode === "praise" && (
-          <PraiseForm
-            key={request.praise?.id ?? "new-praise"}
-            familyId={familyId}
-            {...(request.praise ? { praise: request.praise } : {})}
-            data={data}
-            onSaved={saved(
-              request.praise
-                ? "Your changes to these words are saved."
-                : "These words are now part of your family story.",
-              "poetry",
-              "media",
-            )}
-          />
-        )}
-        {request?.mode === "history" && (
-          <OralHistoryForm
-            key={request.history.id}
-            history={request.history}
-            people={data.people}
-            onSaved={saved("The recording's details are saved.", "histories")}
-          />
-        )}
-        {request?.mode === "timeline" && (
-          <TimelineForm
-            familyId={familyId}
-            people={data.people}
-            onSaved={saved("Added to your family timeline.", "events")}
-          />
-        )}
-        {request?.mode === "album" && (
-          <AlbumForm
-            familyId={familyId}
-            userId={userId}
-            onSaved={saved("Your family album is ready.", "albums")}
-          />
-        )}
-        {request?.mode === "invite" && (
-          <InviteForm familyId={familyId} userId={userId} onCreated={shareInvite} />
-        )}
-        {request?.mode === "story" && (
-          <StoryForm
-            familyId={familyId}
-            onSaved={saved("Your family's story has been saved.", "stories")}
-          />
-        )}
-        {request?.mode === "edit-story" && (
-          <EditStoryForm
-            key={request.story.id}
-            story={request.story}
-            onSaved={saved("Your story changes are saved.", "stories")}
-          />
-        )}
-        {request?.mode === "profile" && profile && (
-          <ProfileForm
-            profile={profile}
-            onSaved={() => {
-              onProfileSaved();
-              saved("Your profile has been saved.", "collaborators")();
-            }}
-          />
-        )}
-        {request?.mode === "upload" && (
-          <MemoryUploadForm
-            familyId={familyId}
-            people={data.people}
-            albums={data.albums}
-            files={request.files}
-            onSaved={({ added, skipped }) => {
-              onClose();
-              refresh("media", "histories");
-              if (added)
-                toast.success(
-                  `${added} ${added === 1 ? "memory" : "memories"} added to your family space.`,
-                );
-              if (skipped)
-                toast.error(
-                  `${skipped} file${skipped === 1 ? "" : "s"} could not be added. Check the file type, size, or your Editor access.`,
-                );
-            }}
-          />
-        )}
-        {request?.mode === "record" && (
-          <MemoryUploadForm
-            recording
-            familyId={familyId}
-            people={data.people}
-            albums={data.albums}
-            onSaved={saved(
-              "The voice story is saved in your oral history vault.",
-              "media",
-              "histories",
-            )}
-          />
-        )}
-        {request?.mode === "new-family" && (
-          <NewFamilyForm profileName={profile?.display_name ?? ""} onCreated={onFamilyCreated} />
-        )}
+        <WhoIsWho people={data.people} parentLinks={data.parentLinks}>
+          {request?.mode === "import-tree" && permissionsFor(data.role).canEdit && (
+            <TreeImportDialog
+              familyId={familyId}
+              familyName={data.family.surname}
+              people={data.people}
+              parentLinks={data.parentLinks}
+              canReplace={permissionsFor(data.role).canDelete}
+              replacementBlockers={findReplacementBlockers(data)}
+              onSaved={() => refresh("people", "parentLinks", "unions")}
+              onClose={onClose}
+            />
+          )}
+          {request?.mode === "person" && (
+            <PersonForm
+              key={request.person?.id ?? "new-person"}
+              familyId={familyId}
+              {...(request.person ? { person: request.person } : {})}
+              people={data.people}
+              familyCountry={data.family.country_code}
+              clans={data.clans}
+              onSaved={saved("Family member saved.", "people", "clans")}
+            />
+          )}
+          {request?.mode === "relative" && (
+            <AddRelative
+              key={request.from.id}
+              data={data}
+              from={request.from}
+              {...(request.unionId ? { unionId: request.unionId } : {})}
+              onPersonAdded={() => refresh("people", "clans")}
+              onConnected={saved("Family connection saved.", "parentLinks", "unions")}
+            />
+          )}
+          {request?.mode === "relationship" && (
+            <RelationshipForm
+              key={request.link?.id ?? request.from ?? "new-connection"}
+              familyId={familyId}
+              {...(request.link ? { relationship: request.link } : {})}
+              relationships={data.relationships}
+              unions={data.unions}
+              {...(request.from ? { initialFirst: request.from } : {})}
+              people={data.people}
+              onSaved={saved("Family connection saved.", "parentLinks", "unions")}
+            />
+          )}
+          {request?.mode === "clan" && (
+            <ClanForm
+              key={request.clan?.id ?? "new-clan"}
+              familyId={familyId}
+              {...(request.clan ? { clan: request.clan } : {})}
+              onSaved={saved("Clan identity saved.", "clans", "people")}
+            />
+          )}
+          {request?.mode === "praise" && (
+            <PraiseForm
+              key={request.praise?.id ?? "new-praise"}
+              familyId={familyId}
+              {...(request.praise ? { praise: request.praise } : {})}
+              data={data}
+              onSaved={saved(
+                request.praise
+                  ? "Your changes to these words are saved."
+                  : "These words are now part of your family story.",
+                "poetry",
+                "media",
+              )}
+            />
+          )}
+          {request?.mode === "history" && (
+            <OralHistoryForm
+              key={request.history.id}
+              history={request.history}
+              people={data.people}
+              onSaved={saved("The recording's details are saved.", "histories")}
+            />
+          )}
+          {request?.mode === "timeline" && (
+            <TimelineForm
+              familyId={familyId}
+              people={data.people}
+              onSaved={saved("Added to your family timeline.", "events")}
+            />
+          )}
+          {request?.mode === "album" && (
+            <AlbumForm
+              familyId={familyId}
+              userId={userId}
+              onSaved={saved("Your family album is ready.", "albums")}
+            />
+          )}
+          {request?.mode === "invite" && (
+            <InviteForm familyId={familyId} userId={userId} onCreated={shareInvite} />
+          )}
+          {request?.mode === "story" && (
+            <StoryForm
+              familyId={familyId}
+              onSaved={saved("Your family's story has been saved.", "stories")}
+            />
+          )}
+          {request?.mode === "edit-story" && (
+            <EditStoryForm
+              key={request.story.id}
+              story={request.story}
+              onSaved={saved("Your story changes are saved.", "stories")}
+            />
+          )}
+          {request?.mode === "profile" && profile && (
+            <ProfileForm
+              profile={profile}
+              onSaved={() => {
+                onProfileSaved();
+                saved("Your profile has been saved.", "collaborators")();
+              }}
+            />
+          )}
+          {request?.mode === "upload" && (
+            <MemoryUploadForm
+              familyId={familyId}
+              people={data.people}
+              albums={data.albums}
+              files={request.files}
+              onSaved={({ added, skipped }) => {
+                onClose();
+                refresh("media", "histories");
+                if (added)
+                  toast.success(
+                    `${added} ${added === 1 ? "memory" : "memories"} added to your family space.`,
+                  );
+                if (skipped)
+                  toast.error(
+                    `${skipped} file${skipped === 1 ? "" : "s"} could not be added. Check the file type, size, or your Editor access.`,
+                  );
+              }}
+            />
+          )}
+          {request?.mode === "record" && (
+            <MemoryUploadForm
+              recording
+              familyId={familyId}
+              people={data.people}
+              albums={data.albums}
+              onSaved={saved(
+                "The voice story is saved in your oral history vault.",
+                "media",
+                "histories",
+              )}
+            />
+          )}
+          {request?.mode === "new-family" && (
+            <NewFamilyForm profileName={profile?.display_name ?? ""} onCreated={onFamilyCreated} />
+          )}
+        </WhoIsWho>
       </DialogContent>
     </Dialog>
   );

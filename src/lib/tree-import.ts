@@ -345,6 +345,7 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
     return [draft];
   });
   warnings.push(...omittedDetails(root));
+  separateSharedIds(persons, warnings);
   const peopleNodes = new Map(records.map((node) => [node.xref, node]));
   const peopleByRef = new Map(persons.map((draft) => [draft.ref, draft]));
   if (persons.some((draft) => !draft.gedcom_uid))
@@ -573,6 +574,19 @@ const splitPartners = (value: string) =>
     .map((item) => item.trim())
     .filter(Boolean);
 
+/** The given parent links that lie on a circle once every parent link is followed. */
+function circularParents(links: ImportRelationship[], among: Set<ImportRelationship>) {
+  const children = new Map<string, string[]>();
+  for (const link of links)
+    if (link.relationship_type === "parent")
+      children.set(link.from, [...(children.get(link.from) ?? []), link.to]);
+  return [...among].filter((link) => {
+    const below = new Set([link.to]);
+    for (const ref of below) for (const next of children.get(ref) ?? []) below.add(next);
+    return below.has(link.from);
+  });
+}
+
 /** One mapping for Excel and CSV; local row ids never become cross-file identifiers. */
 export function parseSpreadsheetRows(
   input: SpreadsheetCell[][],
@@ -653,6 +667,7 @@ export function parseSpreadsheetRows(
   });
   if (new Set(persons.map((draft) => draft.ref)).size !== persons.length)
     throw new Error("Each imported person needs a unique reference.");
+  separateSharedIds(persons, warnings);
   const byRef = new Map(persons.map((draft) => [draft.ref, draft]));
   const byName = new Map<string, ImportPerson[]>();
   for (const draft of persons) {
@@ -669,7 +684,18 @@ export function parseSpreadsheetRows(
     if (!value) return undefined;
     const exact = byRef.get(value);
     if (exact) return exact;
-    const candidates = idsOnly ? [] : (byName.get(normaliseName(value)) ?? []);
+    // A relative with the owner's own name, or a parent born no earlier than the child, is a
+    // namesake rather than the person meant.
+    const candidates = idsOnly
+      ? []
+      : (byName.get(normaliseName(value)) ?? []).filter(
+          (candidate) =>
+            candidate !== owner &&
+            (kind === "spouse" ||
+              candidate.birth_year === null ||
+              owner.birth_year === null ||
+              candidate.birth_year < owner.birth_year),
+        );
     if (candidates.length === 1) return candidates[0];
     if (candidates.length > 1) {
       warnings.push(
@@ -692,24 +718,28 @@ export function parseSpreadsheetRows(
     draft.biography = "Placeholder relative named in the spreadsheet; details need family review.";
     persons.push(draft);
     byRef.set(ref, draft);
-    byName.set(normaliseName(value), [draft]);
+    byName.set(normaliseName(value), [...(byName.get(normaliseName(value)) ?? []), draft]);
     warnings.push(
       `Auto-created placeholder relative “${value}” from a named ${kind}. Please check their details and permission.`,
     );
     return draft;
   };
+  const namedParents = new Set<ImportRelationship>();
   for (const [index, row] of records.entries()) {
     const draft = persons[index];
     if (!draft) continue;
     for (const kind of ["father", "mother"] as const) {
       const legacy = !read(row, kind) && !!read(row, `${kind}_ref`);
-      const parent = resolve(read(row, kind) || read(row, `${kind}_ref`), draft, kind, legacy);
+      const written = read(row, kind) || read(row, `${kind}_ref`);
+      const byId = byRef.has(written);
+      const parent = resolve(written, draft, kind, legacy);
       if (parent) {
         const link = relationship(parent.ref, draft.ref, "parent");
         link.relationship_subtype = parentType(
           read(row, "parent_type") || read(row, "parentage_type"),
         );
         relationships.push(link);
+        if (!byId) namedParents.add(link);
       }
     }
     const legacy = !read(row, "spouse") && !!read(row, "spouse_ref");
@@ -752,6 +782,15 @@ export function parseSpreadsheetRows(
       relationships.push(link);
     }
   }
+  // When names alone make a circle, one of them means a different relative, and which is a guess.
+  const guessed = circularParents(relationships, namedParents);
+  for (const link of guessed) {
+    relationships.splice(relationships.indexOf(link), 1);
+    const [parent, child] = [byRef.get(link.from)?.full_name, byRef.get(link.to)?.full_name];
+    warnings.push(
+      `${child}: the parent name “${parent}” would create circular ancestry, because ${parent} is also recorded below ${child}. They may be two relatives with one name. Use row_id; no link was created.`,
+    );
+  }
   // An explicit partnership can supply the parents' union without inventing another partnership.
   for (const row of records) {
     const childRef = read(row, "row_id") || read(row, "ref");
@@ -789,20 +828,41 @@ export function parseCsv(
   return parseSpreadsheetRows(csvRows(text), { ...options, namespace });
 }
 
+/** An identifier two people share identifies neither, and would save both as one relative. */
+function separateSharedIds(persons: ImportPerson[], warnings: string[]) {
+  const byUid = new Map<string, ImportPerson[]>();
+  for (const draft of persons)
+    if (draft.gedcom_uid)
+      byUid.set(draft.gedcom_uid, [...(byUid.get(draft.gedcom_uid) ?? []), draft]);
+  for (const sharing of byUid.values()) {
+    if (sharing.length < 2) continue;
+    for (const draft of sharing) draft.gedcom_uid = null;
+    warnings.push(
+      `${sharing.map((draft) => draft.full_name).join(" and ")} share one import identifier in this file, so it was left out to keep them as separate relatives.`,
+    );
+  }
+}
+
 function cleanImport(result: TreeImport): TreeImport {
   const refs = new Set(result.persons.map((draft) => draft.ref));
   if (refs.size !== result.persons.length)
     throw new Error("Each imported person needs a unique reference.");
+  const names = new Map(result.persons.map((draft) => [draft.ref, draft.full_name]));
+  const nameOf = (ref: string) => names.get(ref) ?? `someone missing from the file (${ref})`;
+  const linkName = (link: ImportRelationship) =>
+    link.relationship_type === "parent"
+      ? `${nameOf(link.from)} as a parent of ${nameOf(link.to)}`
+      : `the partnership of ${nameOf(link.from)} and ${nameOf(link.to)}`;
   const adjacency = new Map<string, string[]>(),
     seen = new Set<string>();
   const clean: ImportRelationship[] = [];
   for (const link of result.relationships) {
     if (!refs.has(link.from) || !refs.has(link.to)) {
-      result.warnings.push(`Skipped ${link.from} → ${link.to}: a person is missing from the file.`);
+      result.warnings.push(`Skipped ${linkName(link)}: a person is missing from the file.`);
       continue;
     }
     if (link.from === link.to) {
-      result.warnings.push(`Skipped a self-link for ${link.from}.`);
+      result.warnings.push(`Skipped a self-link for ${nameOf(link.from)}.`);
       continue;
     }
     const key =
@@ -821,7 +881,7 @@ function cleanImport(result: TreeImport): TreeImport {
       }
       if (visited.has(link.from)) {
         result.warnings.push(
-          `Skipped ${link.from} → ${link.to}: it would create circular ancestry.`,
+          `Skipped ${linkName(link)}: it would create circular ancestry, because ${nameOf(link.to)} is already an ancestor of ${nameOf(link.from)} in this file. Please check these relatives.`,
         );
         continue;
       }

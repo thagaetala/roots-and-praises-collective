@@ -1424,6 +1424,48 @@ describe("family record rules in the database", () => {
       expect(await count("persons WHERE family_id=$1", [id])).toBe(0);
       expect(await count("audit_logs WHERE family_id=$1", [id])).toBe(before);
     });
+    it("refuses to save two people from the file as one relative, naming them", async () => {
+      const id = await space();
+      await run(id, [{ ref: "piet", gedcom_uid: "piet", full_name: "Piet" }], []);
+      const { rows } = await db.query<{ id: string }>("SELECT id FROM persons WHERE family_id=$1", [
+        id,
+      ]);
+      const existing_person_id = rows[0]?.id;
+      await expect(
+        run(
+          id,
+          [
+            { ref: "a", full_name: "Piet Motsake", existing_person_id },
+            { ref: "b", full_name: "Motsake", existing_person_id },
+          ],
+          [],
+        ),
+      ).rejects.toThrow("Piet Motsake and Motsake are linked to the same relative");
+      expect(await count("persons WHERE family_id=$1", [id])).toBe(1);
+    });
+    it("names a circular pair to collaborators only", async () => {
+      const id = await space();
+      await expect(
+        run(id, incoming(), [
+          { from: "p", to: "c", relationship_type: "parent" },
+          { from: "c", to: "p", relationship_type: "parent" },
+        ]),
+      ).rejects.toThrow("Parent is already an ancestor of Child");
+      await run(id);
+      const { rows } = await db.query<{ p: string; c: string }>(
+        "SELECT parent_person_id p, child_person_id c FROM parent_child_links WHERE family_id=$1 LIMIT 1",
+        [id],
+      );
+      await signInAs(outsider);
+      const refused = await db
+        .query(
+          "INSERT INTO parent_child_links(family_id,parent_person_id,child_person_id) VALUES($1,$2,$3)",
+          [id, rows[0]?.c, rows[0]?.p],
+        )
+        .then(() => "", String);
+      expect(refused).not.toBe("");
+      expect(refused).not.toMatch(/Parent|Mother|Child/);
+    });
     it("restores the old tree when a replacement fails after deletion", async () => {
       const id = await space();
       await run(id, [{ ref: "old", gedcom_uid: "old", full_name: "Old Tree" }], []);

@@ -218,6 +218,13 @@
       "when": 1798289057099,
       "tag": "0030_reuse_saved_partnerships_on_import",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798290682730,
+      "tag": "0031_refuse_shared_matches_and_name_circular_links",
+      "breakpoints": true
     }
   ]
 }

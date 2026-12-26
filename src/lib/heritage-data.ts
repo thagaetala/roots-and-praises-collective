@@ -669,6 +669,52 @@ export function similarPeopleFinder<T extends NamedPerson>(people: T[]) {
 export const findSimilarPeople = <T extends NamedPerson>(added: NamedPerson, people: T[]): T[] =>
   similarPeopleFinder(people)(added);
 
+/**
+ * How someone is related, for relatives their name and birth year do not identify: names often
+ * repeat between grandparents, cousins and grandchildren.
+ */
+export function relationHints(
+  people: Pick<Person, "id" | "full_name" | "birth_year">[],
+  parentLinks: ParentLink[],
+): Map<string, string> {
+  const nameKey = (name: string) => foldText(name.trim()).replace(/\s+/g, " ");
+  const nameOf = new Map(people.map((person) => [person.id, person.full_name]));
+  const timesUsed = new Map<string, number>();
+  for (const { full_name } of people)
+    timesUsed.set(nameKey(full_name), (timesUsed.get(nameKey(full_name)) ?? 0) + 1);
+  const parents = new Map<string, string[]>(),
+    children = new Map<string, string[]>();
+  for (const { parent_person_id: parent, child_person_id: child } of parentLinks) {
+    const [parentName, childName] = [nameOf.get(parent), nameOf.get(child)];
+    if (!parentName || !childName) continue;
+    parents.set(child, [...(parents.get(child) ?? []), parentName]);
+    children.set(parent, [...(children.get(parent) ?? []), childName]);
+  }
+  const hints = new Map<string, string>();
+  for (const { id, full_name, birth_year } of people) {
+    if (birth_year != null && timesUsed.get(nameKey(full_name)) === 1) continue;
+    const [above, below] = [parents.get(id), children.get(id)];
+    if (above) hints.set(id, `child of ${above.slice(0, 2).join(" and ")}`);
+    else if (below) hints.set(id, `parent of ${below.slice(0, 2).join(" and ")}`);
+  }
+  return hints;
+}
+
+/** One line for a list of people to choose from: the name, birth year and any relation hint. */
+export function describeChoice(
+  person: Pick<Person, "full_name"> & Partial<Pick<Person, "birth_year" | "birth_precision_code">>,
+  hint = "",
+) {
+  const precision = person.birth_precision_code ?? "year";
+  const born = formatHeritageDate({
+    year: person.birth_year ?? null,
+    month: null,
+    day: null,
+    precision: precision === "circa" || precision === "decade" ? precision : "year",
+  });
+  return [person.full_name, born && `born ${born}`, hint].filter(Boolean).join(" · ");
+}
+
 /** The line shown for a person's life: both dates, only a birth, only a death, or nothing. */
 export function describeLifeDates(person: LifeDates) {
   const born = formatHeritageDate(birthOf(person));

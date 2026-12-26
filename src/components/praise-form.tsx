@@ -9,13 +9,14 @@ import {
   SubmitButton,
 } from "@/components/form-fields";
 import { RecitationField, type Recitation } from "@/components/recitation-field";
+import { useWhoIsWho } from "@/components/who-is-who";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
 import { noLookups, useHeritageLookups } from "@/hooks/use-heritage-lookups";
 import { useVoiceRecorder } from "@/hooks/use-voice-recorder";
 import { supabase } from "@/integrations/supabase/client";
-import { clanLabel, languageTag } from "@/lib/heritage-data";
+import { clanLabel, describeChoice, languageTag } from "@/lib/heritage-data";
 import { originalFile, storedType, uploadAndSave } from "@/lib/heritage-files";
 
 export type Praise = FamilyWorkspace["poetry"][number];
@@ -64,6 +65,7 @@ export function PraiseForm({
     setError("");
   });
   const { data: lookups = noLookups } = useHeritageLookups();
+  const hints = useWhoIsWho();
   const [error, setError] = useState("");
 
   const mutation = useMutation({
@@ -219,7 +221,7 @@ export function PraiseForm({
             <option value="">Choose a relative</option>
             {data.people.map((person) => (
               <option key={person.id} value={person.id}>
-                {person.full_name}
+                {describeChoice(person, hints.get(person.id))}
               </option>
             ))}
           </select>

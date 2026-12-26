@@ -22,6 +22,7 @@ import {
   bestConnected,
   buildFamilyGraph,
   describeLifeDates,
+  relationHints,
   findByName,
   generationLevelsOf,
   spellingFound,
@@ -69,6 +70,7 @@ export function TreeSection({
     () => generationLevelsOf(people, parentLinks, unions),
     [people, parentLinks, unions],
   );
+  const hints = useMemo(() => relationHints(people, parentLinks), [people, parentLinks]);
   const generations = Math.max(0, ...levels.values()) + (people.length ? 1 : 0);
   const search = (personSearch ?? "").trim();
   const found = findByName(people, search);
@@ -175,7 +177,9 @@ export function TreeSection({
                 onClick={() => onTreeChange({ focus: person.id })}
               >
                 <span className="font-semibold">{person.full_name}</span>
-                <span className="text-sm font-normal">{describeLifeDates(person)}</span>
+                <span className="text-sm font-normal">
+                  {[describeLifeDates(person), hints.get(person.id)].filter(Boolean).join(" · ")}
+                </span>
                 {spellingFound(person, search) && (
                   <span className="text-sm font-normal">
                     Clan surname also written {spellingFound(person, search)}

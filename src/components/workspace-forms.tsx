@@ -16,6 +16,7 @@ import {
 } from "@/components/identity-fields";
 import { noHistoryDetails, OralHistoryFields } from "@/components/oral-history-form";
 import { PeoplePicker } from "@/components/people-picker";
+import { useWhoIsWho } from "@/components/who-is-who";
 import { PhotoSavings } from "@/components/photo-savings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,6 +52,7 @@ import {
   noDate,
   readDateDraft,
   toDateDraft,
+  describeChoice,
   wouldCreateAncestryCycle,
   type Clan,
   type DateChoice,
@@ -237,12 +239,18 @@ type MinorAnswer = "auto" | "minor" | "adult";
 
 /** Names someone in the family who may be the person being added. Nothing is ever merged. */
 function SimilarPeople({ people }: { people: Person[] }) {
+  const hints = useWhoIsWho();
   return (
     <ul className="mt-2 space-y-1">
       {people.slice(0, 3).map((person) => (
         <li key={person.id}>
           <span className="font-semibold">{person.full_name}</span>
-          {[describeLifeDates(person), clanNamesOf(person), person.birth_place]
+          {[
+            describeLifeDates(person),
+            hints.get(person.id),
+            clanNamesOf(person),
+            person.birth_place,
+          ]
             .filter(Boolean)
             .map((detail) => ` · ${detail}`)
             .join("")}
@@ -540,7 +548,7 @@ export function PersonForm({
 /** Ties the two people chosen above to whichever connection form is showing. */
 const CONNECTION_FORM = "connection-form";
 
-type NamedPerson = Pick<Person, "id" | "full_name">;
+type NamedPerson = Pick<Person, "id" | "full_name"> & Partial<Person>;
 export type ConnectionKind = "parent" | "child" | "spouse";
 type Evidence = { certainty: string; notes: string };
 type ConnectionFormProps = {
@@ -591,6 +599,7 @@ export function RelationshipForm({
   unions?: FamilyUnion[];
   onSaved: () => void;
 }) {
+  const hints = useWhoIsWho();
   const [first, setFirst] = useState(existing?.person_id ?? initialFirst ?? "");
   const [second, setSecond] = useState(existing?.related_person_id ?? initialSecond ?? "");
   const [relationship, setRelationship] = useState<string>(
@@ -630,7 +639,7 @@ export function RelationshipForm({
         <option value="">Choose a person</option>
         {people.map((person) => (
           <option key={person.id} value={person.id}>
-            {person.full_name}
+            {describeChoice(person, hints.get(person.id))}
           </option>
         ))}
       </select>
@@ -746,10 +755,13 @@ function ParentLinkForm({
     mutationFn: async () => {
       if (!first || !second || first === second)
         throw new Error("Choose two different family members.");
-      if (wouldCreateAncestryCycle(parentId, childId, relationships, existing?.id))
+      if (wouldCreateAncestryCycle(parentId, childId, relationships, existing?.id)) {
+        const nameOf = (id: string) =>
+          people.find((person) => person.id === id)?.full_name ?? "That relative";
         throw new Error(
-          "This connection would create circular ancestry. A person cannot be their own ancestor.",
+          `${nameOf(childId)} is already a parent, grandparent or older ancestor of ${nameOf(parentId)}, so saving this would make them their own ancestor. Names often repeat in a family: check that you chose the right person.`,
         );
+      }
       const draft = {
         family_id: familyId,
         union_id: unionId || null,

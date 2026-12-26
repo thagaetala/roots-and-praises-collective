@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FormError, controlClass } from "@/components/form-fields";
+import { useWhoIsWho } from "@/components/who-is-who";
 import { supabase } from "@/integrations/supabase/client";
 import {
   findCircularMatches,
@@ -46,6 +47,7 @@ export function TreeImportDialog({
   onClose: () => void;
 }) {
   const [step, setStep] = useState(1);
+  const hints = useWhoIsWho();
   const [preview, setPreview] = useState<TreeImport | null>(null);
   const [matches, setMatches] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState("");
@@ -428,6 +430,7 @@ export function TreeImportDialog({
                           <option key={person.id} value={person.id} disabled={!!taken}>
                             Link to existing: {person.full_name} ·{" "}
                             {person.birth_year ?? "year unknown"}
+                            {hints.has(person.id) && ` · ${hints.get(person.id)}`}
                             {taken && ` (already linked to ${nameOf(taken)})`}
                           </option>
                         );

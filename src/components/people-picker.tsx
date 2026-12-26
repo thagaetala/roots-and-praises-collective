@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { useWhoIsWho } from "@/components/who-is-who";
 import { describeLifeDates, findByName, pickPeople, type Person } from "@/lib/heritage-data";
 
 // Enough to scroll through; past this, typing part of a name is quicker.
@@ -23,6 +24,7 @@ export function PeoplePicker({
   onChange: (personIds: string[]) => void;
 }) {
   const [search, setSearch] = useState("");
+  const hints = useWhoIsWho();
   const byName = useMemo(
     () => [...people].sort((first, second) => first.full_name.localeCompare(second.full_name)),
     [people],
@@ -80,7 +82,9 @@ export function PeoplePicker({
             </div>
             <ul className="max-h-60 overflow-y-auto overscroll-contain">
               {found.slice(0, MOST_SHOWN).map((person) => {
-                const dates = describeLifeDates(person);
+                const details = [describeLifeDates(person), hints.get(person.id)]
+                  .filter(Boolean)
+                  .join(" · ");
                 return (
                   <li key={person.id} className="border-b border-border last:border-0">
                     <label className="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-secondary/50">
@@ -96,8 +100,8 @@ export function PeoplePicker({
                       />
                       <span className="min-w-0 wrap-anywhere">
                         {person.full_name}
-                        {dates && (
-                          <span className="block text-xs text-muted-foreground">{dates}</span>
+                        {details && (
+                          <span className="block text-xs text-muted-foreground">{details}</span>
                         )}
                       </span>
                     </label>

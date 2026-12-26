@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WhoIsWho } from "@/components/who-is-who";
 import { RelationshipForm } from "@/components/workspace-forms";
 import type { FamilyLink, FamilyUnion, Person } from "@/lib/heritage-data";
 
@@ -132,6 +133,53 @@ describe("genealogy forms", () => {
       "save_union",
       expect.objectContaining({ p_certainty: "disputed", p_notes: "From aunt" }),
     );
+  });
+  it("names both relatives when a link would make someone their own ancestor", async () => {
+    const saved = show([
+      { id: "a", person_id: "child", related_person_id: "other", relationship_type: "parent" },
+      { id: "b", person_id: "other", related_person_id: "parent", relationship_type: "parent" },
+    ] as FamilyLink[]);
+    fireEvent.click(screen.getByRole("button", { name: "Save family connection" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "child is already a parent, grandparent or older ancestor of parent",
+    );
+    expect(backend.insert).not.toHaveBeenCalled();
+    expect(saved).not.toHaveBeenCalled();
+  });
+  it("tells apart relatives who share a name when choosing whom to connect", () => {
+    const relatives = [
+      { id: "old", full_name: "Motsake Thobejane", birth_year: null },
+      { id: "cousin", full_name: "Motsake Thobejane", birth_year: null },
+      { id: "piet", full_name: "Piet Thobejane", birth_year: 1940 },
+      { id: "uncle", full_name: "Klaas Thobejane", birth_year: null },
+    ] as Person[];
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <WhoIsWho
+          people={relatives}
+          parentLinks={[
+            { parent_person_id: "old", child_person_id: "piet" },
+            { parent_person_id: "uncle", child_person_id: "cousin" },
+          ]}
+        >
+          <RelationshipForm
+            familyId="family"
+            people={relatives}
+            relationships={[]}
+            onSaved={vi.fn()}
+          />
+        </WhoIsWho>
+      </QueryClientProvider>,
+    );
+    const names = [...screen.getByLabelText("First family member").querySelectorAll("option")].map(
+      (option) => option.textContent,
+    );
+    expect(names.slice(1)).toEqual([
+      "Motsake Thobejane · parent of Piet Thobejane",
+      "Motsake Thobejane · child of Klaas Thobejane",
+      "Piet Thobejane · born 1940",
+      "Klaas Thobejane · parent of Motsake Thobejane",
+    ]);
   });
   it("shows the ancestry trigger's message instead of hiding it", async () => {
     backend.insert.mockResolvedValue({

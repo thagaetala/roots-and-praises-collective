@@ -7,12 +7,13 @@ import {
   FormError,
   SubmitButton,
 } from "@/components/form-fields";
+import { useWhoIsWho } from "@/components/who-is-who";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
 import { noLookups, useHeritageLookups } from "@/hooks/use-heritage-lookups";
 import { supabase } from "@/integrations/supabase/client";
-import { languageTag, type Person } from "@/lib/heritage-data";
+import { describeChoice, languageTag, type Person } from "@/lib/heritage-data";
 
 export type OralHistory = FamilyWorkspace["histories"][number];
 
@@ -42,10 +43,11 @@ export function OralHistoryFields({
   id: string;
   details: HistoryDetails;
   onChange: (details: HistoryDetails) => void;
-  people: Pick<Person, "id" | "full_name">[];
+  people: (Pick<Person, "id" | "full_name"> & Partial<Person>)[];
   recordings?: number;
 }) {
   const { data: lookups = noLookups } = useHeritageLookups();
+  const hints = useWhoIsWho();
   /** Ties one box or list to its detail. */
   const detail = (key: keyof HistoryDetails) => ({
     value: details[key],
@@ -74,7 +76,7 @@ export function OralHistoryFields({
           <option value="">Not sure or not in the family tree</option>
           {people.map((person) => (
             <option key={person.id} value={person.id}>
-              {person.full_name}
+              {describeChoice(person, hints.get(person.id))}
             </option>
           ))}
         </select>
@@ -135,7 +137,7 @@ export function OralHistoryForm({
   onSaved,
 }: {
   history: OralHistory;
-  people: Pick<Person, "id" | "full_name">[];
+  people: (Pick<Person, "id" | "full_name"> & Partial<Person>)[];
   onSaved: () => void;
 }) {
   const [details, setDetails] = useState<HistoryDetails>({
