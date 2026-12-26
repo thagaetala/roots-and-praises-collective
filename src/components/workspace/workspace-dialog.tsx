@@ -26,7 +26,7 @@ import {
   type FamilyWorkspace,
   type Profile,
 } from "@/hooks/use-family-workspace";
-import type { FamilyLink, Person } from "@/lib/heritage-data";
+import type { Clan, FamilyLink, Person } from "@/lib/heritage-data";
 
 /** The form to open, with the record it starts from. */
 export type DialogRequest =
@@ -34,7 +34,7 @@ export type DialogRequest =
   /** Someone new or already on the tree, connected to `from`; `unionId` is offered for a child. */
   | { mode: "relative"; from: Person; unionId?: string }
   | { mode: "relationship"; link?: FamilyLink; from?: string }
-  | { mode: "clan"; clan?: FamilyWorkspace["clans"][number] }
+  | { mode: "clan"; clan?: Clan }
   | { mode: "upload"; files: File[] }
   | { mode: "praise" | "timeline" | "album" | "invite" | "story" | "profile" | "new-family" };
 
@@ -104,7 +104,7 @@ export function WorkspaceDialog({
             {...(request.person ? { person: request.person } : {})}
             people={data.people}
             familyCountry={data.family.country_code}
-            clanNames={data.clans.map((clan) => clan.clan_name)}
+            clans={data.clans}
             onSaved={saved("Family member saved.", "people", "clans")}
           />
         )}
@@ -132,6 +132,7 @@ export function WorkspaceDialog({
         )}
         {request?.mode === "clan" && (
           <ClanForm
+            key={request.clan?.id ?? "new-clan"}
             familyId={familyId}
             {...(request.clan ? { clan: request.clan } : {})}
             onSaved={saved("Clan identity saved.", "clans", "people")}
@@ -245,7 +246,7 @@ function dialogDescription(mode: DialogRequest["mode"] | undefined) {
     case "relationship":
       return "Choose two people and describe how they are connected.";
     case "clan":
-      return "Use the name and description your family recognizes.";
+      return "Use the names and spellings your family recognises. Only the clan name is needed.";
     case "praise":
       return "Keep these words in the form and language your relatives use.";
     case "timeline":

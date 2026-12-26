@@ -35,7 +35,9 @@ const people = Object.entries(names).map(([id, full_name]) => ({
   birth_year: null,
   death_year: null,
   is_living: true,
-})) as Person[];
+  clans: [],
+  cultures: [],
+})) as unknown as Person[];
 const saved = { family_id: "family", created_at: "", updated_at: "" };
 const parentLinks = [
   {

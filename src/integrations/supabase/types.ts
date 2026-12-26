@@ -1949,6 +1949,15 @@ export type Database = {
         }
         Returns: string
       }
+      save_clan: {
+        Args: {
+          p_clan: Json
+          p_clan_id?: string
+          p_family_id: string
+          p_surname_variants?: string[]
+        }
+        Returns: string
+      }
       save_memory: {
         Args: {
           p_album_id?: string
@@ -1975,8 +1984,10 @@ export type Database = {
         Args: {
           p_clan_affiliation_type?: string
           p_clan_name?: string
+          p_clans?: Json
           p_cultural_label?: string
           p_cultural_language?: string
+          p_cultures?: Json
           p_family_id: string
           p_person: Json
           p_person_id?: string
@@ -2014,6 +2025,15 @@ export type Database = {
           p_union_type?: string
         }
         Returns: string
+      }
+      set_all_person_affiliations: {
+        Args: {
+          p_clans: Json
+          p_cultures: Json
+          p_family_id: string
+          p_person_id: string
+        }
+        Returns: undefined
       }
       set_person_affiliations: {
         Args: {

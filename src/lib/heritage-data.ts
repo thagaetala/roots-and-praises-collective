@@ -9,6 +9,7 @@ type FamilySearch = {
   invite?: string | undefined;
   treeView?: string | undefined;
   focus?: string | undefined;
+  clanSearch?: string | undefined;
 };
 
 export function changeFamilySearch(previous: FamilySearch, family: string, section?: string) {
@@ -17,6 +18,7 @@ export function changeFamilySearch(previous: FamilySearch, family: string, secti
     personSearch: _personSearch,
     person: _person,
     focus: _focus,
+    clanSearch: _clanSearch,
     ...rest
   } = previous;
   return { ...rest, family, ...(section ? { section } : {}) };
@@ -95,12 +97,74 @@ export function memoriesOf<
   };
 }
 
-/** A person together with the clan and cultural group their record shows first. */
-export type Person = Tables["persons"]["Row"] & {
-  clan_name: string;
-  clan_affiliation_type: string | null;
-  cultural_label: string;
-};
+/** One of the family's clans, with every way its surname has been written. */
+export type Clan = Tables["clan_profiles"]["Row"] & { surname_variants: string[] };
+
+/** A clan someone belongs to, and through which side when that is known. */
+export type PersonClan = Pick<
+  Tables["person_clan_affiliations"]["Row"],
+  "clan_profile_id" | "affiliation_type_code"
+> &
+  Pick<Clan, "clan_name" | "clan_branch" | "totem" | "surname_variants">;
+
+/** One cultural identity in the family's own words. */
+export type PersonCulture = Pick<
+  Tables["person_cultural_affiliations"]["Row"],
+  "affiliation_label" | "language_code"
+>;
+
+/** A person together with every clan and cultural identity they have, in the order added. */
+export type Person = Omit<
+  Tables["persons"]["Row"],
+  "clan_name" | "clan_description" | "ethnic_group"
+> & { clans: PersonClan[]; cultures: PersonCulture[] };
+
+/** A clan's name, with its branch to tell apart two that share it. */
+export const clanLabel = (clan: Pick<Clan, "clan_name" | "clan_branch">) =>
+  clan.clan_branch ? `${clan.clan_name} (${clan.clan_branch})` : clan.clan_name;
+
+/** The names of all of someone's clans on one line, each once. */
+export const clanNamesOf = (person: Pick<Person, "clans">) =>
+  [...new Set(person.clans.map((clan) => clan.clan_name))].join(" · ");
+
+/** Lower case without accents, so a search finds a name however it is typed. */
+export const foldText = (text: string) =>
+  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+const tidyText = (text: string) => text.trim().replace(/\s+/g, " ");
+
+/** Adds each spelling typed, separated by commas, unless the clan already has it. */
+export function addSurnameVariants(variants: string[], typed: string) {
+  const result = [...variants];
+  for (const spelling of typed.split(/[,;\n]/).map(tidyText))
+    if (spelling && !result.some((other) => other.toLowerCase() === spelling.toLowerCase()))
+      result.push(spelling);
+  return result;
+}
+
+/** Adds a cultural identity unless the person already has it. */
+export function addCulture(cultures: PersonCulture[], added: PersonCulture): PersonCulture[] {
+  const label = tidyText(added.affiliation_label);
+  return !label ||
+    cultures.some((other) => other.affiliation_label.toLowerCase() === label.toLowerCase())
+    ? cultures
+    : [...cultures, { ...added, affiliation_label: label }];
+}
+
+/** The clans whose name, branch, totem, place or any surname spelling contains what was typed. */
+export function findClans(clans: Clan[], search: string): Clan[] {
+  const wanted = foldText(search.trim());
+  return clans.filter((clan) =>
+    [
+      clan.clan_name,
+      clan.clan_branch,
+      clan.totem,
+      clan.ancestral_village,
+      clan.province,
+      ...clan.surname_variants,
+    ].some((text) => foldText(text).includes(wanted)),
+  );
+}
 
 export const birthOf = (person: LifeDates): HeritageDate => ({
   year: person.birth_year,
@@ -521,12 +585,7 @@ export function isMinor(birth: HeritageDate, ageOfMajority: number, today = new 
 
 type NamedPerson = Pick<Tables["persons"]["Row"], "full_name" | "surname">;
 
-const wordsOf = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu) ?? [];
+const wordsOf = (text: string) => foldText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** The three-letter pieces the database's name search also compares. */
 const trigramsOf = (words: string[]) =>
@@ -1264,10 +1323,27 @@ export function arrangeFamilyTree<U extends TreeUnion>(
   return { levels, positions, junctions, lines, graph };
 }
 
-/** Everyone whose name contains what was typed, however it is capitalised. */
-export function findByName<T extends { full_name: string }>(people: T[], search: string): T[] {
-  const wanted = search.trim().toLowerCase();
-  return wanted ? people.filter((person) => person.full_name.toLowerCase().includes(wanted)) : [];
+type Searched = { full_name: string; clans?: Pick<PersonClan, "surname_variants">[] };
+
+/** The spelling of a clan's surname that a search found someone by, when their name didn't match. */
+export function spellingFound(person: Searched, search: string) {
+  const wanted = foldText(search.trim());
+  if (!wanted || foldText(person.full_name).includes(wanted)) return undefined;
+  return person.clans
+    ?.flatMap((clan) => clan.surname_variants)
+    .find((spelling) => foldText(spelling).includes(wanted));
+}
+
+/** Everyone whose name, or a surname spelling of whose clan, contains what was typed. */
+export function findByName<T extends Searched>(people: T[], search: string): T[] {
+  const wanted = foldText(search.trim());
+  return wanted
+    ? people.filter(
+        (person) =>
+          foldText(person.full_name).includes(wanted) ||
+          spellingFound(person, search) !== undefined,
+      )
+    : [];
 }
 
 /** Whom the Focus view opens on when nobody was chosen: the person with the most close family. */

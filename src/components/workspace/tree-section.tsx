@@ -23,6 +23,7 @@ import {
   describeLifeDates,
   findByName,
   generationLevelsOf,
+  spellingFound,
   treeViewFor,
   type Person,
 } from "@/lib/heritage-data";
@@ -160,6 +161,11 @@ export function TreeSection({
               >
                 <span className="font-semibold">{person.full_name}</span>
                 <span className="text-sm font-normal">{describeLifeDates(person)}</span>
+                {spellingFound(person, search) && (
+                  <span className="text-sm font-normal">
+                    Clan surname also written {spellingFound(person, search)}
+                  </span>
+                )}
               </Button>
             </li>
           ))}

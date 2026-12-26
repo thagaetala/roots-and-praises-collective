@@ -16,8 +16,8 @@ const people = Object.entries(names).map(([id, full_name]) => ({
   birth_year: null,
   death_year: null,
   birth_place: "",
-  clan_name: "",
-})) as Person[];
+  clans: [],
+})) as unknown as Person[];
 const parent = (parent_person_id: string, child_person_id: string, kind = "biological") => ({
   parent_person_id,
   child_person_id,

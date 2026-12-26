@@ -569,6 +569,141 @@ describe("family record rules in the database", () => {
     await expect(save({ full_name: "No" }, first ?? "", "")).rejects.toThrow("not saved");
   });
 
+  it("saves clans with separate surname spellings, and keeps what an edit leaves out", async () => {
+    await signInAs(editor);
+    const save = async (clan: object, id: string | null, variants: string[] | null) =>
+      (
+        await db.query<{ id: string }>("SELECT save_clan($1, $2, $3, $4) AS id", [
+          familyA,
+          clan,
+          id,
+          variants,
+        ])
+      ).rows[0]?.id ?? "";
+    const spellings = async (id: string) =>
+      (
+        await db.query<{ surname_variant: string }>(
+          "SELECT surname_variant FROM clan_surname_variants WHERE clan_profile_id = $1 ORDER BY created_at",
+          [id],
+        )
+      ).rows.map((row) => row.surname_variant);
+    const mokoena = await save(
+      { clan_name: "Mokoena", totem: "Kwena", province: "Free State" },
+      null,
+      ["Mokoena", " Mokwena ", "mokoena", "", "Kwena"],
+    );
+    expect(await spellings(mokoena)).toEqual(["Mokoena", "Mokwena", "Kwena"]);
+
+    await save({ clan_branch: "Mopeli", language_code: "st" }, mokoena, null);
+    expect(await spellings(mokoena)).toHaveLength(3);
+    await save({}, mokoena, ["Mokwena", "Mokoana"]);
+    expect(await spellings(mokoena)).toEqual(["Mokwena", "Mokoana"]);
+    const { rows } = await db.query(
+      "SELECT clan_name, clan_branch, totem, province, language_code FROM clan_profiles WHERE id = $1",
+      [mokoena],
+    );
+    expect(rows).toEqual([
+      {
+        clan_name: "Mokoena",
+        clan_branch: "Mopeli",
+        totem: "Kwena",
+        province: "Free State",
+        language_code: "st",
+      },
+    ]);
+    await expect(save({ clan_name: " " }, null, [])).rejects.toThrow("needs a name");
+
+    await signInAs(viewer);
+    expect(await spellings(mokoena)).toEqual(["Mokwena", "Mokoana"]);
+    await expect(save({ totem: "No" }, mokoena, [])).rejects.toThrow("not saved");
+    await expect(save({ clan_name: "No" }, null, [])).rejects.toThrow("row-level security");
+    await signInAs(outsider);
+    expect(await spellings(mokoena)).toEqual([]);
+  });
+
+  it("gives a person any number of clans and cultural identities", async () => {
+    await signInAs(editor);
+    const save = async (person: object, id: string | null, clans: unknown, cultures: unknown) =>
+      (
+        await db.query<{ id: string }>(
+          "SELECT save_person($1, $2, $3, p_clans => $4::jsonb, p_cultures => $5::jsonb) AS id",
+          [familyA, person, id, clans, cultures],
+        )
+      ).rows[0]?.id ?? "";
+    const seen = async (id: string) => {
+      const { rows: clans } = await db.query<{ clan: string }>(
+        `SELECT concat_ws(' ', c.clan_name, a.affiliation_type_code) AS clan
+           FROM person_clan_affiliations a JOIN clan_profiles c ON c.id = a.clan_profile_id
+          WHERE a.person_id = $1 ORDER BY a.created_at`,
+        [id],
+      );
+      const { rows: cultures } = await db.query<{ culture: string }>(
+        `SELECT concat_ws(' ', affiliation_label, language_code) AS culture
+           FROM person_cultural_affiliations WHERE person_id = $1 ORDER BY created_at`,
+        [id],
+      );
+      return [clans.map((row) => row.clan), cultures.map((row) => row.culture)];
+    };
+    const { rows } = await db.query<{ id: string }>(
+      'SELECT save_clan($1, \'{"clan_name":"Batlokwa"}\') AS id',
+      [familyA],
+    );
+    const batlokwa = rows[0]?.id;
+    const maternal = { clan_profile_id: batlokwa, affiliation_type_code: "maternal" };
+    const paternal = { clan_name: "Bafokeng", affiliation_type_code: "paternal" };
+    const palesa = await save(
+      { full_name: "Palesa" },
+      null,
+      [paternal, maternal, { ...maternal, affiliation_type_code: "marital" }, maternal],
+      [
+        { affiliation_label: "Sotho", language_code: "st" },
+        { affiliation_label: "Our mixed Kimberley family" },
+        { affiliation_label: "sotho", language_code: "st" },
+      ],
+    );
+    expect(await seen(palesa)).toEqual([
+      ["Bafokeng paternal", "Batlokwa maternal", "Batlokwa marital"],
+      ["sotho st", "Our mixed Kimberley family"],
+    ]);
+
+    // Clans and identities left out of a call stay; an empty list clears them.
+    await save({ surname: "Moloi" }, palesa, [maternal], null);
+    expect(await seen(palesa)).toEqual([
+      ["Batlokwa maternal"],
+      ["sotho st", "Our mixed Kimberley family"],
+    ]);
+    await save({}, palesa, null, []);
+    expect(await seen(palesa)).toEqual([["Batlokwa maternal"], []]);
+    expect(await count("clan_profiles WHERE clan_name = 'Bafokeng'")).toBe(1);
+
+    await signInAs(viewer);
+    expect(await seen(palesa)).toEqual([["Batlokwa maternal"], []]);
+    await expect(save({}, palesa, [], [])).rejects.toThrow("not saved");
+    // Going around the save function removes nothing and adds nothing either.
+    await db.query("DELETE FROM person_clan_affiliations WHERE person_id = $1", [palesa]);
+    expect(await seen(palesa)).toEqual([["Batlokwa maternal"], []]);
+    await signInAs(owner);
+    await save({}, palesa, [paternal, maternal], null);
+    expect((await seen(palesa))[0]?.sort()).toEqual(["Bafokeng paternal", "Batlokwa maternal"]);
+  });
+
+  it("never links a person to another family's clan", async () => {
+    await db.exec("RESET ROLE");
+    const { rows } = await db.query<{ id: string }>(
+      "INSERT INTO clan_profiles (family_id, clan_name) VALUES ($1, 'Theirs') RETURNING id",
+      [familyB],
+    );
+    await signInAs(editor);
+    await expect(
+      db.query("SELECT save_person($1, $2, p_clans => $3::jsonb)", [
+        familyA,
+        { full_name: "Mixed up" },
+        [{ clan_profile_id: rows[0]?.id }],
+      ]),
+    ).rejects.toThrow("foreign key");
+    expect(await count("persons WHERE full_name = 'Mixed up'")).toBe(0);
+  });
+
   it("saves a recording with its oral history, or neither", async () => {
     await signInAs(editor);
     const [person = ""] = await addPeople(familyA, "Gogo");

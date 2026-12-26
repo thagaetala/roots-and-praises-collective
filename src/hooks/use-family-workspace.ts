@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useSignedFiles } from "@/hooks/use-signed-files";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
-import { toFamilyLinks, type FamilyLink, type Person } from "@/lib/heritage-data";
+import { toFamilyLinks, type Clan, type FamilyLink, type Person } from "@/lib/heritage-data";
 import type { FamilyRole } from "@/lib/heritage-permissions";
 
 type Tables = Database["public"]["Tables"];
@@ -19,7 +19,7 @@ type FamilyRecords = {
   collaborators: (Row<"family_roles"> & { profiles: Profile | null })[];
   parentLinks: Row<"parent_child_links">[];
   unions: (Row<"unions"> & { union_partners: { person_id: string }[] })[];
-  clans: Row<"clan_profiles">[];
+  clans: Clan[];
   poetry: Row<"praise_poetry">[];
   albums: Row<"albums">[];
   media: (Row<"media"> & Tagged)[];
@@ -38,9 +38,11 @@ const rowsOf = <T>(result: { data: T[] | null; error: Error | null }) => {
   return result.data ?? [];
 };
 const personIds = (tags: { person_id: string }[]) => tags.map((tag) => tag.person_id);
-// A person's first clan and cultural group are the ones their record shows.
+// Clans, identities and spellings are shown in the order they were added.
 const oldestFirst = (first: { created_at: string }, second: { created_at: string }) =>
   first.created_at.localeCompare(second.created_at);
+const spellingsOf = (variants: { surname_variant: string; created_at: string }[]) =>
+  variants.sort(oldestFirst).map((variant) => variant.surname_variant);
 
 const loaders: {
   [Name in FamilyResource]: (familyId: string) => Promise<FamilyRecords[Name]>;
@@ -50,20 +52,28 @@ const loaders: {
       await supabase
         .from("persons")
         .select(
-          "*, person_clan_affiliations(created_at, affiliation_type_code, clan_profiles(clan_name)), person_cultural_affiliations(created_at, affiliation_label)",
+          `*, person_clan_affiliations(created_at, clan_profile_id, affiliation_type_code,
+            clan_profiles(clan_name, clan_branch, totem, clan_surname_variants(surname_variant, created_at))),
+          person_cultural_affiliations(created_at, affiliation_label, language_code)`,
         )
         .eq("family_id", familyId)
         .order("birth_sort_date", { ascending: true }),
     ).map(
-      ({ person_clan_affiliations: clans, person_cultural_affiliations: groups, ...person }) => {
-        const clan = clans.sort(oldestFirst)[0];
-        return {
-          ...person,
-          clan_name: clan?.clan_profiles.clan_name ?? "",
-          clan_affiliation_type: clan?.affiliation_type_code ?? null,
-          cultural_label: groups.sort(oldestFirst)[0]?.affiliation_label ?? "",
-        };
-      },
+      ({ person_clan_affiliations: clans, person_cultural_affiliations: cultures, ...person }) => ({
+        ...person,
+        clans: clans.sort(oldestFirst).map(({ clan_profiles: clan, ...link }) => ({
+          clan_profile_id: link.clan_profile_id,
+          affiliation_type_code: link.affiliation_type_code,
+          clan_name: clan.clan_name,
+          clan_branch: clan.clan_branch,
+          totem: clan.totem,
+          surname_variants: spellingsOf(clan.clan_surname_variants),
+        })),
+        cultures: cultures.sort(oldestFirst).map(({ affiliation_label, language_code }) => ({
+          affiliation_label,
+          language_code,
+        })),
+      }),
     ),
   collaborators: async (familyId) =>
     rowsOf(
@@ -93,10 +103,13 @@ const loaders: {
     rowsOf(
       await supabase
         .from("clan_profiles")
-        .select("*")
+        .select("*, clan_surname_variants(surname_variant, created_at)")
         .eq("family_id", familyId)
         .order("created_at", { ascending: true }),
-    ),
+    ).map(({ clan_surname_variants: variants, ...clan }) => ({
+      ...clan,
+      surname_variants: spellingsOf(variants),
+    })),
   poetry: async (familyId) =>
     rowsOf(
       await supabase

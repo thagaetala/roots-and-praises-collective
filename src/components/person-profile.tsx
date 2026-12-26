@@ -27,6 +27,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { PhotoProblem, savePortrait } from "@/lib/heritage-files";
 import {
   birthOf,
+  clanLabel,
+  clanNamesOf,
   deathOf,
   describeLifeDates,
   formatHeritageDate,
@@ -206,7 +208,7 @@ export function PersonProfile({
                 {person.full_name}
               </SheetTitle>
               <SheetDescription id="person-profile-summary" className="mt-1">
-                {[person.clan_name, person.praise_name].filter(Boolean).join(" · ") ||
+                {[clanNamesOf(person), person.praise_name].filter(Boolean).join(" · ") ||
                   "A branch in your family story"}
               </SheetDescription>
             </div>
@@ -376,6 +378,8 @@ export function PersonProfile({
             )}
           </section>
 
+          <ClanAndCulture person={person} lookups={lookups} />
+
           {person.biography && (
             <section aria-labelledby="person-story">
               <h3
@@ -404,6 +408,66 @@ export function PersonProfile({
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** Every clan and cultural identity someone has, side by side; none is put before the others. */
+function ClanAndCulture({ person, lookups }: { person: Person; lookups: HeritageLookups }) {
+  return (
+    <section aria-labelledby="person-identity">
+      <h3
+        id="person-identity"
+        className="text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground"
+      >
+        Clan & cultural identity
+      </h3>
+      {!person.clans.length && !person.cultures.length && (
+        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+          No clan or cultural identity has been added yet.
+        </p>
+      )}
+      {person.clans.length > 0 && (
+        <ul aria-label="Clans" className="mt-3 space-y-2">
+          {person.clans.map((clan) => (
+            <li
+              key={`${clan.clan_profile_id}-${clan.affiliation_type_code}`}
+              className="rounded-xl border border-border bg-card p-3 text-sm"
+            >
+              <p className="font-semibold">{clanLabel(clan)}</p>
+              {clan.affiliation_type_code && (
+                <p className="mt-1.5 w-fit rounded-full bg-secondary px-2 py-1 text-xs">
+                  {labelOf(lookups.clan_affiliation_types, clan.affiliation_type_code)}
+                </p>
+              )}
+              {clan.totem && <p className="mt-1.5 text-muted-foreground">Totem: {clan.totem}</p>}
+              {clan.surname_variants.length > 0 && (
+                <p className="mt-1.5 text-muted-foreground">
+                  Surname written: {clan.surname_variants.join(", ")}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {person.cultures.length > 0 && (
+        <ul aria-label="Cultural identities" className="mt-3 flex flex-wrap gap-2">
+          {person.cultures.map((culture) => (
+            <li
+              key={culture.affiliation_label}
+              className="rounded-2xl bg-secondary px-3 py-1.5 text-sm"
+            >
+              {culture.affiliation_label}
+              {culture.language_code && (
+                <span className="text-muted-foreground">
+                  {" · "}
+                  {labelOf(lookups.languages, culture.language_code)}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

@@ -29,6 +29,7 @@ export function HeritageApp({
   section: requestedSection,
   albumId,
   personSearch,
+  clanSearch,
   personId,
   treeView,
   focusId,
@@ -37,6 +38,7 @@ export function HeritageApp({
   onFamilyChange,
   onAlbumChange,
   onPersonSearchChange,
+  onClanSearchChange,
   onPersonChange,
   onTreeChange,
   onInviteHandled,
@@ -46,6 +48,7 @@ export function HeritageApp({
   section?: string;
   albumId?: string;
   personSearch?: string;
+  clanSearch?: string;
   personId?: string;
   treeView?: string;
   focusId?: string;
@@ -54,6 +57,7 @@ export function HeritageApp({
   onFamilyChange: (familyId: string, section?: string) => void;
   onAlbumChange: (albumId: string) => void;
   onPersonSearchChange: (search: string) => void;
+  onClanSearchChange: (search: string) => void;
   onPersonChange: (personId: string, section?: string) => void;
   onTreeChange: (change: { view?: string; focus?: string }) => void;
   onInviteHandled: () => void;
@@ -273,7 +277,13 @@ export function HeritageApp({
             />
           )}
           {data && currentSection === "heritage" && (
-            <HeritageSection data={data} permissions={permissions} onOpen={setDialog} />
+            <HeritageSection
+              data={data}
+              permissions={permissions}
+              clanSearch={clanSearch}
+              onClanSearchChange={onClanSearchChange}
+              onOpen={setDialog}
+            />
           )}
           {data && currentSection === "memories" && (
             <MemoriesSection

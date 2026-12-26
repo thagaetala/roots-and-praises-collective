@@ -18,6 +18,7 @@ export const Route = createFileRoute("/_authenticated/app")({
     person: z.string().uuid().optional(),
     treeView: z.string().optional(),
     focus: z.string().uuid().optional(),
+    clanSearch: z.string().optional(),
   }),
   head: () => ({
     meta: [
@@ -85,6 +86,19 @@ function AppRoute() {
     },
     [navigate],
   );
+  const changeClanSearch = useCallback(
+    (clanSearch: string) => {
+      void navigate({
+        to: ".",
+        search: (previous) => {
+          const { clanSearch: _oldClanSearch, ...rest } = previous;
+          return clanSearch ? { ...rest, clanSearch } : rest;
+        },
+        resetScroll: false,
+      });
+    },
+    [navigate],
+  );
   const changePerson = useCallback(
     (person: string, section?: string) => {
       void navigate({
@@ -122,6 +136,7 @@ function AppRoute() {
       {...(search.section ? { section: search.section } : {})}
       {...(search.album ? { albumId: search.album } : {})}
       {...(search.personSearch ? { personSearch: search.personSearch } : {})}
+      {...(search.clanSearch ? { clanSearch: search.clanSearch } : {})}
       {...(search.person ? { personId: search.person } : {})}
       {...(search.treeView ? { treeView: search.treeView } : {})}
       {...(search.focus ? { focusId: search.focus } : {})}
@@ -130,6 +145,7 @@ function AppRoute() {
       onFamilyChange={changeFamily}
       onAlbumChange={changeAlbum}
       onPersonSearchChange={changePersonSearch}
+      onClanSearchChange={changeClanSearch}
       onPersonChange={changePerson}
       onTreeChange={changeTree}
       onInviteHandled={clearInvite}

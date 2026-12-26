@@ -10,6 +10,7 @@ import {
   useHeritageLookups,
 } from "@/hooks/use-heritage-lookups";
 import {
+  clanNamesOf,
   describeLifeDates,
   focusFamily,
   relationWord,
@@ -164,7 +165,7 @@ export function FamilyFocusView({
               >
                 {person.full_name}
               </h2>
-              {person.clan_name && <p className="mt-1 text-base">{person.clan_name}</p>}
+              {person.clans.length > 0 && <p className="mt-1 text-base">{clanNamesOf(person)}</p>}
             </div>
           </div>
           <p className="mt-4 flex items-start gap-2 text-base">

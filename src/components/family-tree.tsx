@@ -38,6 +38,7 @@ import {
   TREE_CARD_WIDTH,
   arrangeFamilyTree,
   closeFamily,
+  clanNamesOf,
   describeLifeDates,
   siblingsIn,
   type FamilyGraph,
@@ -130,7 +131,7 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<MemberNode>) {
               {person.full_name}
             </span>
             <span className="block truncate text-xs text-muted-foreground">
-              {person.clan_name || "A branch in your story"}
+              {clanNamesOf(person) || "A branch in your story"}
             </span>
           </span>
         </span>

@@ -3,6 +3,12 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { ApproximateDatePicker, ChoiceCards } from "@/components/approximate-date-picker";
+import { ChoiceOptions, controlClass, Field } from "@/components/form-fields";
+import {
+  ClanLinksField,
+  CulturalIdentitiesField,
+  SurnameVariantsField,
+} from "@/components/identity-fields";
 import { PeoplePicker } from "@/components/people-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { Database } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
-import { labelOf, noLookups, useHeritageLookups, type Choice } from "@/hooks/use-heritage-lookups";
+import { labelOf, noLookups, useHeritageLookups } from "@/hooks/use-heritage-lookups";
 import {
   MAX_UPLOAD_BYTES,
   originalFile,
@@ -22,7 +28,9 @@ import {
   WEB_EDGE,
 } from "@/lib/heritage-files";
 import {
+  addSurnameVariants,
   birthOf,
+  clanNamesOf,
   deathOf,
   describeLifeDates,
   findSimilarPeople,
@@ -31,32 +39,18 @@ import {
   readDateDraft,
   toDateDraft,
   wouldCreateAncestryCycle,
+  type Clan,
   type DateChoice,
   type FamilyLink,
   type FamilyUnion,
   type HeritageDate,
   type Person,
 } from "@/lib/heritage-data";
+import { addTypedCulture, readClanLinks, toClanLinks } from "@/lib/identity-drafts";
 
-type Clan = Database["public"]["Tables"]["clan_profiles"]["Row"];
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type PersonDraft = Partial<Database["public"]["Tables"]["persons"]["Insert"]>;
 type UploadResult = { added: number; skipped: number };
-
-const controlClass =
-  "min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring";
-// Each cultural group with the language usually spoken in it.
-const culturalGroups: Record<string, string> = {
-  "Pedi / Sepedi": "nso",
-  Tswana: "tn",
-  Zulu: "zu",
-  Xhosa: "xh",
-  Venda: "ve",
-  Tsonga: "ts",
-  Sotho: "st",
-  Ndebele: "nr",
-  Swati: "ss",
-};
 
 export function FormError({ message }: { message: string }) {
   return message ? (
@@ -86,26 +80,6 @@ function SubmitButton({ children, busy }: { children: ReactNode; busy: boolean }
   );
 }
 
-function Field({
-  label,
-  htmlFor,
-  children,
-  hint,
-}: {
-  label: string;
-  htmlFor: string;
-  children: ReactNode;
-  hint?: string;
-}) {
-  return (
-    <div className="space-y-2">
-      <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
-      {hint && <p className="text-xs leading-5 text-muted-foreground">{hint}</p>}
-    </div>
-  );
-}
-
 /** The parts of a date as the timeline and memory saving functions take them. */
 const eventDateInput = (date: HeritageDate) => ({
   ...(date.year === null ? {} : { p_event_year: date.year }),
@@ -113,17 +87,6 @@ const eventDateInput = (date: HeritageDate) => ({
   ...(date.day === null ? {} : { p_event_day: date.day }),
   p_date_precision: date.precision,
 });
-
-/** The choices of one list. A retired choice is only offered to a record that already uses it. */
-function ChoiceOptions({ choices, selected }: { choices: Choice[]; selected: string }) {
-  return choices
-    .filter((choice) => choice.is_active || choice.code === selected)
-    .map((choice) => (
-      <option key={choice.code} value={choice.code}>
-        {choice.label}
-      </option>
-    ));
-}
 
 /** Saves a new family's cover photo. Returns what went wrong, or null once it is saved. */
 async function saveCover(familyId: string, file: File): Promise<string | null> {
@@ -292,7 +255,7 @@ function SimilarPeople({ people }: { people: Person[] }) {
       {people.slice(0, 3).map((person) => (
         <li key={person.id}>
           <span className="font-semibold">{person.full_name}</span>
-          {[describeLifeDates(person), person.clan_name, person.birth_place]
+          {[describeLifeDates(person), clanNamesOf(person), person.birth_place]
             .filter(Boolean)
             .map((detail) => ` · ${detail}`)
             .join("")}
@@ -308,14 +271,14 @@ export function PersonForm({
   familyCountry,
   people,
   person,
-  clanNames,
+  clans,
   onSaved,
 }: {
   familyId: string;
   familyCountry: string;
   people: Person[];
   person?: Person;
-  clanNames: string[];
+  clans: Clan[];
   onSaved: (personId: string, fullName: string) => void;
 }) {
   const [fullName, setFullName] = useState(person?.full_name ?? "");
@@ -329,10 +292,10 @@ export function PersonForm({
   );
   const [birthPlace, setBirthPlace] = useState(person?.birth_place ?? "");
   const [biography, setBiography] = useState(person?.biography ?? "");
-  const [clanName, setClanName] = useState(person?.clan_name ?? "");
-  const [clanType, setClanType] = useState(person?.clan_affiliation_type ?? "");
+  const [clanLinks, setClanLinks] = useState(() => toClanLinks(person?.clans ?? []));
   const [praiseName, setPraiseName] = useState(person?.praise_name ?? "");
-  const [culturalGroup, setCulturalGroup] = useState(person?.cultural_label ?? "");
+  const [cultures, setCultures] = useState(person?.cultures ?? []);
+  const [typedCulture, setTypedCulture] = useState("");
   const { data: lookups = noLookups } = useHeritageLookups();
   const [error, setError] = useState("");
   const [askedAboutSimilar, setAskedAboutSimilar] = useState(false);
@@ -372,15 +335,12 @@ export function PersonForm({
         death_day: dates.death.day,
         death_precision_code: dates.death.precision,
       };
-      const language = culturalGroups[culturalGroup];
       const result = await supabase.rpc("save_person", {
         p_family_id: familyId,
         p_person: draft,
         ...(person ? { p_person_id: person.id } : {}),
-        p_clan_name: clanName.trim(),
-        ...(clanType ? { p_clan_affiliation_type: clanType } : {}),
-        p_cultural_label: culturalGroup,
-        ...(language ? { p_cultural_language: language } : {}),
+        p_clans: readClanLinks(clanLinks),
+        p_cultures: addTypedCulture(cultures, typedCulture),
       });
       if (result.error) throw result.error;
       return result.data;
@@ -525,64 +485,27 @@ export function PersonForm({
           className="h-12 rounded-xl"
         />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Clan name" htmlFor="person-clan">
-          <Input
-            id="person-clan"
-            list="person-clan-names"
-            value={clanName}
-            onChange={(event) => setClanName(event.target.value)}
-            className="h-12 rounded-xl"
-          />
-          <datalist id="person-clan-names">
-            {clanNames.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
-        </Field>
-        <Field label="How they belong to this clan" htmlFor="person-clan-type">
-          <select
-            id="person-clan-type"
-            value={clanType}
-            onChange={(event) => setClanType(event.target.value)}
-            disabled={!clanName.trim()}
-            className={controlClass}
-          >
-            <option value="">Not sure or not said</option>
-            <ChoiceOptions choices={lookups.clan_affiliation_types} selected={clanType} />
-          </select>
-        </Field>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Praise name" htmlFor="person-praise">
-          <Input
-            id="person-praise"
-            value={praiseName}
-            onChange={(event) => setPraiseName(event.target.value)}
-            className="h-12 rounded-xl"
-          />
-        </Field>
-        <Field label="Cultural group" htmlFor="person-culture">
-          <select
-            id="person-culture"
-            value={culturalGroup}
-            onChange={(event) => setCulturalGroup(event.target.value)}
-            className={controlClass}
-          >
-            <option value="">Another group or not said</option>
-            {[
-              ...new Set([
-                ...Object.keys(culturalGroups),
-                ...(person?.cultural_label ? [person.cultural_label] : []),
-              ]),
-            ].map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
+      <ClanLinksField
+        clans={clans}
+        links={clanLinks}
+        types={lookups.clan_affiliation_types}
+        onChange={setClanLinks}
+      />
+      <Field label="Praise name" htmlFor="person-praise">
+        <Input
+          id="person-praise"
+          value={praiseName}
+          onChange={(event) => setPraiseName(event.target.value)}
+          className="h-12 rounded-xl"
+        />
+      </Field>
+      <CulturalIdentitiesField
+        cultures={cultures}
+        typed={typedCulture}
+        languages={lookups.languages}
+        onCulturesChange={setCultures}
+        onTypedChange={setTypedCulture}
+      />
       <Field label="Their story" htmlFor="person-bio">
         <Textarea
           id="person-bio"
@@ -1039,6 +962,18 @@ export function UnionForm({
   );
 }
 
+const southAfricanProvinces = [
+  "Eastern Cape",
+  "Free State",
+  "Gauteng",
+  "KwaZulu-Natal",
+  "Limpopo",
+  "Mpumalanga",
+  "North West",
+  "Northern Cape",
+  "Western Cape",
+];
+
 export function ClanForm({
   familyId,
   clan,
@@ -1048,29 +983,32 @@ export function ClanForm({
   clan?: Clan;
   onSaved: () => void;
 }) {
-  const [name, setName] = useState(clan?.clan_name ?? "");
-  const [description, setDescription] = useState(clan?.origin_story ?? "");
+  const [details, setDetails] = useState({
+    clan_name: clan?.clan_name ?? "",
+    clan_branch: clan?.clan_branch ?? "",
+    totem: clan?.totem ?? "",
+    ancestral_village: clan?.ancestral_village ?? "",
+    province: clan?.province ?? "",
+    traditional_leadership: clan?.traditional_leadership ?? "",
+    origin_story: clan?.origin_story ?? "",
+  });
+  const [variants, setVariants] = useState(clan?.surname_variants ?? []);
+  const [typedVariant, setTypedVariant] = useState("");
   const [language, setLanguage] = useState(clan?.language_code ?? "");
   const { data: lookups = noLookups } = useHeritageLookups();
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
-      const result = clan
-        ? await supabase
-            .from("clan_profiles")
-            .update({
-              clan_name: name.trim(),
-              origin_story: description.trim(),
-              language_code: language || null,
-            })
-            .eq("id", clan.id)
-        : await supabase.from("clan_profiles").insert({
-            family_id: familyId,
-            clan_name: name.trim(),
-            origin_story: description.trim(),
-            language_code: language || null,
-          });
-      if (result.error) throw result.error;
+      const { error: saveError } = await supabase.rpc("save_clan", {
+        p_family_id: familyId,
+        p_clan: {
+          ...Object.fromEntries(Object.entries(details).map(([key, text]) => [key, text.trim()])),
+          language_code: language || null,
+        },
+        ...(clan ? { p_clan_id: clan.id } : {}),
+        p_surname_variants: addSurnameVariants(variants, typedVariant),
+      });
+      if (saveError) throw saveError;
       return true;
     },
     onSuccess: onSaved,
@@ -1081,15 +1019,68 @@ export function ClanForm({
     setError("");
     mutation.mutate();
   };
+  /** Ties one text box to its detail. */
+  const detail = (key: keyof typeof details) => ({
+    value: details[key],
+    onChange: (event: { target: { value: string } }) =>
+      setDetails((current) => ({ ...current, [key]: event.target.value })),
+  });
   return (
     <form onSubmit={submit} className="space-y-4">
       <Field label="Clan name" htmlFor="clan-name">
         <Input
           id="clan-name"
           autoFocus
-          value={name}
-          onChange={(event) => setName(event.target.value)}
+          {...detail("clan_name")}
           required
+          className="h-12 rounded-xl"
+        />
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Branch (optional)" htmlFor="clan-branch">
+          <Input id="clan-branch" {...detail("clan_branch")} className="h-12 rounded-xl" />
+        </Field>
+        <Field label="Totem: seboko or sereto (optional)" htmlFor="clan-totem">
+          <Input
+            id="clan-totem"
+            {...detail("totem")}
+            placeholder="For example, Kwena (crocodile)"
+            className="h-12 rounded-xl"
+          />
+        </Field>
+      </div>
+      <SurnameVariantsField
+        variants={variants}
+        typed={typedVariant}
+        onVariantsChange={setVariants}
+        onTypedChange={setTypedVariant}
+      />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Ancestral village (optional)" htmlFor="clan-village">
+          <Input id="clan-village" {...detail("ancestral_village")} className="h-12 rounded-xl" />
+        </Field>
+        <Field label="Province or region (optional)" htmlFor="clan-province">
+          <Input
+            id="clan-province"
+            list="clan-provinces"
+            {...detail("province")}
+            className="h-12 rounded-xl"
+          />
+          <datalist id="clan-provinces">
+            {southAfricanProvinces.map((province) => (
+              <option key={province} value={province} />
+            ))}
+          </datalist>
+        </Field>
+      </div>
+      <Field
+        label="Traditional leadership (optional)"
+        htmlFor="clan-leadership"
+        hint="A royal house, chief or traditional council your clan recognises."
+      >
+        <Input
+          id="clan-leadership"
+          {...detail("traditional_leadership")}
           className="h-12 rounded-xl"
         />
       </Field>
@@ -1104,12 +1095,11 @@ export function ClanForm({
           <ChoiceOptions choices={lookups.languages} selected={language} />
         </select>
       </Field>
-      <Field label="What would you like your relatives to know?" htmlFor="clan-story">
+      <Field label="Origin story" htmlFor="clan-story">
         <Textarea
           id="clan-story"
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          placeholder="Keep to what your family knows and wishes to share."
+          {...detail("origin_story")}
+          placeholder="Where the clan comes from, as your family tells it."
           className="min-h-32 rounded-xl"
         />
       </Field>

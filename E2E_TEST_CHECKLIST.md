@@ -279,6 +279,16 @@ A temporary 12-person family, checked as its Owner at 1280×1800 and 320×693, t
 - A timeline event shows its three tagged relatives, and their names open their profiles. No page, form or profile scrolled sideways.
 - Refusing another family's relative, refusing a Viewer, and saves with one tagged person (as the published app sends them) are covered by automated tests only.
 
+### Clans and cultural identity, verified 2026-12-26
+
+A temporary family with one account given each role in turn, then removed. Real families were not touched.
+
+- **Owner (1280×1800):** Two clans saved with branch, totem, ancestral home, traditional leadership, language, origin story and separate surname variants. Removing one variant and adding another kept every other detail after a reload. One person was linked to a paternal and a maternal clan, with three cultural identities: one with a language, one without, and one in the family's own words.
+- **Editor (320×693):** Everything was still there after a reload. A third clan, new to the family, was added by marriage from the person's form, and a variant and a totem were added to a clan; all persisted.
+- **Viewer (320×693 and 1280×1800):** All three clans and all identities are readable with no editing buttons. Direct attempts to add or change a clan, change a person's clans, or delete variants and links changed nothing.
+- Searching "Mokwena" finds its clan on Clan & praises and the clan's person on the tree. No page, form or profile measured scrolled sideways.
+- Saves with one clan and one cultural group (as the published app sends them), and refusing another family's clan, are covered by automated tests only.
+
 ## Release sign-off
 
 - [ ] All four flow results are **Pass**; no required check is Failed or Blocked.

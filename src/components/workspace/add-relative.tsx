@@ -87,7 +87,7 @@ export function AddRelative({
         familyId={data.family.id}
         familyCountry={data.family.country_code}
         people={data.people}
-        clanNames={data.clans.map((clan) => clan.clan_name)}
+        clans={data.clans}
         onSaved={(id, full_name) => {
           setAdded({ id, full_name });
           onPersonAdded();

@@ -134,6 +134,20 @@
       "when": 1798262569172,
       "tag": "0018_tag_several_relatives",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798264048989,
+      "tag": "0019_save_clans_and_identities",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798264299492,
+      "tag": "0020_keep_clan_entries_in_order",
+      "breakpoints": true
     }
   ]
 }

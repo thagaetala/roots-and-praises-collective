@@ -23,7 +23,9 @@ const other = {
   death_day: null,
   death_precision_code: "unknown",
   is_living: false,
-} as Person;
+  clans: [],
+  cultures: [],
+} as unknown as Person;
 const showPerson = (people: Person[] = [], person?: Person) => {
   const saved = vi.fn();
   render(
@@ -32,7 +34,7 @@ const showPerson = (people: Person[] = [], person?: Person) => {
         familyId="family"
         familyCountry="ZA"
         people={people}
-        clanNames={[]}
+        clans={[]}
         {...(person ? { person } : {})}
         onSaved={saved}
       />
