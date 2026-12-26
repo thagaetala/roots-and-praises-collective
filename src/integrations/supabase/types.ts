@@ -1963,7 +1963,9 @@ export type Database = {
           p_media_type: string
           p_mime_type: string
           p_person_id?: string
+          p_person_ids?: string[]
           p_storage_path: string
+          p_storyteller_person_id?: string
           p_thumb_storage_path?: string
           p_title: string
         }
@@ -1993,6 +1995,7 @@ export type Database = {
           p_family_id: string
           p_location?: string
           p_person_id?: string
+          p_person_ids?: string[]
           p_title: string
         }
         Returns: string

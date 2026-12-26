@@ -127,6 +127,13 @@
       "when": 1798228205392,
       "tag": "0017_save_partly_known_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798262569172,
+      "tag": "0018_tag_several_relatives",
+      "breakpoints": true
     }
   ]
 }

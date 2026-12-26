@@ -297,7 +297,11 @@ export function OverviewSection({
                   <div key={event.key} className="flex gap-3">
                     <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent-foreground/60" />
                     <div className="min-w-0 wrap-anywhere">
-                      <p className="text-sm font-medium">{event.title}</p>
+                      <p className="text-sm font-medium">
+                        {[event.title, event.people.map((person) => person.full_name).join(", ")]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {event.date || "Date not known"}
                         {event.location ? ` · ${event.location}` : ""}

@@ -585,6 +585,57 @@ describe("family record rules in the database", () => {
     expect(await count("media WHERE web_storage_path LIKE $1", [`%${stranger}%`])).toBe(0);
   });
 
+  it("tags everyone chosen on a photo, once each, and refuses another family's relative", async () => {
+    await signInAs(editor);
+    const four = await addPeople(familyA, "Tag 1", "Tag 2", "Tag 3", "Tag 4");
+    const [stranger = ""] = await addPeople(familyB, "Tag stranger");
+    const save = (path: string, people: string[]) =>
+      db.query<{ id: string }>(
+        "SELECT save_memory($1, 'photo', $2, 'Reunion', 'image/webp', 10, p_person_ids => $3) AS id",
+        [familyA, path, people],
+      );
+    const { rows } = await save("reunion.webp", [...four, four[0] ?? ""]);
+    expect(await count("media_person_tags WHERE media_id = $1", [rows[0]?.id])).toBe(4);
+    await expect(save("mixed.webp", [...four, stranger])).rejects.toThrow("foreign key");
+    expect(await count("media WHERE web_storage_path = 'mixed.webp'")).toBe(0);
+    await signInAs(viewer);
+    await expect(save("viewer.webp", four)).rejects.toThrow("row-level security");
+  });
+
+  it("keeps who told a recording apart from who it mentions", async () => {
+    await signInAs(editor);
+    const [teller = "", first = "", second = ""] = await addPeople(familyA, "Teller", "A", "B");
+    const [stranger = ""] = await addPeople(familyB, "Teller stranger");
+    const save = (path: string, storyteller: string) =>
+      db.query<{ id: string }>(
+        "SELECT save_memory($1, 'audio', $2, 'Story', 'audio/mpeg', 10, p_person_ids => $3, p_storyteller_person_id => $4) AS id",
+        [familyA, path, [first, second], storyteller],
+      );
+    const { rows } = await save("told.mp3", teller);
+    const { rows: told } = await db.query(
+      `SELECT h.storyteller_person_id AS teller,
+              array(SELECT person_id FROM oral_history_persons WHERE oral_history_id = h.id ORDER BY 1) AS mentioned
+         FROM oral_histories h WHERE h.media_id = $1`,
+      [rows[0]?.id],
+    );
+    expect(told).toEqual([{ teller, mentioned: [first, second].sort() }]);
+    expect(await count("media_person_tags WHERE person_id = $1", [teller])).toBe(0);
+    await expect(save("stranger.mp3", stranger)).rejects.toThrow("foreign key");
+    expect(await count("media WHERE web_storage_path = 'stranger.mp3'")).toBe(0);
+  });
+
+  it("tags everyone who was part of a timeline event", async () => {
+    await signInAs(editor);
+    const three = await addPeople(familyA, "Event 1", "Event 2", "Event 3");
+    const { rows } = await db.query<{ id: string }>(
+      "SELECT save_timeline_event($1, 'Reunion', 'milestone', p_person_ids => $2) AS id",
+      [familyA, three],
+    );
+    expect(await count("timeline_event_persons WHERE timeline_event_id = $1", [rows[0]?.id])).toBe(
+      3,
+    );
+  });
+
   it("saves a photo with its preview", async () => {
     await signInAs(editor);
     await db.query(

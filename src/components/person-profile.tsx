@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CalendarDays,
   Camera,
@@ -13,6 +13,8 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import type { MemoryData } from "@/components/memory-media";
+import { PersonMemories } from "@/components/person-memories";
 import { PersonPortrait } from "@/components/person-portrait";
 import { RecordRemoval } from "@/components/record-removal";
 import {
@@ -63,12 +65,11 @@ function describeConnection(link: FamilyLink, people: Person[]) {
 
 export function PersonProfile({
   person,
+  data,
   relatives,
-  photoUrls,
   canEdit,
   canDelete,
   connections,
-  people,
   onEditConnection,
   onConnectionRemoved,
   onPersonDeleted,
@@ -80,12 +81,11 @@ export function PersonProfile({
   onPhotoSaved,
 }: {
   person: Person;
+  data: MemoryData;
   relatives: Relatives<Person>;
-  photoUrls: Record<string, string>;
   canEdit: boolean;
   canDelete: boolean;
   connections: FamilyLink[];
-  people: Person[];
   onEditConnection: (relationship: FamilyLink) => void;
   onConnectionRemoved: () => void;
   onPersonDeleted: () => void;
@@ -97,9 +97,21 @@ export function PersonProfile({
   onPhotoSaved: () => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const shownId = useRef(person.id);
   const [photoOpen, setPhotoOpen] = useState(false);
+  const { people, personPhotos: photoUrls } = data;
   const { data: lookups = noLookups } = useHeritageLookups();
   const photoUrl = photoUrls[person.id] ?? null;
+  // Going on to a relative starts at the top of their profile, not where the last one was left.
+  useEffect(() => {
+    if (shownId.current === person.id) return;
+    shownId.current = person.id;
+    setPhotoOpen(false);
+    title.current?.focus({ preventScroll: true });
+    const panel = title.current?.closest("[role=dialog]");
+    if (panel) panel.scrollTop = 0;
+  }, [person.id]);
   const today = new Date();
   const birth = birthOf(person);
   const death = deathOf(person);
@@ -186,7 +198,11 @@ export function PersonProfile({
               <PersonPortrait name={person.full_name} photoUrl={null} className="size-20 text-xl" />
             )}
             <div className="min-w-0">
-              <SheetTitle className="heritage-display text-2xl leading-tight wrap-anywhere">
+              <SheetTitle
+                ref={title}
+                tabIndex={-1}
+                className="heritage-display text-2xl leading-tight outline-hidden wrap-anywhere"
+              >
                 {person.full_name}
               </SheetTitle>
               <SheetDescription id="person-profile-summary" className="mt-1">
@@ -373,6 +389,7 @@ export function PersonProfile({
               </p>
             </section>
           )}
+          <PersonMemories person={person} data={data} onOpenPerson={onOpenPerson} />
           {canDelete && (
             <section className="border-t border-border pt-5">
               <RecordRemoval

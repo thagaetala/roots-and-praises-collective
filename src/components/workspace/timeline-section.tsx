@@ -1,4 +1,5 @@
 import { CalendarDays, Clock3, MapPin, Plus } from "lucide-react";
+import { PersonChips } from "@/components/person-chips";
 import { Button } from "@/components/ui/button";
 import { EmptyState, PageHeading } from "@/components/workspace/shared";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
@@ -8,10 +9,12 @@ export function TimelineSection({
   data,
   editable,
   onAdd,
+  onOpenPerson,
 }: {
   data: FamilyWorkspace;
   editable: boolean;
   onAdd: () => void;
+  onOpenPerson: (personId: string) => void;
 }) {
   const timeline = buildTimeline(data);
   return (
@@ -46,6 +49,12 @@ export function TimelineSection({
                   {item.location}
                 </p>
               )}
+              <PersonChips
+                label="Who was part of it"
+                people={item.people}
+                photoUrls={data.personPhotos}
+                onOpenPerson={onOpenPerson}
+              />
             </article>
           ))}
         </div>

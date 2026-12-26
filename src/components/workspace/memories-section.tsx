@@ -9,12 +9,13 @@ import {
   LockKeyhole,
   Mic2,
 } from "lucide-react";
+import { DocumentLink, MemoryPhoto, OralHistoryCard } from "@/components/memory-media";
+import { PersonChips } from "@/components/person-chips";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { DialogRequest } from "@/components/workspace/workspace-dialog";
 import { PageHeading } from "@/components/workspace/shared";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
-import { eventDateOf, fileTitle, formatHeritageDate, type Person } from "@/lib/heritage-data";
+import { eventDateOf, formatHeritageDate, memoryTitle, pickPeople } from "@/lib/heritage-data";
 import type { FamilyPermissions } from "@/lib/heritage-permissions";
 
 export function MemoriesSection({
@@ -23,12 +24,14 @@ export function MemoriesSection({
   albumId,
   onAlbumChange,
   onOpen,
+  onOpenPerson,
 }: {
   data: FamilyWorkspace;
   permissions: FamilyPermissions;
   albumId: string | undefined;
   onAlbumChange: (albumId: string) => void;
   onOpen: (dialog: DialogRequest) => void;
+  onOpenPerson: (personId: string) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const shownMedia = data.media.filter((item) => !albumId || item.album_id === albumId);
@@ -102,12 +105,7 @@ export function MemoriesSection({
           {shownMedia.length ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
               {shownMedia.map((item) => (
-                <MemoryCard
-                  key={item.id}
-                  item={item}
-                  album={data.albums.find((album) => album.id === item.album_id)}
-                  people={data.people.filter((person) => item.person_ids.includes(person.id))}
-                />
+                <MemoryCard key={item.id} item={item} data={data} onOpenPerson={onOpenPerson} />
               ))}
             </div>
           ) : (
@@ -134,42 +132,14 @@ export function MemoriesSection({
           </div>
           <div className="space-y-3">
             {data.histories.length ? (
-              data.histories.map((history) => {
-                const recording = data.media.find((item) => item.id === history.media_id);
-                const contributor =
-                  data.memberProfiles.find((member) => member.id === history.created_by)
-                    ?.display_name || "A family relative";
-                const relatives = data.people
-                  .filter((person) => history.person_ids.includes(person.id))
-                  .map((person) => person.full_name)
-                  .join(", ");
-                const recorded = recording ? formatHeritageDate(eventDateOf(recording)) : "";
-                return (
-                  <article
-                    key={history.id}
-                    className="wrap-anywhere rounded-2xl border border-border bg-card p-4"
-                  >
-                    <p className="text-sm font-semibold">{history.title}</p>
-                    {history.summary && (
-                      <p className="mt-1 text-sm text-muted-foreground">{history.summary}</p>
-                    )}
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Shared by {contributor}
-                      {relatives ? ` · about ${relatives}` : ""}
-                      {recorded ? ` · recorded ${recorded}` : ""}
-                    </p>
-                    {recording?.signedUrl && (
-                      <audio
-                        controls
-                        preload="none"
-                        src={recording.signedUrl}
-                        className="mt-3 w-full"
-                        aria-label={`Play recording: ${history.title}`}
-                      />
-                    )}
-                  </article>
-                );
-              })
+              data.histories.map((history) => (
+                <OralHistoryCard
+                  key={history.id}
+                  history={history}
+                  data={data}
+                  onOpenPerson={onOpenPerson}
+                />
+              ))
             ) : (
               <div className="rounded-2xl border border-dashed border-border bg-card/50 p-5">
                 <span className="grid size-10 place-items-center rounded-xl bg-secondary text-primary">
@@ -199,19 +169,7 @@ export function MemoriesSection({
                 {data.media
                   .filter((item) => item.media_type === "document")
                   .map((item) => (
-                    <a
-                      key={item.id}
-                      href={item.signedUrl ?? undefined}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 text-sm hover:bg-secondary/50"
-                    >
-                      <FileText className="size-4 shrink-0 text-primary" />
-                      <span className="min-w-0 flex-1 truncate">
-                        {item.caption || fileTitle(item.web_storage_path) || "Family document"}
-                      </span>
-                      <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
-                    </a>
+                    <DocumentLink key={item.id} item={item} />
                   ))}
               </div>
             </div>
@@ -228,47 +186,25 @@ export function MemoriesSection({
 
 function MemoryCard({
   item,
-  album,
-  people,
+  data,
+  onOpenPerson,
 }: {
   item: FamilyWorkspace["media"][number];
-  album: FamilyWorkspace["albums"][number] | undefined;
-  people: Person[];
+  data: FamilyWorkspace;
+  onOpenPerson: (personId: string) => void;
 }) {
-  const name = item.caption || fileTitle(item.web_storage_path) || "A family memory";
+  const album = data.albums.find((candidate) => candidate.id === item.album_id);
+  const storyteller = data.histories.find(
+    (history) => history.media_id === item.id,
+  )?.storyteller_person_id;
+  const chips = { photoUrls: data.personPhotos, onOpenPerson };
+  const name = memoryTitle(item);
   const date = formatHeritageDate(eventDateOf(item));
   return (
     <article className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="aspect-[4/3] bg-secondary/60">
-        {item.media_type === "photo" && item.signedUrl ? (
-          <Dialog>
-            <DialogTrigger
-              aria-label={`See larger: ${name}`}
-              className="block size-full cursor-zoom-in outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            >
-              <img
-                src={item.thumbUrl ?? item.signedUrl}
-                alt={name}
-                loading="lazy"
-                width={640}
-                height={480}
-                className="size-full object-cover"
-              />
-            </DialogTrigger>
-            <DialogContent
-              aria-describedby={undefined}
-              className="max-h-[95svh] w-[calc(100%-1.5rem)] max-w-5xl overflow-y-auto rounded-2xl p-4 sm:p-6"
-            >
-              <DialogTitle className="heritage-display wrap-anywhere pr-8 text-xl leading-snug">
-                {name}
-              </DialogTitle>
-              <img
-                src={item.signedUrl}
-                alt={name}
-                className="mx-auto max-h-[78svh] max-w-full rounded-xl object-contain"
-              />
-            </DialogContent>
-          </Dialog>
+        {item.media_type === "photo" ? (
+          <MemoryPhoto item={item} />
         ) : (
           <div className="grid size-full place-items-center text-primary">
             {item.media_type === "audio" ? (
@@ -288,15 +224,24 @@ function MemoryCard({
             <FileText className="size-4 shrink-0 text-primary" />
           ) : null}
         </div>
-        {people.length > 0 && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            With {people.map((person) => person.full_name).join(", ")}
-          </p>
-        )}
         <p className="mt-2 text-xs text-muted-foreground">
           {album?.title ?? "Family memories"}
           {date ? ` · ${date}` : ""}
         </p>
+        {storyteller && (
+          <PersonChips label="Told by" people={pickPeople(data.people, [storyteller])} {...chips} />
+        )}
+        <PersonChips
+          label={
+            item.media_type === "photo"
+              ? "In this photo"
+              : item.media_type === "audio"
+                ? "Mentions"
+                : "About"
+          }
+          people={pickPeople(data.people, item.person_ids)}
+          {...chips}
+        />
         {item.media_type === "audio" && item.signedUrl && (
           <audio
             controls

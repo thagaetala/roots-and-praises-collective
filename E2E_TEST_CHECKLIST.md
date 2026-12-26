@@ -67,18 +67,18 @@ Use non-sensitive test content and files you have permission to upload. Name rec
   **Result (2026-12-18):** Pass  
   **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 and 320×693.
 
-- [x] **MEM-02 — Add memory details.** Enter a unique caption, tag the Owner's person, enter a valid **Recording or memory date**, and leave **Family memories** selected or choose a newly created test album. Choose **Save family memories**.  
+- [x] **MEM-02 — Add memory details.** Enter a unique caption, choose **Who tells the story in the recording?**, tick at least four relatives under **Who is pictured or mentioned?** (use its search box for one of them), enter a valid **Recording or memory date**, and leave **Family memories** selected or choose a newly created test album. Choose **Save family memories**.  
   **Expected:** The app reports that two memories were added and does not report a skipped file.  
   **Result (2026-12-18):** Pass  
   **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 and 320×693 — two memories added, none skipped.
 
 - [x] **MEM-03 — Verify the photograph.** Find the image under **Family memories**.  
-  **Expected:** The image renders rather than showing a broken-image state; its title/caption, tagged person, and album metadata match the submission.  
+  **Expected:** The image renders rather than showing a broken-image state; its title/caption, every tagged relative, and album metadata match the submission. Choosing each name opens that person's profile, where the photo appears under **Photos & Oral Histories**.  
   **Result (2026-12-18):** Pass  
   **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 and 320×693.
 
 - [x] **MEM-04 — Verify the oral history.** Find the audio item in **Family memories** and **Oral history vault**; play it using **Play recording: [filename]**.  
-  **Expected:** The caption/contributor details are correct and the recording plays audibly without a media-loading error.  
+  **Expected:** The caption/contributor details are correct, **Told by** names only the storyteller, **Mentions** names the tagged relatives, the storyteller's profile says **Told this story**, and the recording plays audibly without a media-loading error.  
   **Result (2026-12-18):** Pass  
   **Re-run after upload fix (2026-12-24):** Pass at 1280×1800 and 320×693 — playback started; sound itself was not listened to.
 
@@ -269,6 +269,15 @@ A temporary 14-person, five-generation family with three partnerships for one pe
 - Search in Focus view lists matches and moves to the chosen one.
 - “Add relative” adds a new partner, adds a new child to the partnership shown, and refuses a circular parent with a clear message.
 - A Viewer seeing no Edit or Add buttons is covered by an automated test only.
+
+### Tagging several relatives, verified 2026-12-26
+
+A temporary 12-person family, checked as its Owner at 1280×1800 and 320×693, then removed with its files.
+
+- **MEM-01 to MEM-05:** Pass at both sizes with a photo and a recording tagged with four relatives and a separate storyteller. The photo card shows all four names, also after a reload. Playback started; the sound was not listened to.
+- All four profiles opened from the photo's names, over the Photos & voices page, and show the photo and "Mentioned in this story". The storyteller's profile shows "Told this story" and no photo.
+- A timeline event shows its three tagged relatives, and their names open their profiles. No page, form or profile scrolled sideways.
+- Refusing another family's relative, refusing a Viewer, and saves with one tagged person (as the published app sends them) are covered by automated tests only.
 
 ## Release sign-off
 

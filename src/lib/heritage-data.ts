@@ -66,6 +66,35 @@ export type HeritageDate = {
 export const fileTitle = (path: string) =>
   (path.split("/").pop() ?? "").replace(/^[0-9a-f-]{36}-/i, "").replace(/\.[^.]+$/, "");
 
+/** What a photo, recording or document is called: its caption, or else its file's name. */
+export const memoryTitle = (
+  item: { caption: string; web_storage_path: string },
+  otherwise = "A family memory",
+) => item.caption || fileTitle(item.web_storage_path) || otherwise;
+
+/** The people with these ids, in the family's own order. */
+export const pickPeople = <P extends { id: string }>(people: P[], ids: (string | null)[]): P[] =>
+  people.filter((person) => ids.includes(person.id));
+
+/**
+ * The memories someone belongs in: the oral histories they told or are mentioned in, and every
+ * other photo, recording or document they are tagged on.
+ */
+export function memoriesOf<
+  M extends { id: string; person_ids: string[] },
+  H extends { media_id: string | null; storyteller_person_id: string | null; person_ids: string[] },
+>(personId: string, { media, histories }: { media: M[]; histories: H[] }) {
+  const theirs = histories.filter(
+    (history) =>
+      history.storyteller_person_id === personId || history.person_ids.includes(personId),
+  );
+  const heard = new Set(theirs.map((history) => history.media_id));
+  return {
+    histories: theirs,
+    media: media.filter((item) => item.person_ids.includes(personId) && !heard.has(item.id)),
+  };
+}
+
 /** A person together with the clan and cultural group their record shows first. */
 export type Person = Tables["persons"]["Row"] & {
   clan_name: string;
@@ -201,7 +230,7 @@ export function toFamilyLinks(
   ];
 }
 
-export type TimelineItem = {
+export type TimelineItem<P = { id: string; full_name: string }> = {
   key: string;
   /** Empty for an event nobody can date; those come last. */
   sortDate: string;
@@ -210,13 +239,15 @@ export type TimelineItem = {
   description: string;
   kind: string;
   location: string;
+  /** Relatives tagged on an event. */
+  people: P[];
 };
 
-export function buildTimeline(data: {
+export function buildTimeline<P extends PersonRecord>(data: {
   events: EventRecord[];
-  people: PersonRecord[];
-}): TimelineItem[] {
-  const items: TimelineItem[] = [];
+  people: P[];
+}): TimelineItem<P>[] {
+  const items: TimelineItem<P>[] = [];
   for (const person of data.people) {
     if (person.birth_sort_date)
       items.push({
@@ -227,6 +258,7 @@ export function buildTimeline(data: {
         description: "A new name began its place in the family story.",
         kind: "Birth",
         location: person.birth_place,
+        people: [],
       });
     if (person.death_sort_date)
       items.push({
@@ -237,21 +269,19 @@ export function buildTimeline(data: {
         description: "Their place in the family is remembered.",
         kind: "In remembrance",
         location: "",
+        people: [],
       });
   }
   for (const event of data.events) {
-    const related = data.people
-      .filter((person) => event.person_ids.includes(person.id))
-      .map((person) => person.full_name)
-      .join(", ");
     items.push({
       key: event.id,
       sortDate: event.sort_date ?? "",
       date: formatHeritageDate(eventDateOf(event)),
-      title: related ? `${event.title} · ${related}` : event.title,
+      title: event.title,
       description: event.description,
       kind: event.event_type,
       location: event.location,
+      people: pickPeople(data.people, event.person_ids),
     });
   }
   return items.sort(

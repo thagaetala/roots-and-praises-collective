@@ -8,6 +8,7 @@ import { HeritageSection } from "@/components/workspace/heritage-section";
 import { MemoriesSection } from "@/components/workspace/memories-section";
 import { PhoneNavigation, Sidebar, WorkspaceHeader } from "@/components/workspace/navigation";
 import { OverviewSection } from "@/components/workspace/overview-section";
+import { PersonDrawer } from "@/components/workspace/person-drawer";
 import { ProfileSection } from "@/components/workspace/profile-section";
 import { RelativesSection } from "@/components/workspace/relatives-section";
 import { sections } from "@/components/workspace/sections";
@@ -77,6 +78,7 @@ export function HeritageApp({
   const familyId = family?.id ?? "";
   const workspace = useFamilyWorkspace(family, userId);
   const { data } = workspace;
+  const openPerson = data?.people.find((person) => person.id === personId);
   const permissions = permissionsFor(data?.role ?? "viewer");
   const currentSection =
     sections.find((item) => item.id === requestedSection)?.id ?? sections[0].id;
@@ -265,7 +267,7 @@ export function HeritageApp({
               chosenView={treeView}
               focusId={focusId}
               onPersonSearchChange={onPersonSearchChange}
-              onPersonChange={onPersonChange}
+              onOpenPerson={onPersonChange}
               onTreeChange={onTreeChange}
               onOpen={setDialog}
             />
@@ -280,6 +282,7 @@ export function HeritageApp({
               albumId={albumId}
               onAlbumChange={onAlbumChange}
               onOpen={setDialog}
+              onOpenPerson={onPersonChange}
             />
           )}
           {data && currentSection === "timeline" && (
@@ -287,6 +290,7 @@ export function HeritageApp({
               data={data}
               editable={permissions.canEdit}
               onAdd={() => setDialog({ mode: "timeline" })}
+              onOpenPerson={onPersonChange}
             />
           )}
           {data && currentSection === "stories" && (
@@ -319,6 +323,15 @@ export function HeritageApp({
         />
       </div>
 
+      {data && openPerson && (
+        <PersonDrawer
+          person={openPerson}
+          data={data}
+          permissions={permissions}
+          onPersonChange={onPersonChange}
+          onOpen={setDialog}
+        />
+      )}
       {data && (
         <WorkspaceDialog
           request={dialog}

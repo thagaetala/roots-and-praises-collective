@@ -259,7 +259,7 @@ function dialogDescription(mode: DialogRequest["mode"] | undefined) {
     case "profile":
       return "This profile is separate from the sign-in details for your account.";
     case "upload":
-      return "Add a caption, connect a relative and remember when this was made.";
+      return "Add a caption, tag your relatives and remember when this was made.";
     case "new-family":
       return "Start a new private family space. Your profile remains the same across the families you create.";
     default:

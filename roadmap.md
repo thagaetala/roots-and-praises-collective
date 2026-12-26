@@ -22,3 +22,4 @@
 
 - [x] Add elder-friendly approximate dates, country-aware minor choices, and a non-blocking similar-person warning; verified saving and date displays on desktop and phone sizes.
 - [x] Give each partnership its own branch on the tree, highlight search results without hiding relatives, and add the Focus view for phones.
+- [x] Tag several relatives on photos, recordings and timeline events, keep the storyteller apart, and show everything a person is tagged in on their profile.

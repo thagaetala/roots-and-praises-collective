@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { ApproximateDatePicker, ChoiceCards } from "@/components/approximate-date-picker";
+import { PeoplePicker } from "@/components/people-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1229,7 +1230,7 @@ export function TimelineForm({
   const [type, setType] = useState("milestone");
   const [when, setWhen] = useState({ ...noDate, choice: "exact" as DateChoice });
   const [location, setLocation] = useState("");
-  const [personId, setPersonId] = useState("none");
+  const [personIds, setPersonIds] = useState<string[]>([]);
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async (date: HeritageDate) => {
@@ -1240,7 +1241,7 @@ export function TimelineForm({
         ...eventDateInput(date),
         p_description: description.trim(),
         p_location: location.trim(),
-        ...(personId === "none" ? {} : { p_person_id: personId }),
+        p_person_ids: personIds,
       });
       if (saveError) throw saveError;
       return true;
@@ -1287,21 +1288,14 @@ export function TimelineForm({
           className="h-12 rounded-xl"
         />
       </Field>
-      <Field label="Related person (optional)" htmlFor="event-person">
-        <select
-          id="event-person"
-          value={personId}
-          onChange={(event) => setPersonId(event.target.value)}
-          className={controlClass}
-        >
-          <option value="none">The wider family</option>
-          {people.map((person) => (
-            <option key={person.id} value={person.id}>
-              {person.full_name}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <PeoplePicker
+        id="event-people"
+        label="Who was part of it? (optional)"
+        hint="Leave this empty if it belongs to the wider family."
+        people={people}
+        chosen={personIds}
+        onChange={setPersonIds}
+      />
       <Field label="What should be remembered?" htmlFor="event-description">
         <Textarea
           id="event-description"
@@ -1526,6 +1520,16 @@ export function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: (
   );
 }
 
+function memoryKind(file: File) {
+  const mime = file.type.toLowerCase();
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (mime.startsWith("image/")) return "photo";
+  return mime.startsWith("audio/") ||
+    ["mp3", "wav", "m4a", "aac", "ogg", "webm"].includes(extension)
+    ? "audio"
+    : "document";
+}
+
 export function MemoryUploadForm({
   familyId,
   people,
@@ -1540,8 +1544,10 @@ export function MemoryUploadForm({
   onSaved: (result: UploadResult) => void;
 }) {
   const [caption, setCaption] = useState("");
-  const [personId, setPersonId] = useState("none");
+  const [personIds, setPersonIds] = useState<string[]>([]);
+  const [storytellerId, setStorytellerId] = useState("");
   const [albumId, setAlbumId] = useState("none");
+  const recordings = files.filter((file) => memoryKind(file) === "audio").length;
   const [when, setWhen] = useState(noDate);
   const [error, setError] = useState("");
   const mutation = useMutation({
@@ -1555,12 +1561,7 @@ export function MemoryUploadForm({
         }
         const mime = file.type.toLowerCase();
         const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-        const kind = mime.startsWith("image/")
-          ? "photo"
-          : mime.startsWith("audio/") ||
-              ["mp3", "wav", "m4a", "aac", "ogg", "webm"].includes(extension)
-            ? "audio"
-            : "document";
+        const kind = memoryKind(file);
         const contentType =
           mime ||
           (extension === "pdf"
@@ -1577,7 +1578,7 @@ export function MemoryUploadForm({
               ? await photoFiles(familyId, file, WEB_EDGE, THUMB_EDGE)
               : [originalFile(familyId, file, contentType)];
           await uploadAndSave(thumb ? [stored, thumb] : [stored], async () => {
-            // The file's record, its tag and a recording's oral history entry are saved together.
+            // The file's record, its tags and a recording's oral history entry are saved together.
             const { error: saveError } = await supabase.rpc("save_memory", {
               p_family_id: familyId,
               p_media_type: kind,
@@ -1587,7 +1588,10 @@ export function MemoryUploadForm({
               p_mime_type: stored.contentType,
               p_file_size_bytes: stored.body.size,
               p_caption: caption.trim(),
-              ...(personId === "none" ? {} : { p_person_id: personId }),
+              p_person_ids: personIds,
+              ...(kind === "audio" && storytellerId
+                ? { p_storyteller_person_id: storytellerId }
+                : {}),
               ...(albumId === "none" ? {} : { p_album_id: albumId }),
               ...eventDateInput(date),
             });
@@ -1637,15 +1641,21 @@ export function MemoryUploadForm({
         value={when}
         onChange={setWhen}
       />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Tag a family member" htmlFor="memory-person">
+      {recordings > 0 && (
+        <Field
+          label={
+            recordings === 1 ? "Who tells the story in the recording?" : "Who tells the stories?"
+          }
+          htmlFor="memory-storyteller"
+          hint="The person speaking. Tag the people they talk about below."
+        >
           <select
-            id="memory-person"
-            value={personId}
-            onChange={(event) => setPersonId(event.target.value)}
+            id="memory-storyteller"
+            value={storytellerId}
+            onChange={(event) => setStorytellerId(event.target.value)}
             className={controlClass}
           >
-            <option value="none">No person selected</option>
+            <option value="">Not sure or not in the family tree</option>
             {people.map((person) => (
               <option key={person.id} value={person.id}>
                 {person.full_name}
@@ -1653,22 +1663,38 @@ export function MemoryUploadForm({
             ))}
           </select>
         </Field>
-        <Field label="Add to an album" htmlFor="memory-album">
-          <select
-            id="memory-album"
-            value={albumId}
-            onChange={(event) => setAlbumId(event.target.value)}
-            className={controlClass}
-          >
-            <option value="none">Family memories</option>
-            {albums.map((album) => (
-              <option key={album.id} value={album.id}>
-                {album.title}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
+      )}
+      <PeoplePicker
+        id="memory-people"
+        label={
+          recordings === files.length
+            ? "Who is mentioned? (optional)"
+            : recordings
+              ? "Who is pictured or mentioned? (optional)"
+              : "Who is in these memories? (optional)"
+        }
+        {...(files.length > 1
+          ? { hint: `Everyone you tick is tagged on all ${files.length} files.` }
+          : {})}
+        people={people}
+        chosen={personIds}
+        onChange={setPersonIds}
+      />
+      <Field label="Add to an album" htmlFor="memory-album">
+        <select
+          id="memory-album"
+          value={albumId}
+          onChange={(event) => setAlbumId(event.target.value)}
+          className={controlClass}
+        >
+          <option value="none">Family memories</option>
+          {albums.map((album) => (
+            <option key={album.id} value={album.id}>
+              {album.title}
+            </option>
+          ))}
+        </select>
+      </Field>
       <p className="text-xs leading-5 text-muted-foreground">
         Private file storage · up to 100 MB per item. Large photos are made smaller before they are
         saved, so keep your own copy of the originals.

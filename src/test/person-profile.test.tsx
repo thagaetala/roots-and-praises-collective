@@ -71,10 +71,9 @@ function show(access: { canEdit: boolean; canDelete: boolean }) {
     <QueryClientProvider client={new QueryClient()}>
       <PersonProfile
         person={people[0] as Person}
-        people={people}
+        data={{ people, personPhotos: {}, media: [], histories: [], memberProfiles: [] }}
         relatives={getRelatives("me", people, parentLinks, unions)}
         connections={toFamilyLinks(parentLinks, unions)}
-        photoUrls={{}}
         {...access}
         {...handlers}
         onPersonDeleted={nothing}

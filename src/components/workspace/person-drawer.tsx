@@ -1,0 +1,65 @@
+import { toast } from "sonner";
+import { PersonProfile } from "@/components/person-profile";
+import type { DialogRequest } from "@/components/workspace/workspace-dialog";
+import { useFamilyUpdates, type FamilyWorkspace } from "@/hooks/use-family-workspace";
+import { getRelatives, type Person } from "@/lib/heritage-data";
+import type { FamilyPermissions } from "@/lib/heritage-permissions";
+
+// Everything that names a person or is connected to one.
+const personResources = [
+  "people",
+  "parentLinks",
+  "unions",
+  "poetry",
+  "media",
+  "histories",
+  "events",
+] as const;
+
+/** Someone's profile, opened over whichever section their name was chosen in. */
+export function PersonDrawer({
+  person,
+  data,
+  permissions,
+  onPersonChange,
+  onOpen,
+}: {
+  person: Person;
+  data: FamilyWorkspace;
+  permissions: FamilyPermissions;
+  onPersonChange: (personId: string, section?: string) => void;
+  onOpen: (dialog: DialogRequest) => void;
+}) {
+  const { refresh } = useFamilyUpdates(data.family.id);
+  return (
+    <PersonProfile
+      person={person}
+      data={data}
+      relatives={getRelatives(person.id, data.people, data.parentLinks, data.unions)}
+      canEdit={permissions.canEdit}
+      canDelete={permissions.canDelete}
+      connections={data.relationships.filter(
+        (link) => link.person_id === person.id || link.related_person_id === person.id,
+      )}
+      onEditConnection={(link) => onOpen({ mode: "relationship", link })}
+      onConnectionRemoved={() => {
+        refresh("parentLinks", "unions");
+        toast.success("Family link removed. Both people are still here.");
+      }}
+      onPersonDeleted={() => {
+        onPersonChange("");
+        refresh(...personResources);
+        toast.success("Person deleted. Family memories have been kept.");
+      }}
+      onOpenPerson={(id) => onPersonChange(id)}
+      onOpenTimeline={() => onPersonChange("", "timeline")}
+      onClose={() => onPersonChange("")}
+      onEdit={() => onOpen({ mode: "person", person })}
+      onAddConnection={() => onOpen({ mode: "relationship", from: person.id })}
+      onPhotoSaved={() => {
+        refresh("people");
+        toast.success("Photo saved.");
+      }}
+    />
+  );
+}

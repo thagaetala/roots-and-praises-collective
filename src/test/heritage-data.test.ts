@@ -291,10 +291,15 @@ describe("family heritage chronology", () => {
 
     expect(buildTimeline({ people, events }).map((item) => [item.date, item.title])).toEqual([
       ["11 Mar 2018", "Remembering Dineo Mokoena"],
-      ["c. 1982", "The family settled in Pretoria · Dineo Mokoena"],
+      ["c. 1982", "The family settled in Pretoria"],
       ["2 Jun 1942", "Dineo Mokoena was born"],
       ["", "A story without a year"],
     ]);
+    expect(
+      buildTimeline({ people, events })
+        .find((item) => item.key === "event-1")
+        ?.people.map((person) => person.full_name),
+    ).toEqual(["Dineo Mokoena"]);
   });
 
   it("counts three generations from two parent-child links", () => {
