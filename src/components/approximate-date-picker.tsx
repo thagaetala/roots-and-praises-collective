@@ -1,3 +1,8 @@
+import { useState } from "react";
+import { CalendarIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { decadeOf, fullMonthNames, type DateChoice, type DateDraft } from "@/lib/heritage-data";
@@ -67,6 +72,7 @@ export function ApproximateDatePicker({
   value: DateDraft;
   onChange: (value: DateDraft) => void;
 }) {
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const change = (part: Partial<DateDraft>) => onChange({ ...value, ...part });
   const chosenDecade = decadeOf(value.year);
   const yearField = (
@@ -131,6 +137,42 @@ export function ApproximateDatePicker({
             </div>
             {yearField}
           </div>
+          <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+            <PopoverTrigger asChild>
+              <Button type="button" variant="outline" className="h-11 rounded-xl">
+                <CalendarIcon className="size-4" /> Choose on a calendar
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              <Calendar
+                mode="single"
+                captionLayout="dropdown"
+                defaultMonth={
+                  /^[1-9]\d{3}$/.test(value.year)
+                    ? new Date(Number(value.year), Number(value.month || 1) - 1, 1)
+                    : new Date()
+                }
+                startMonth={new Date(1700, 0)}
+                endMonth={new Date(2100, 11)}
+                selected={
+                  value.day && value.month && value.year
+                    ? new Date(Number(value.year), Number(value.month) - 1, Number(value.day))
+                    : undefined
+                }
+                onSelect={(date) => {
+                  if (!date) return;
+                  change({
+                    year: String(date.getFullYear()),
+                    month: String(date.getMonth() + 1),
+                    day: String(date.getDate()),
+                  });
+                  setCalendarOpen(false);
+                }}
+                autoFocus
+                className="pointer-events-auto p-3"
+              />
+            </PopoverContent>
+          </Popover>
           <p className="text-xs leading-5 text-muted-foreground">
             Leave the day empty if you only know the month and year.
           </p>

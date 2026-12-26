@@ -10,8 +10,11 @@ import {
   getRelatives,
   yearsBetween,
   wouldCreateAncestryCycle,
-  dateFieldParts,
-  dateFieldValue,
+  noDate,
+  readDateDraft,
+  toDateDraft,
+  isMinor,
+  findSimilarPeople,
   fileTitle,
   formatHeritageDate,
   toFamilyLinks,
@@ -19,6 +22,10 @@ import {
   type FamilyUnion,
 } from "@/lib/heritage-data";
 
+const dateFieldParts = (value: string) => {
+  const [year = null, month = null, day = null] = value ? value.split("-").map(Number) : [];
+  return { year, month, day };
+};
 const dateOf = (value: string): HeritageDate => ({ ...dateFieldParts(value), precision: "exact" });
 const life = (born: string, died: string) => {
   const birth = dateFieldParts(born);
@@ -282,10 +289,11 @@ describe("family heritage chronology", () => {
       },
     ];
 
-    expect(buildTimeline({ people, events }).map((item) => [item.year, item.title])).toEqual([
-      ["2018", "Remembering Dineo Mokoena"],
-      ["About 1982", "The family settled in Pretoria · Dineo Mokoena"],
-      ["1942", "Dineo Mokoena was born"],
+    expect(buildTimeline({ people, events }).map((item) => [item.date, item.title])).toEqual([
+      ["11 Mar 2018", "Remembering Dineo Mokoena"],
+      ["c. 1982", "The family settled in Pretoria · Dineo Mokoena"],
+      ["2 Jun 1942", "Dineo Mokoena was born"],
+      ["", "A story without a year"],
     ]);
   });
 
@@ -385,8 +393,8 @@ describe("family tree people", () => {
     expect(formatHeritageDate(partly("month", 9))).toBe("Sep 1974");
     expect(formatHeritageDate(partly("year"))).toBe("1974");
     expect(formatHeritageDate(partly("decade"))).toBe("1970s");
-    expect(formatHeritageDate(partly("circa"))).toBe("About 1974");
-    expect(dateFieldValue(partly("year"))).toBe("");
+    expect(formatHeritageDate(partly("circa"))).toBe("c. 1974");
+    expect(toDateDraft(partly("year")).choice).toBe("year");
     expect(yearsBetween(partly("year"), dateOf("2015-03-02"))).toBeNull();
   });
 
@@ -400,5 +408,168 @@ describe("family tree people", () => {
       changePersonSearch({ family: "f", section: "tree", person: "p" }, "", "timeline"),
     ).toEqual({ family: "f", section: "timeline" });
     expect(changeFamilySearch({ family: "f", person: "p" }, "g")).toEqual({ family: "g" });
+  });
+});
+
+describe("approximate dates", () => {
+  const known = { year: 1977, month: 9, day: 19 };
+  it.each([
+    ["exact", "19 Sep 1977"],
+    ["month", "Sep 1977"],
+    ["year", "1977"],
+    ["decade", "1970s"],
+    ["circa", "c. 1977"],
+    ["unknown", ""],
+  ])("formats %s without inventing precision", (precision, formatted) => {
+    expect(formatHeritageDate({ ...known, precision })).toBe(formatted);
+  });
+  it.each([
+    { ...known, precision: "exact" },
+    { ...known, day: null, precision: "month" },
+    { year: 1977, month: null, day: null, precision: "year" },
+    { year: 1970, month: null, day: null, precision: "decade" },
+    { year: 1977, month: null, day: null, precision: "circa" },
+    { year: null, month: null, day: null, precision: "unknown" },
+  ])("keeps a saved $precision date when it is opened and saved again", (date) => {
+    expect(readDateDraft(toDateDraft(date))).toEqual({ date });
+  });
+  it("counts no age from a partly known date", () => {
+    expect(yearsBetween({ ...known, precision: "month" }, dateOf("2026-12-25"))).toBeNull();
+    expect(
+      yearsBetween({ ...known, year: null, precision: "exact" }, dateOf("2026-12-25")),
+    ).toBeNull();
+  });
+  it("refuses an impossible exact date but allows a month without a day", () => {
+    expect(
+      readDateDraft({ ...noDate, choice: "exact", year: "1942", month: "2", day: "29" }).problem,
+    ).toContain("days 1 to 28");
+    expect(readDateDraft({ ...noDate, choice: "exact", year: "1942", month: "2" }).date).toEqual({
+      year: 1942,
+      month: 2,
+      day: null,
+      precision: "month",
+    });
+  });
+  it("normalises a decade without claiming its first day is the birthday", () => {
+    expect(readDateDraft({ ...noDate, choice: "decade", year: "1934" }).date).toEqual({
+      year: 1930,
+      month: null,
+      day: null,
+      precision: "decade",
+    });
+  });
+  it("puts undated events last and sorts all other precisions by their saved sort date", () => {
+    const base = { description: "", event_type: "milestone", location: "", person_ids: [] };
+    const events = [
+      {
+        id: "unknown",
+        event_year: null,
+        event_month: null,
+        event_day: null,
+        date_precision_code: "unknown",
+        sort_date: null,
+      },
+      {
+        id: "decade",
+        event_year: 1930,
+        event_month: null,
+        event_day: null,
+        date_precision_code: "decade",
+        sort_date: "1930-01-01",
+      },
+      {
+        id: "circa",
+        event_year: 1942,
+        event_month: null,
+        event_day: null,
+        date_precision_code: "circa",
+        sort_date: "1942-01-01",
+      },
+      {
+        id: "year",
+        event_year: 1977,
+        event_month: null,
+        event_day: null,
+        date_precision_code: "year",
+        sort_date: "1977-01-01",
+      },
+      {
+        id: "month",
+        event_year: 1977,
+        event_month: 9,
+        event_day: null,
+        date_precision_code: "month",
+        sort_date: "1977-09-01",
+      },
+      {
+        id: "exact",
+        event_year: 1977,
+        event_month: 9,
+        event_day: 19,
+        date_precision_code: "exact",
+        sort_date: "1977-09-19",
+      },
+    ].map((event) => ({ ...base, ...event, title: event.id }));
+    expect(buildTimeline({ people: [], events }).map((item) => item.date)).toEqual([
+      "19 Sep 1977",
+      "Sep 1977",
+      "1977",
+      "c. 1942",
+      "1930s",
+      "",
+    ]);
+  });
+});
+
+describe("minor status from dates and country", () => {
+  const now = new Date(2026, 11, 25);
+  it("uses the country's age of majority", () => {
+    const birthday = dateOf("2007-09-19");
+    expect(isMinor(birthday, 18, now)).toBe(false);
+    expect(isMinor(birthday, 21, now)).toBe(true);
+  });
+  it("waits until the birthday and treats an unknown birthday cautiously", () => {
+    expect(isMinor(dateOf("2008-12-25"), 18, now)).toBe(false);
+    expect(isMinor(dateOf("2008-12-26"), 18, now)).toBe(true);
+    expect(isMinor({ year: null, month: null, day: null, precision: "unknown" }, 18, now)).toBe(
+      true,
+    );
+  });
+  it("uses the latest possible birthday for a year, decade, month or circa year", () => {
+    expect(isMinor({ year: 2008, month: null, day: null, precision: "year" }, 18, now)).toBe(true);
+    expect(isMinor({ year: 2000, month: null, day: null, precision: "decade" }, 18, now)).toBe(
+      true,
+    );
+    expect(isMinor({ year: 2003, month: null, day: null, precision: "circa" }, 18, now)).toBe(true);
+    expect(isMinor({ year: 2008, month: 12, day: null, precision: "month" }, 18, now)).toBe(true);
+    expect(isMinor({ year: 1942, month: null, day: null, precision: "circa" }, 18, now)).toBe(
+      false,
+    );
+  });
+});
+
+describe("non-blocking similar people warning", () => {
+  const me = { full_name: "John Mapodi Thobejane", surname: "Thobejane" };
+  it("finds the same name case-insensitively, even with extra spaces or punctuation", () => {
+    expect(
+      findSimilarPeople({ full_name: "  JOHN  MAPODI THOBEJANE ", surname: "" }, [me]),
+    ).toEqual([me]);
+    expect(findSimilarPeople({ full_name: "John Mapodi-Thobejane", surname: "" }, [me])).toEqual([
+      me,
+    ]);
+  });
+  it("finds a slightly different name and a shorter name, without merging anyone", () => {
+    expect(
+      findSimilarPeople({ full_name: "Jon Mapodi Thobejane", surname: "Thobejane" }, [me]),
+    ).toEqual([me]);
+    expect(findSimilarPeople({ full_name: "John Thobejane", surname: "Thobejane" }, [me])).toEqual([
+      me,
+    ]);
+  });
+  it("does not warn merely because two relatives have the same surname", () => {
+    expect(findSimilarPeople({ full_name: "Dineo Thobejane", surname: "Thobejane" }, [me])).toEqual(
+      [],
+    );
+    expect(findSimilarPeople({ full_name: "", surname: "Thobejane" }, [me])).toEqual([]);
   });
 });

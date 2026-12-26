@@ -383,6 +383,70 @@ describe("family record rules in the database", () => {
     ).rejects.toThrow("living_has_no_death_date");
   });
 
+  it("saves a partly known event together with its person tag", async () => {
+    await signInAs(editor);
+    const { rows: saved } = await db.query<{ id: string }>(
+      "SELECT save_timeline_event($1, 'Approximate event', 'milestone', p_person_id => $2, p_event_year => 1942::smallint, p_date_precision => 'circa') AS id",
+      [familyA, recordIds["persons"]],
+    );
+    const { rows } = await db.query(
+      "SELECT e.event_year, e.event_month, e.event_day, e.date_precision_code, e.sort_date::text, t.person_id FROM timeline_events e JOIN timeline_event_persons t ON t.timeline_event_id=e.id WHERE e.id=$1",
+      [saved[0]?.id],
+    );
+    expect(rows).toEqual([
+      {
+        event_year: 1942,
+        event_month: null,
+        event_day: null,
+        date_precision_code: "circa",
+        sort_date: "1942-01-01",
+        person_id: recordIds["persons"],
+      },
+    ]);
+  });
+
+  it("saves a decade for a recording and its oral history together", async () => {
+    await signInAs(editor);
+    const { rows: saved } = await db.query<{ id: string }>(
+      "SELECT save_memory($1, 'audio', 'a.mp3', 'Gogo', 'audio/mpeg', 10, p_event_year => 1930::smallint, p_date_precision => 'decade') AS id",
+      [familyA],
+    );
+    const { rows } = await db.query(
+      "SELECT m.event_year, m.date_precision_code, m.sort_date::text, h.era_year, h.date_precision_code AS history_precision FROM media m JOIN oral_histories h ON h.media_id=m.id WHERE m.id=$1",
+      [saved[0]?.id],
+    );
+    expect(rows).toEqual([
+      {
+        event_year: 1930,
+        date_precision_code: "decade",
+        sort_date: "1930-01-01",
+        era_year: 1930,
+        history_precision: "decade",
+      },
+    ]);
+  });
+
+  it("creates a new family with a partly known birth date in one step", async () => {
+    await signInAs(editor);
+    const { rows: saved } = await db.query<{ id: string }>(
+      "SELECT create_family_space(p_surname => 'Approximate family', p_self_name => 'Dineo', p_birth_year => 1942::smallint, p_birth_precision => 'circa') AS id",
+    );
+    const { rows } = await db.query(
+      "SELECT p.birth_year, p.birth_month, p.birth_day, p.birth_precision_code, r.role FROM persons p JOIN family_roles r ON r.family_id=p.family_id WHERE p.family_id=$1",
+      [saved[0]?.id],
+    );
+    expect(rows).toEqual([
+      {
+        birth_year: 1942,
+        birth_month: null,
+        birth_day: null,
+        birth_precision_code: "circa",
+        role: "owner",
+      },
+    ]);
+    await db.query("DELETE FROM families WHERE id=$1", [saved[0]?.id]);
+  });
+
   it("works out how exact a date is and where it sorts", async () => {
     await signInAs(editor);
     const { rows } = await db.query(

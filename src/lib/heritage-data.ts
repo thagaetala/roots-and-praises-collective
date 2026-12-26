@@ -372,6 +372,8 @@ export function readDateDraft({
       problem:
         "choose the month, or choose “Year or approximate year” when you only know the year.",
     };
+  if (!/^\d{1,2}$/.test(month) || Number(month) < 1 || Number(month) > 12)
+    return { problem: "choose a month from January to December." };
   const named = { ...known, month: Number(month) };
   if (!day) return { date: { ...named, precision: "month" } };
   const last = daysInMonth(named.year, named.month);
@@ -459,7 +461,16 @@ export function describeLifeDates(person: LifeDates) {
 
 /** Whole years between two fully known dates, or null when either is vague, missing or out of order. */
 export function yearsBetween(from: HeritageDate, to: HeritageDate) {
-  if ([from, to].some((date) => date.precision !== "exact" || date.day === null)) return null;
+  if (
+    [from, to].some(
+      (date) =>
+        date.precision !== "exact" ||
+        date.year === null ||
+        date.month === null ||
+        date.day === null,
+    )
+  )
+    return null;
   let years = Number(to.year) - Number(from.year);
   if (
     Number(to.month) < Number(from.month) ||

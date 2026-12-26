@@ -1,0 +1,180 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PersonForm, TimelineForm } from "@/components/workspace-forms";
+import type { Person } from "@/lib/heritage-data";
+
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
+vi.mock("@/hooks/use-heritage-lookups", async (load) => ({
+  ...(await load<typeof import("@/hooks/use-heritage-lookups")>()),
+  useHeritageLookups: () => ({ data: undefined }),
+}));
+const other = {
+  id: "gogo",
+  full_name: "Dineo Molefe",
+  surname: "Molefe",
+  birth_year: 1930,
+  birth_month: null,
+  birth_day: null,
+  birth_precision_code: "decade",
+  death_year: null,
+  death_month: null,
+  death_day: null,
+  death_precision_code: "unknown",
+  is_living: false,
+} as Person;
+const showPerson = (people: Person[] = [], person?: Person) => {
+  const saved = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <PersonForm
+        familyId="family"
+        familyCountry="ZA"
+        people={people}
+        clanNames={[]}
+        {...(person ? { person } : {})}
+        onSaved={saved}
+      />
+    </QueryClientProvider>,
+  );
+  if (!person)
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Dineo Molefe" } });
+  return saved;
+};
+const birth = () => within(screen.getByRole("group", { name: "Birth date" }));
+beforeEach(() => {
+  rpc.mockReset();
+  rpc.mockResolvedValue({ data: "person", error: null });
+});
+
+describe("approximate birth dates", () => {
+  it("saves an ancestor born in the 1930s, without making up a day", async () => {
+    const saved = showPerson();
+    fireEvent.click(screen.getByLabelText("This person has passed away"));
+    fireEvent.click(birth().getByRole("radio", { name: /Around a decade/ }));
+    fireEvent.change(birth().getByLabelText("Decade"), { target: { value: "1930" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add family member" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(rpc).toHaveBeenCalledWith(
+      "save_person",
+      expect.objectContaining({
+        p_person: expect.objectContaining({
+          birth_year: 1930,
+          birth_month: null,
+          birth_day: null,
+          birth_precision_code: "decade",
+          is_living: false,
+        }),
+      }),
+    );
+  });
+  it("saves a circa date with an explicit minor choice", async () => {
+    const saved = showPerson();
+    fireEvent.click(birth().getByRole("radio", { name: /Year or approximate/ }));
+    fireEvent.change(birth().getByLabelText("Year"), { target: { value: "2015" } });
+    fireEvent.click(birth().getByLabelText("Around this year, not certain"));
+    fireEvent.click(screen.getByRole("radio", { name: "Minor (<18)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add family member" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(rpc).toHaveBeenCalledWith(
+      "save_person",
+      expect.objectContaining({
+        p_person: expect.objectContaining({
+          birth_year: 2015,
+          birth_precision_code: "circa",
+          minor_override: true,
+        }),
+      }),
+    );
+  });
+  it("waits for confirmation of a similar name, then saves a separate new person", async () => {
+    const saved = showPerson([other]);
+    fireEvent.click(screen.getByRole("button", { name: "Add family member" }));
+    expect(rpc).not.toHaveBeenCalled();
+    expect(screen.getByRole("group", { name: "Is Dineo Molefe someone new?" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, add as a new person" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(rpc.mock.calls[0]?.[1]).not.toHaveProperty("p_person_id");
+  });
+  it("never saves a death date for someone marked living", async () => {
+    const saved = showPerson();
+    fireEvent.click(screen.getByLabelText("This person has passed away"));
+    const died = within(screen.getByRole("group", { name: "Date of passing" }));
+    fireEvent.click(died.getByRole("radio", { name: /Year or approximate/ }));
+    fireEvent.change(died.getByLabelText("Year"), { target: { value: "2000" } });
+    fireEvent.click(screen.getByLabelText("This person has passed away"));
+    fireEvent.click(screen.getByRole("button", { name: "Add family member" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(rpc).toHaveBeenCalledWith(
+      "save_person",
+      expect.objectContaining({
+        p_person: expect.objectContaining({
+          is_living: true,
+          death_year: null,
+          death_month: null,
+          death_day: null,
+          death_precision_code: "unknown",
+        }),
+      }),
+    );
+  });
+  it("keeps a partly known birth date when editing the person's story", async () => {
+    const saved = showPerson([other], other);
+    fireEvent.change(screen.getByLabelText("Their story"), { target: { value: "Remembered" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save family member" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(rpc).toHaveBeenCalledWith(
+      "save_person",
+      expect.objectContaining({
+        p_person_id: "gogo",
+        p_person: expect.objectContaining({ birth_year: 1930, birth_precision_code: "decade" }),
+      }),
+    );
+  });
+  it("counts an exact date automatically and refuses impossible days", async () => {
+    showPerson();
+    fireEvent.click(birth().getByRole("radio", { name: "Exact date" }));
+    fireEvent.change(birth().getByLabelText("Year"), { target: { value: "1942" } });
+    fireEvent.change(birth().getByLabelText("Month"), { target: { value: "2" } });
+    fireEvent.change(birth().getByLabelText("Day"), { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add family member" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("days 1 to 28");
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("timeline dates", () => {
+  const show = () => {
+    const saved = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TimelineForm familyId="family" people={[]} onSaved={saved} />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("What happened?"), { target: { value: "Moved home" } });
+    return saved;
+  };
+  it("saves a year-only event", async () => {
+    const saved = show();
+    fireEvent.click(screen.getByRole("radio", { name: /Year or approximate/ }));
+    fireEvent.change(screen.getByLabelText("Year"), { target: { value: "1942" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to the timeline" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(rpc).toHaveBeenCalledWith(
+      "save_timeline_event",
+      expect.objectContaining({ p_event_year: 1942, p_date_precision: "year" }),
+    );
+    expect(rpc.mock.calls[0]?.[1]).not.toHaveProperty("p_event_date");
+  });
+  it("saves an undated event without requiring a made-up date", async () => {
+    const saved = show();
+    fireEvent.click(screen.getByRole("radio", { name: "Not sure" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to the timeline" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(rpc).toHaveBeenCalledWith(
+      "save_timeline_event",
+      expect.objectContaining({ p_date_precision: "unknown" }),
+    );
+  });
+});
