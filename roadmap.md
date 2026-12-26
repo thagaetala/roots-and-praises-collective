@@ -27,3 +27,6 @@
 - [x] Add languages, parallel translations, sources, audio recitations and editing for praises and recordings; verified Owner, Editor and Viewer access, saved edits and playback at desktop and phone sizes.
 - [x] Add one voice recorder for voice stories and praises, with pause, listen back and microphone help, and show how much smaller each large photo becomes.
 - [x] Build AI family stories from saved family connections and dated events, and keep living children's birth dates, places and surnames out of what is shared.
+
+- [x] Clean saved story formatting, label drafts, add Owner/Editor editing and Owner deletion, and verify persistence and Viewer access.
+- [x] Add the approved best-effort 30-second family cooldown and verify rapid repeat calls are refused.

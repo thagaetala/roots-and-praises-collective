@@ -2,7 +2,9 @@ import { BookHeart, LockKeyhole, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { DialogRequest } from "@/components/workspace/workspace-dialog";
 import { EmptyState, PageHeading } from "@/components/workspace/shared";
-import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
+import { useFamilyUpdates, type FamilyWorkspace } from "@/hooks/use-family-workspace";
+import { StoryContent } from "@/components/story-content";
+import { RecordRemoval } from "@/components/record-removal";
 import { formatDate } from "@/lib/heritage-data";
 import type { FamilyPermissions } from "@/lib/heritage-permissions";
 
@@ -18,6 +20,7 @@ export function StoriesSection({
   permissions: FamilyPermissions;
   onOpen: (dialog: DialogRequest) => void;
 }) {
+  const { refresh } = useFamilyUpdates(data.family.id);
   return (
     <section>
       <PageHeading
@@ -55,14 +58,43 @@ export function StoriesSection({
               className="rounded-3xl border border-border bg-card p-6 sm:p-10"
             >
               <p className="text-xs font-semibold uppercase tracking-[0.13em] text-primary">
-                Kept with care · {formatDate(story.created_at.slice(0, 10))}
+                <span>
+                  {story.story_origin_code === "ai_draft"
+                    ? "AI-assisted draft · Review with your family"
+                    : story.story_origin_code === "ai_edited"
+                      ? "Edited by family"
+                      : "Written by family"}
+                </span>
+                <span className="mt-2 block font-normal tracking-normal text-muted-foreground">
+                  {formatDate(story.created_at.slice(0, 10))}
+                </span>
               </p>
               <h2 className="heritage-display mt-3 wrap-anywhere text-3xl sm:text-4xl">
                 {story.title}
               </h2>
-              <div className="mt-6 max-w-3xl whitespace-pre-wrap wrap-anywhere font-serif text-base leading-8 text-foreground/85">
-                {story.story_content}
+              <div className="mt-6 max-w-3xl">
+                <StoryContent content={story.story_content} />
               </div>
+              {permissions.canEdit && (
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <Button
+                    variant="outline"
+                    className="h-11 rounded-xl"
+                    onClick={() => onOpen({ mode: "edit-story", story })}
+                  >
+                    Edit story
+                  </Button>
+                  {permissions.canDelete && (
+                    <RecordRemoval
+                      table="family_stories"
+                      id={story.id}
+                      familyId={story.family_id}
+                      name={story.title}
+                      onRemoved={() => refresh("stories")}
+                    />
+                  )}
+                </div>
+              )}
             </article>
           ))}
         </div>

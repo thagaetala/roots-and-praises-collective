@@ -1048,6 +1048,44 @@ describe("family record rules in the database", () => {
     expect(rows).toEqual([{ actor: editor, action: "insert", summary: "Added Naledi" }]);
   });
 
+  describe("saved story editing permissions", () => {
+    it("lets Owners and Editors refine a story and keeps the contributor", async () => {
+      for (const user of [owner, editor]) {
+        await signInAs(user);
+        const { rows } = await db.query(
+          `UPDATE family_stories SET story_content='Family refined words', story_origin_code='ai_edited' WHERE id=$1 RETURNING story_content, story_origin_code, created_by`,
+          [recordIds["family_stories"]],
+        );
+        expect(rows).toEqual([
+          {
+            story_content: "Family refined words",
+            story_origin_code: "ai_edited",
+            created_by: owner,
+          },
+        ]);
+      }
+    });
+    it("lets a Viewer read but not edit a saved story", async () => {
+      await signInAs(viewer);
+      const before = await db.query(`SELECT story_content FROM family_stories WHERE id=$1`, [
+        recordIds["family_stories"],
+      ]);
+      expect(before.rows).toHaveLength(1);
+      const changed = await db.query(
+        `UPDATE family_stories SET story_content='Viewer overwrite' WHERE id=$1 RETURNING id`,
+        [recordIds["family_stories"]],
+      );
+      expect(changed.rows).toHaveLength(0);
+      expect(
+        (
+          await db.query(`SELECT story_content FROM family_stories WHERE id=$1`, [
+            recordIds["family_stories"],
+          ])
+        ).rows,
+      ).toEqual(before.rows);
+    });
+  });
+
   it("deletes a whole family with everything in it", async () => {
     await signInAs(owner);
     await db.query("DELETE FROM families WHERE id = $1", [familyA]);

@@ -7,6 +7,81 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FormError } from "@/components/form-fields";
 import { generateFamilyStory } from "@/lib/family-stories.functions";
+import { Textarea } from "@/components/ui/textarea";
+import { SubmitButton } from "@/components/form-fields";
+import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
+import { supabase } from "@/integrations/supabase/client";
+
+export type FamilyStory = FamilyWorkspace["stories"][number];
+
+export function EditStoryForm({ story, onSaved }: { story: FamilyStory; onSaved: () => void }) {
+  const [title, setTitle] = useState(story.title);
+  const [content, setContent] = useState(story.story_content);
+  const [error, setError] = useState("");
+  const mutation = useMutation({
+    mutationFn: async () => {
+      const { error: saveError } = await supabase
+        .from("family_stories")
+        .update({
+          title: title.trim(),
+          story_content: content.trim(),
+          story_origin_code:
+            story.story_origin_code === "human_written" ? "human_written" : "ai_edited",
+        })
+        .eq("family_id", story.family_id)
+        .eq("id", story.id)
+        .select("id")
+        .single();
+      if (saveError) throw saveError;
+    },
+    onSuccess: onSaved,
+    onError: () =>
+      setError("We couldn't save your changes. Your words are still here; please try again."),
+  });
+  return (
+    <form
+      className="space-y-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setError("");
+        if (!title.trim() || !content.trim()) {
+          setError("Please add a title and some story words.");
+          return;
+        }
+        mutation.mutate();
+      }}
+    >
+      <div className="space-y-2">
+        <Label htmlFor="edit-story-title">Story title</Label>
+        <Input
+          id="edit-story-title"
+          value={title}
+          maxLength={200}
+          required
+          disabled={mutation.isPending}
+          onChange={(event) => setTitle(event.target.value)}
+          className="h-12 rounded-xl"
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="edit-story-content">Story words</Label>
+        <Textarea
+          id="edit-story-content"
+          value={content}
+          required
+          disabled={mutation.isPending}
+          onChange={(event) => setContent(event.target.value)}
+          className="min-h-72 rounded-xl leading-7"
+        />
+        <p className="text-sm text-muted-foreground">
+          Refine this draft with your family. Saving these changes does not send anything to AI.
+        </p>
+      </div>
+      <FormError message={error} />
+      <SubmitButton busy={mutation.isPending}>Save story changes</SubmitButton>
+    </form>
+  );
+}
 
 export function StoryForm({ familyId, onSaved }: { familyId: string; onSaved: () => void }) {
   const [title, setTitle] = useState("Our family story");
@@ -91,8 +166,8 @@ export function StoryForm({ familyId, onSaved }: { familyId: string; onSaved: ()
         </span>
       </label>
       <p className="text-xs leading-5 text-muted-foreground">
-        Your choice is asked every time. The saved story stays private to this family’s
-        collaborators.
+        AI-assisted draft · Review with your family. Your choice is asked every time. The saved
+        story stays private to this family’s collaborators.
       </p>
       {unfiledStory && (
         <div className="space-y-2">

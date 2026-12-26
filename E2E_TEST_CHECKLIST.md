@@ -177,11 +177,13 @@ Use non-sensitive test content and files you have permission to upload. Name rec
 - [x] **AI-04 — Verify generation and saving.** Wait for completion without repeatedly submitting.  
   **Expected:** A non-empty story is saved with the chosen title, the success message **Your family's story has been saved.** appears, and the saved-story count increases. Review the text for obviously incorrect or culturally disrespectful statements; do not treat generated text as verified family history.  
   **Result (2026-12-18):** Pass — story shows a raw "###" heading marker
+  **Re-run (2026-12-26, story editing):** Pass — a real AI request saved a draft in a temporary family; it displayed the AI-assisted draft label. An Owner then saved `###` / `##` headings and `**` emphasis in the edit form: after reload they displayed as clean headings and bold words, without raw markers.
 
 - [x] **AI-05 — Verify persistence and collaborator access.** Reload as Owner and confirm the story remains. Open **Our family stories** as the invited Viewer.  
   **Expected:** Both collaborators can read the saved story, while the Viewer still has no generation control.  
   **Result (2026-12-18):** Partial — Owner half passes; Viewer half blocked by INV-03  
   **Re-run after fix (2026-12-18):** Pass on desktop and phone — Owner and Viewer both read the saved story; Viewer has no generation control. The re-run used a pre-saved test story, not a new AI generation.
+  **Re-run (2026-12-26, story editing):** Pass — Owner (1280×1800) and Editor (375×812) each changed the title and words, reloaded, and saw the changes labelled Edited by family. Viewer (375×812) read the same edited words after reload, had no generate/edit/delete controls, and a direct overwrite changed no rows. Only the temporary family’s role was switched; existing family access was untouched. Owner confirmed deletion and the story remained removed after reload. The test family was removed afterwards.
 
 - [x] **AI-06 — Verify consent is requested again.** As Owner, reopen **Generate a family story**.  
   **Expected:** The consent checkbox is cleared and the generate button is disabled again. If generation or saving fails, the app shows a useful error; any generated but unsaved draft remains available to copy before closing.  
@@ -323,3 +325,7 @@ Checked in Chromium with a simulated microphone, as a temporary Owner in a throw
 - **Photo sizes shown before saving:** a 5.0 MB family cover became 375 KB and a 5.8 MB photo became 432 KB, preview included. A 3.9 MB portrait became 253 KB.
 - A blocked microphone and a device without one each show their own guidance. A Viewer has no record button (automated test).
 - Not checked: a real phone, Safari, or a real voice.
+
+### Story cooldown check — 2026-12-26
+
+The approved best-effort check refused a repeat request against a test AI story saved within 30 seconds, before contacting AI. It checks recent saved AI stories in the same family, including family-edited AI stories, not human-written entries. Simultaneous calls, unsuccessful generations, and deleting a recent story can bypass it; no daily cap or strict request reservation is claimed. All 265 tests pass. No physical phone was used; phone checks used Chromium at 375×812.

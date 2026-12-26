@@ -24,6 +24,9 @@ export const generateFamilyStory = createServerFn({ method: "POST" })
     });
     if (roleError || !canEdit) throw new Error("An Owner or Editor can create a family story.");
 
+    const { checkStoryCooldown } = await import("@/lib/story-cooldown.server");
+    await checkStoryCooldown(context.supabase, data.familyId);
+
     const { data: family, error: familyError } = await context.supabase
       .from("families")
       .select("surname, motto, description, jurisdictions(minor_age_threshold)")

@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { AddRelative } from "@/components/workspace/add-relative";
 import { OralHistoryForm, type OralHistory } from "@/components/oral-history-form";
 import { PraiseForm, type Praise } from "@/components/praise-form";
-import { StoryForm } from "@/components/story-form";
+import { EditStoryForm, StoryForm, type FamilyStory } from "@/components/story-form";
 import {
   Dialog,
   DialogContent,
@@ -39,6 +39,7 @@ export type DialogRequest =
   | { mode: "upload"; files: File[] }
   | { mode: "praise"; praise?: Praise }
   | { mode: "history"; history: OralHistory }
+  | { mode: "edit-story"; story: FamilyStory }
   | { mode: "record" | "timeline" | "album" | "invite" | "story" | "profile" | "new-family" };
 
 export function WorkspaceDialog({
@@ -196,6 +197,13 @@ export function WorkspaceDialog({
             onSaved={saved("Your family's story has been saved.", "stories")}
           />
         )}
+        {request?.mode === "edit-story" && (
+          <EditStoryForm
+            key={request.story.id}
+            story={request.story}
+            onSaved={saved("Your story changes are saved.", "stories")}
+          />
+        )}
         {request?.mode === "profile" && profile && (
           <ProfileForm
             profile={profile}
@@ -268,6 +276,8 @@ function dialogTitle(mode: DialogRequest["mode"] | undefined) {
       return "Welcome a relative";
     case "story":
       return "Create a family story";
+    case "edit-story":
+      return "Edit story";
     case "profile":
       return "Your profile";
     case "upload":
@@ -303,6 +313,8 @@ function dialogDescription(mode: DialogRequest["mode"] | undefined) {
       return "Choose an Editor or Viewer. Only this family’s Owner can invite relatives.";
     case "story":
       return "Your family chooses what details to share before each story.";
+    case "edit-story":
+      return "Keep the words your family recognises and correct anything that doesn't feel right.";
     case "profile":
       return "This profile is separate from the sign-in details for your account.";
     case "upload":
