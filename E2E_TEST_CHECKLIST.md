@@ -289,6 +289,17 @@ A temporary family with one account given each role in turn, then removed. Real 
 - Searching "Mokwena" finds its clan on Clan & praises and the clan's person on the tree. No page, form or profile measured scrolled sideways.
 - Saves with one clan and one cultural group (as the published app sends them), and refusing another family's clan, are covered by automated tests only.
 
+### Praise poetry and oral histories, verified 2026-12-26
+
+A separate temporary family, with the signed-in account given Owner, Editor and Viewer access in turn. The account's real families and their access were not changed.
+
+- **Owner (1280×1800):** Added a Dithoko test entry with Sesotho, Oral tradition, a clan, two original stanzas and translations, and an external elder's name. Recorded and attached audio, then played it from the saved card. Edited the translation and changed the reciter to a tree person; the external name was cleared, and everything persisted after reload. The selector offered all 11 listed languages plus Another language, with Not said also available.
+- **Owner:** Uploaded a test sound file as an oral history with Sepedi, Documented record, a separate storyteller, recorded location, summary and transcript. Edited the summary and transcript; reload kept them, and playback started. The title, source, summary, transcript and storyteller are not stored on the file's media record.
+- **Editor (320×693):** Edited the Dithoko translation and the oral history summary, both persisting after reload. Added an Izithakazelo test entry with isiZulu and an attached sound file; it persisted after reload without creating an extra oral history entry. No page or form checked scrolled sideways. The memories page also fit at 375×812 and 1280×1800.
+- **Viewer (320×693 and 1280×1800):** Read praises, opened translations and transcripts, and played a recitation. No add or edit controls were shown. Direct attempts to edit praises and recording summaries, both through their records and through the praise saving function, changed nothing.
+- **Automated tests:** 235 pass. Added checks for the atomic praise/audio save and rollback, cross-family clan/person/audio refusal, mutually exclusive reciters, unchanged contributor attribution, independent recording details, preserved tags, Viewer write refusal, verse pairing, upload cleanup, and microphone permission/stop/close handling. Independent review found no critical or high issues.
+- **Limit of verification:** The browser used a simulated microphone and the uploaded sound was a test tone, not a real elder's voice. Playback was exercised but not listened to. Physical iPhone/Safari recording and playback were not checked.
+
 ## Release sign-off
 
 - [ ] All four flow results are **Pass**; no required check is Failed or Blocked.

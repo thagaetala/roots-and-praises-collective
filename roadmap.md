@@ -24,3 +24,4 @@
 - [x] Give each partnership its own branch on the tree, highlight search results without hiding relatives, and add the Focus view for phones.
 - [x] Tag several relatives on photos, recordings and timeline events, keep the storyteller apart, and show everything a person is tagged in on their profile.
 - [x] Keep any number of clans with searchable surname variants, and let each person have several clans and cultural identities in their own words.
+- [x] Add languages, parallel translations, sources, audio recitations and editing for praises and recordings; verified Owner, Editor and Viewer access, saved edits and playback at desktop and phone sizes.

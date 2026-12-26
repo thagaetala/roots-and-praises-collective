@@ -704,6 +704,198 @@ describe("family record rules in the database", () => {
     expect(await count("persons WHERE full_name = 'Mixed up'")).toBe(0);
   });
 
+  it("saves praises with translations, sources, clans and a new recitation, and keeps attribution on edit", async () => {
+    await signInAs(editor);
+    const [reciter = ""] = await addPeople(familyA, "Praise elder");
+    const clan = (
+      await db.query<{ id: string }>(
+        "INSERT INTO clan_profiles(family_id, clan_name) VALUES ($1, 'Praises clan') RETURNING id",
+        [familyA],
+      )
+    ).rows[0]?.id;
+    const { rows } = await db.query<{ id: string }>(
+      "SELECT save_praise($1, $2, p_recitation => $3) AS id",
+      [
+        familyA,
+        {
+          title: "Dithoko",
+          poetry_type: "dithoko",
+          vernacular_text: "Original verse",
+          translation_text: "Translation",
+          language_code: "st",
+          source_type_code: "oral_tradition",
+          clan_profile_id: clan,
+          reciter_person_id: reciter,
+        },
+        { storage_path: `${familyA}/recitation.mp3`, mime_type: "audio/mpeg", file_size_bytes: 10 },
+      ],
+    );
+    const id = rows[0]?.id;
+    const read = async () =>
+      (
+        await db.query<Record<string, unknown>>(
+          "SELECT title, translation_text, language_code, source_type_code, clan_profile_id, reciter_person_id, reciter_label, created_by, audio_media_id FROM praise_poetry WHERE id = $1",
+          [id],
+        )
+      ).rows[0];
+    const added = await read();
+    expect(added).toMatchObject({
+      title: "Dithoko",
+      translation_text: "Translation",
+      language_code: "st",
+      source_type_code: "oral_tradition",
+      clan_profile_id: clan,
+      reciter_person_id: reciter,
+      reciter_label: null,
+      created_by: editor,
+    });
+    expect(
+      await count("media WHERE id = $1 AND media_type = 'audio'", [added?.["audio_media_id"]]),
+    ).toBe(1);
+    expect(await count("oral_histories WHERE media_id = $1", [added?.["audio_media_id"]])).toBe(0);
+    await signInAs(owner);
+    await db.query("SELECT save_praise($1, $2, $3)", [
+      familyA,
+      { title: "Edited Dithoko", reciter_person_id: null, reciter_label: "External elder" },
+      id,
+    ]);
+    expect(await read()).toEqual({
+      ...added,
+      title: "Edited Dithoko",
+      reciter_person_id: null,
+      reciter_label: "External elder",
+    });
+    // A Viewer may neither add nor change a praise, not even with a stored recording attached.
+    await signInAs(viewer);
+    await expect(
+      db.query("SELECT save_praise($1, $2, $3)", [familyA, { title: "Viewer edit" }, id]),
+    ).rejects.toThrow("not saved");
+    await expect(
+      db.query("SELECT save_praise($1, $2)", [
+        familyA,
+        { title: "Viewer praise", vernacular_text: "Words" },
+      ]),
+    ).rejects.toThrow("row-level security");
+    expect(await read()).toEqual({
+      ...added,
+      title: "Edited Dithoko",
+      reciter_person_id: null,
+      reciter_label: "External elder",
+    });
+  });
+
+  it("refuses another family's reciter, clan or recording and rolls back a new recitation if a praise is refused", async () => {
+    await signInAs(editor);
+    const [other = ""] = await addPeople(familyB, "Other elder");
+    const clan = (
+      await db.query<{ id: string }>(
+        "INSERT INTO clan_profiles(family_id, clan_name) VALUES ($1, 'Other praises clan') RETURNING id",
+        [familyB],
+      )
+    ).rows[0]?.id;
+    const media = (
+      await db.query<{ id: string }>(
+        "INSERT INTO media(family_id, media_type, web_storage_path, uploaded_by) VALUES ($1, 'audio', 'other.mp3', $2) RETURNING id",
+        [familyB, editor],
+      )
+    ).rows[0]?.id;
+    const base = { title: "Refused praise", vernacular_text: "Words" };
+    for (const extra of [
+      { reciter_person_id: other },
+      { clan_profile_id: clan },
+      { audio_media_id: media },
+    ]) {
+      await expect(
+        db.query("SELECT save_praise($1, $2)", [familyA, { ...base, ...extra }]),
+      ).rejects.toThrow("foreign key");
+    }
+    await expect(
+      db.query("SELECT save_praise($1, $2, p_recitation => $3)", [
+        familyA,
+        { ...base, reciter_person_id: other },
+        { storage_path: "refused.mp3", mime_type: "audio/mpeg", file_size_bytes: 10 },
+      ]),
+    ).rejects.toThrow("foreign key");
+    expect(await count("media WHERE web_storage_path = 'refused.mp3'")).toBe(0);
+    expect(await count("praise_poetry WHERE title = 'Refused praise'")).toBe(0);
+    const [elder = ""] = await addPeople(familyA, "Two reciters");
+    await expect(
+      db.query("SELECT save_praise($1, $2)", [
+        familyA,
+        { ...base, reciter_person_id: elder, reciter_label: "An external elder" },
+      ]),
+    ).rejects.toThrow("praise_poetry_one_reciter");
+  });
+
+  it("saves recording details separately from the caption and lets Editors, but not Viewers, edit them", async () => {
+    await signInAs(editor);
+    const [elder = "", mentioned = ""] = await addPeople(
+      familyA,
+      "Recorded elder",
+      "Mentioned relative",
+    );
+    const { rows } = await db.query<{ id: string }>(
+      "SELECT save_memory($1, 'audio', 'with-details.mp3', 'Our move', 'audio/mpeg', 10, p_caption => 'File caption', p_storyteller_person_id => $2, p_person_ids => $3, p_history => $4) AS id",
+      [
+        familyA,
+        elder,
+        [mentioned],
+        {
+          summary: "The story summary",
+          transcript: "Words as spoken",
+          language_code: "nso",
+          source_type_code: "oral_tradition",
+          recorded_location: "Polokwane",
+        },
+      ],
+    );
+    const id = rows[0]?.id;
+    const read = async () =>
+      (
+        await db.query<Record<string, unknown>>(
+          "SELECT h.title, h.summary, h.transcript, h.language_code, h.source_type_code, h.recorded_location, h.storyteller_person_id, h.created_by, m.caption FROM oral_histories h JOIN media m ON m.id = h.media_id WHERE m.id = $1",
+          [id],
+        )
+      ).rows[0];
+    const added = await read();
+    expect(added).toEqual({
+      title: "Our move",
+      summary: "The story summary",
+      transcript: "Words as spoken",
+      language_code: "nso",
+      source_type_code: "oral_tradition",
+      recorded_location: "Polokwane",
+      storyteller_person_id: elder,
+      created_by: editor,
+      caption: "File caption",
+    });
+    await signInAs(owner);
+    await db.query(
+      "UPDATE oral_histories SET summary = 'Updated summary', transcript = 'Updated transcript' WHERE media_id = $1",
+      [id],
+    );
+    expect(await read()).toEqual({
+      ...added,
+      summary: "Updated summary",
+      transcript: "Updated transcript",
+    });
+    expect(
+      await count(
+        "oral_history_persons WHERE oral_history_id = (SELECT id FROM oral_histories WHERE media_id = $1) AND person_id = $2",
+        [id, mentioned],
+      ),
+    ).toBe(1);
+    expect(
+      await count(
+        "oral_history_persons WHERE oral_history_id = (SELECT id FROM oral_histories WHERE media_id = $1) AND person_id = $2",
+        [id, elder],
+      ),
+    ).toBe(0);
+    await signInAs(viewer);
+    await db.query("UPDATE oral_histories SET summary = 'Viewer edit' WHERE media_id = $1", [id]);
+    expect((await read())?.["summary"]).toBe("Updated summary");
+  });
+
   it("saves a recording with its oral history, or neither", async () => {
     await signInAs(editor);
     const [person = ""] = await addPeople(familyA, "Gogo");

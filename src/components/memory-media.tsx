@@ -110,7 +110,7 @@ export function OralHistoryCard({
       ].filter(Boolean)
     : [];
   const chips = { photoUrls: data.personPhotos, onOpenPerson };
-  const about = history.summary || recording?.caption;
+  const about = history.summary;
   return (
     <article className="wrap-anywhere rounded-2xl border border-border bg-card p-4">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">

@@ -247,6 +247,7 @@ describe("the family's clans", () => {
         clanSearch={clanSearch}
         onClanSearchChange={() => {}}
         onOpen={() => {}}
+        onOpenPerson={() => {}}
       />,
     );
 

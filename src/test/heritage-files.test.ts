@@ -42,3 +42,11 @@ describe("preparing a photo", () => {
     expect(files.map((file) => file.body)).toEqual([heic]);
   });
 });
+
+it("gives an untyped voice note a sound type and uploads it with that type", async () => {
+  const { memoryKind, originalFile, storedType } = await import("@/lib/heritage-files");
+  const voice = new File(["voice"], "voice.m4a");
+  expect(memoryKind(voice)).toBe("audio");
+  expect(storedType(voice)).toBe("audio/mp4");
+  expect(originalFile("family", voice, storedType(voice)).body.type).toBe("audio/mp4");
+});
