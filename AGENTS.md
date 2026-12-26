@@ -45,3 +45,5 @@ use the editor.
 
 - Load `read-excel-file/browser` dynamically only in the file-selection parser; map first-worksheet Excel and CSV through one local spreadsheet mapper, preserving cultural columns as labelled biography notes without writing deprecated clan fields.
 - Write tree exports only in `src/lib/tree-export.ts`, and give every tag or column it writes a reader in `src/lib/tree-import.ts` plus a round-trip test, so a family's own file always comes back whole.
+
+- Merge duplicates only through the family-locked, Owner-checked atomic RPC on normalized records; preserve tags, affiliations and private portraits, and keep legacy cleanup from deleting moved links, because person deletion cascades through older records.

@@ -225,6 +225,34 @@
       "when": 1798290682730,
       "tag": "0031_refuse_shared_matches_and_name_circular_links",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798314970702,
+      "tag": "0032_merge_duplicate_person",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798315131086,
+      "tag": "0033_fix_duplicate_merge_record_preservation",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798315161353,
+      "tag": "0034_align_merge_activity_action",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798315366853,
+      "tag": "0035_preserve_merged_legacy_links",
+      "breakpoints": true
     }
   ]
 }

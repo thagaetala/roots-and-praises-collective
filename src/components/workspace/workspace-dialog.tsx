@@ -1,3 +1,4 @@
+import { MergePersonDialog } from "@/components/merge-person-dialog";
 import { toast } from "sonner";
 import { TreeExportDialog } from "@/components/tree-export-dialog";
 import { TreeImportDialog } from "@/components/tree-import-dialog";
@@ -36,6 +37,7 @@ import type { Clan, FamilyLink, Person } from "@/lib/heritage-data";
 
 /** The form to open, with the record it starts from. */
 export type DialogRequest =
+  | { mode: "merge-person"; firstId: string; secondId?: string }
   | { mode: "person"; person?: Person }
   /** Someone new or already on the tree, connected to `from`; `unionId` is offered for a child. */
   | { mode: "relative"; from: Person; unionId?: string }
@@ -127,6 +129,23 @@ export function WorkspaceDialog({
           </DialogDescription>
         </DialogHeader>
         <WhoIsWho people={data.people} parentLinks={data.parentLinks}>
+          {request?.mode === "merge-person" && permissionsFor(data.role).canDelete && (
+            <MergePersonDialog
+              data={data}
+              firstId={request.firstId}
+              {...(request.secondId ? { secondId: request.secondId } : {})}
+              onSaved={saved(
+                "Duplicate merged. Family connections and memories have been kept.",
+                "people",
+                "parentLinks",
+                "unions",
+                "media",
+                "histories",
+                "events",
+                "poetry",
+              )}
+            />
+          )}
           {request?.mode === "import-tree" && permissionsFor(data.role).canEdit && (
             <TreeImportDialog
               familyId={familyId}
@@ -289,6 +308,8 @@ export function WorkspaceDialog({
 
 function dialogTitle(mode: DialogRequest["mode"] | undefined) {
   switch (mode) {
+    case "merge-person":
+      return "Merge duplicate person";
     case "import-tree":
       return "Import a family tree";
     case "export-tree":
@@ -330,6 +351,8 @@ function dialogTitle(mode: DialogRequest["mode"] | undefined) {
 
 function dialogDescription(mode: DialogRequest["mode"] | undefined) {
   switch (mode) {
+    case "merge-person":
+      return "Compare two records before keeping them as one relative.";
     case "import-tree":
       return "Review a GEDCOM or CSV file before adding it to your private family tree.";
     case "export-tree":

@@ -1831,3 +1831,294 @@ describe("family record rules in the database", () => {
     expect(loose).toEqual([]);
   });
 });
+
+describe("Owner-only duplicate merge", () => {
+  const mergeFamily = "eaf9e728-608d-48c2-a57d-000000000009";
+  const otherFamily = "eaf9e728-608d-48c2-a57d-000000000010";
+  beforeAll(async () => {
+    await db.exec("RESET ROLE");
+    for (const id of [mergeFamily, otherFamily]) {
+      await db.query("INSERT INTO families(id,created_by,surname) VALUES($1,$2,'Merge Test')", [
+        id,
+        owner,
+      ]);
+      await db.query(
+        "INSERT INTO family_roles(family_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'editor'),($1,$4,'viewer')",
+        [id, owner, editor, viewer],
+      );
+    }
+  });
+
+  const merge = (keep: string, remove: string, fields: unknown = {}) =>
+    db.query("SELECT merge_duplicate_person($1,$2,$3,$4::jsonb) AS id", [
+      mergeFamily,
+      keep,
+      remove,
+      JSON.stringify(fields),
+    ]);
+  it("preserves normalized links, tags, reciters, storytellers and cultural details", async () => {
+    await signInAs(owner);
+    const [keep, remove, parent, child, partner] = await addPeople(
+      mergeFamily,
+      "Merge Keep",
+      "Merge Duplicate",
+      "Merge Parent",
+      "Merge Child",
+      "Merge Partner",
+    );
+    if (!keep || !remove || !parent || !child || !partner) throw new Error("Missing fixture");
+    await linkParent(parent, keep, mergeFamily);
+    await linkParent(parent, remove, mergeFamily);
+    await linkParent(remove, child, mergeFamily);
+    await db.query(
+      "SELECT save_union($1,$2,$3,NULL,NULL,'current','confirmed','Merge partnership',NULL,NULL)",
+      [mergeFamily, remove, partner],
+    );
+    await db.query(
+      "INSERT INTO person_cultural_affiliations(family_id,person_id,affiliation_label) VALUES($1,$2,'Merge culture')",
+      [mergeFamily, remove],
+    );
+    for (const [table, fk, base, columns, values] of [
+      [
+        "media_person_tags",
+        "media_id",
+        "media",
+        "media_type,web_storage_path,uploaded_by",
+        "'photo','merge-photo.jpg',$2",
+      ],
+      [
+        "oral_history_persons",
+        "oral_history_id",
+        "oral_histories",
+        "title,created_by,storyteller_person_id",
+        "'Merge history',$2,$3",
+      ],
+      [
+        "timeline_event_persons",
+        "timeline_event_id",
+        "timeline_events",
+        "title,event_type,created_by",
+        "'Merge event','milestone',$2",
+      ],
+    ]) {
+      const { rows } = await db.query<{ id: string }>(
+        `INSERT INTO ${base}(family_id,${columns}) VALUES($1,${values}) RETURNING id`,
+        base === "oral_histories" ? [mergeFamily, owner, remove] : [mergeFamily, owner],
+      );
+      const id = rows[0]?.id;
+      if (!id) throw new Error("Missing record");
+      await db.query(
+        `INSERT INTO ${table}(family_id,${fk},person_id) VALUES($1,$2,$3),($1,$2,$4)`,
+        [mergeFamily, id, keep, remove],
+      );
+    }
+    await db.query(
+      "INSERT INTO praise_poetry(family_id,title,poetry_type,created_by,reciter_person_id) VALUES($1,'Merge praise','dithoko',$2,$3)",
+      [mergeFamily, owner, remove],
+    );
+    await merge(keep, remove, {
+      full_name: "Merged relative",
+      biography: "Both stories",
+      birth_year: 1977,
+      birth_precision_code: "circa",
+    });
+    expect(await count("persons WHERE id=$1", [remove])).toBe(0);
+    expect(
+      await count(
+        "parent_child_links WHERE family_id=$1 AND (parent_person_id=$2 OR child_person_id=$2)",
+        [mergeFamily, keep],
+      ),
+    ).toBe(2);
+    expect(await count("union_partners WHERE person_id=$1", [keep])).toBe(1);
+    for (const table of ["media_person_tags", "oral_history_persons", "timeline_event_persons"])
+      expect(await count(`${table} WHERE person_id=$1`, [keep])).toBe(1);
+    expect(await count("oral_histories WHERE storyteller_person_id=$1", [keep])).toBe(1);
+    expect(await count("praise_poetry WHERE reciter_person_id=$1", [keep])).toBe(1);
+    expect(await count("person_cultural_affiliations WHERE person_id=$1", [keep])).toBe(1);
+    const { rows } = await db.query<{
+      biography: string;
+      birth_year: number;
+      birth_precision_code: string;
+    }>("SELECT biography,birth_year,birth_precision_code FROM persons WHERE id=$1", [keep]);
+    expect(rows[0]).toEqual({
+      biography: "Both stories",
+      birth_year: 1977,
+      birth_precision_code: "circa",
+    });
+  });
+  it("rejects Editors, Viewers and outsiders even when called directly", async () => {
+    await signInAs(owner);
+    const [a, b] = await addPeople(mergeFamily, "Protected A", "Protected B");
+    if (!a || !b) throw new Error("Missing fixture");
+    for (const user of [editor, viewer, outsider]) {
+      await signInAs(user);
+      await expect(merge(a, b)).rejects.toThrow("Only a family Owner");
+    }
+    await signInAs(owner);
+    expect(await count("persons WHERE id IN ($1,$2)", [a, b])).toBe(2);
+  });
+  it("rejects ancestors and cross-family merges without changing any record", async () => {
+    await signInAs(owner);
+    const [a, b, c] = await addPeople(
+      mergeFamily,
+      "Merge ancestor",
+      "Merge middle",
+      "Merge descendant",
+    );
+    const [other] = await addPeople(otherFamily, "Other family");
+    if (!a || !b || !c || !other) throw new Error("Missing fixture");
+    await linkParent(a, b, mergeFamily);
+    await linkParent(b, c, mergeFamily);
+    await expect(merge(a, c, { full_name: "Wrong" })).rejects.toThrow("ancestor");
+    await expect(merge(a, other)).rejects.toThrow("Both relatives must belong");
+    expect(await count("persons WHERE id IN ($1,$2,$3)", [a, b, c])).toBe(3);
+    await expect(merge(a, a)).rejects.toThrow("two different");
+  });
+  it("rolls back all rewiring when selected fields violate a date rule", async () => {
+    await signInAs(owner);
+    const [a, b, c] = await addPeople(
+      mergeFamily,
+      "Rollback Keep",
+      "Rollback Remove",
+      "Rollback Child",
+    );
+    if (!a || !b || !c) throw new Error("Missing fixture");
+    await linkParent(b, c, mergeFamily);
+    await expect(merge(a, b, { is_living: true, death_year: 2000 })).rejects.toThrow();
+    expect(await count("persons WHERE id=$1", [b])).toBe(1);
+    expect(await count("parent_child_links WHERE parent_person_id=$1", [b])).toBe(1);
+  });
+});
+
+// Additional preservation cases share the isolated merge test family.
+describe("duplicate merge preservation edge cases", () => {
+  const space = "eaf9e728-608d-48c2-a57d-000000000009";
+  it("keeps both private portraits, the selected import identifier and all clan affiliations", async () => {
+    await signInAs(owner);
+    const [a, b] = await addPeople(space, "Portrait A", "Portrait B");
+    if (!a || !b) throw new Error("Missing fixture");
+    await db.query("UPDATE persons SET avatar_storage_path=$2,gedcom_uid=$3 WHERE id=$1", [
+      a,
+      space + "/people/first.png",
+      "merge-first",
+    ]);
+    await db.query("UPDATE persons SET avatar_storage_path=$2,gedcom_uid=$3 WHERE id=$1", [
+      b,
+      space + "/people/second.png",
+      "merge-second",
+    ]);
+    const { rows } = await db.query<{ id: string }>(
+      "INSERT INTO clan_profiles(family_id,clan_name) VALUES($1,'Merge clan') RETURNING id",
+      [space],
+    );
+    await db.query(
+      "INSERT INTO person_clan_affiliations(family_id,person_id,clan_profile_id,affiliation_type_code) VALUES($1,$2,$4,'paternal'),($1,$3,$4,'maternal')",
+      [space, a, b, rows[0]?.id],
+    );
+    await db.query("SELECT merge_duplicate_person($1,$2,$3,$4)", [
+      space,
+      a,
+      b,
+      JSON.stringify({
+        avatar_storage_path: space + "/people/second.png",
+        gedcom_uid: "merge-second",
+      }),
+    ]);
+    expect(await count("media_person_tags WHERE person_id=$1", [a])).toBe(2);
+    expect(await count("person_clan_affiliations WHERE person_id=$1", [a])).toBe(2);
+    expect(
+      (await db.query("SELECT avatar_storage_path,gedcom_uid FROM persons WHERE id=$1", [a]))
+        .rows[0],
+    ).toEqual({ avatar_storage_path: space + "/people/second.png", gedcom_uid: "merge-second" });
+  });
+  it("combines an identical partnership without losing its children or notes", async () => {
+    await signInAs(owner);
+    const [a, b, partner, child] = await addPeople(
+      space,
+      "Couple A",
+      "Couple B",
+      "Couple Partner",
+      "Couple Child",
+    );
+    if (!a || !b || !partner || !child) throw new Error("Missing fixture");
+    const first = (
+      await db.query<{ id: string }>(
+        "SELECT save_union($1,$2,$3,NULL,NULL,'current','confirmed','First note',1977::smallint,NULL) AS id",
+        [space, a, partner],
+      )
+    ).rows[0]?.id;
+    const second = (
+      await db.query<{ id: string }>(
+        "SELECT save_union($1,$2,$3,NULL,NULL,'current','confirmed','Second note',1977::smallint,NULL) AS id",
+        [space, b, partner],
+      )
+    ).rows[0]?.id;
+    await db.query(
+      "INSERT INTO parent_child_links(family_id,parent_person_id,child_person_id,union_id) VALUES($1,$2,$4,$5),($1,$3,$4,$6)",
+      [space, a, b, child, first, second],
+    );
+    await db.query("SELECT merge_duplicate_person($1,$2,$3,'{}')", [space, a, b]);
+    expect(await count("union_partners WHERE person_id=$1", [a])).toBe(1);
+    expect(await count("parent_child_links WHERE parent_person_id=$1", [a])).toBe(1);
+    expect(
+      (await db.query<{ notes: string }>("SELECT notes FROM unions WHERE id=$1", [first])).rows[0]
+        ?.notes,
+    ).toBe("First note\n\nSecond note");
+  });
+});
+
+describe("merged connections inherited from the previous app", () => {
+  it("keeps normalized parents, children and partners after legacy rows cascade away", async () => {
+    const space = "eaf9e728-608d-48c2-a57d-000000000009";
+    await signInAs(owner);
+    const [a, b, parent, child, partner] = await addPeople(
+      space,
+      "Legacy Keep",
+      "Legacy Remove",
+      "Legacy Parent",
+      "Legacy Child",
+      "Legacy Partner",
+    );
+    if (!a || !b || !parent || !child || !partner) throw new Error("Missing fixture");
+    // Only this regression fixture writes retired rows, simulating records from the previous app.
+    await db.query(
+      "INSERT INTO relationships(family_id,person_id,related_person_id,relationship_type) VALUES($1,$2,$3,'parent'),($1,$3,$4,'parent'),($1,$3,$5,'spouse')",
+      [space, parent, b, child, partner],
+    );
+    await db.query("SELECT merge_duplicate_person($1,$2,$3,'{}')", [space, a, b]);
+    expect(
+      await count(
+        "parent_child_links WHERE family_id=$1 AND (parent_person_id=$2 OR child_person_id=$2)",
+        [space, a],
+      ),
+    ).toBe(2);
+    expect(await count("union_partners WHERE family_id=$1 AND person_id=$2", [space, a])).toBe(1);
+  });
+});
+
+describe("duplicate merge boundary validation", () => {
+  it("refuses signed-out callers and rejects protected field changes or unrelated portraits", async () => {
+    const space = "eaf9e728-608d-48c2-a57d-000000000009";
+    await signInAs(owner);
+    const [a, b] = await addPeople(space, "Boundary A", "Boundary B");
+    if (!a || !b) throw new Error("Missing fixture");
+    await db.query("SELECT set_config('request.jwt.claims','{}',false)");
+    await expect(
+      db.query("SELECT merge_duplicate_person($1,$2,$3,'{}')", [space, a, b]),
+    ).rejects.toThrow("Only a family Owner");
+    await signInAs(owner);
+    for (const fields of [
+      { family_id: familyB },
+      { avatar_storage_path: space + "/unrelated.jpg" },
+    ])
+      await expect(
+        db.query("SELECT merge_duplicate_person($1,$2,$3,$4)", [
+          space,
+          a,
+          b,
+          JSON.stringify(fields),
+        ]),
+      ).rejects.toThrow();
+    expect(await count("persons WHERE id IN ($1,$2)", [a, b])).toBe(2);
+  });
+});

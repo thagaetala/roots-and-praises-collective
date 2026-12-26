@@ -82,6 +82,7 @@ export function PersonProfile({
   onEdit,
   onAddConnection,
   onPhotoSaved,
+  onMerge,
 }: {
   person: Person;
   data: MemoryData;
@@ -98,6 +99,7 @@ export function PersonProfile({
   onEdit: () => void;
   onAddConnection: () => void;
   onPhotoSaved: (file: File, bytesSent: number) => void;
+  onMerge?: () => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -412,6 +414,11 @@ export function PersonProfile({
           <PersonMemories person={person} data={data} onOpenPerson={onOpenPerson} />
           {canDelete && (
             <section className="border-t border-border pt-5">
+              {people.length > 1 && onMerge && (
+                <Button variant="outline" className="mb-4 h-12 w-full rounded-xl" onClick={onMerge}>
+                  Merge duplicate
+                </Button>
+              )}
               <RecordRemoval
                 table="persons"
                 id={person.id}

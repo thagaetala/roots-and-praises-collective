@@ -55,6 +55,10 @@ export function PersonDrawer({
       onOpenPerson={(id) => onPersonChange(id)}
       onOpenTimeline={() => onPersonChange("", "timeline")}
       onClose={() => onPersonChange("")}
+      onMerge={() => {
+        onPersonChange("");
+        onOpen({ mode: "merge-person", firstId: person.id });
+      }}
       onEdit={() => onOpen({ mode: "person", person })}
       onAddConnection={() => onOpen({ mode: "relationship", from: person.id })}
       onPhotoSaved={(file, bytesSent) => {

@@ -1976,6 +1976,15 @@ export type Database = {
         Returns: Json
       }
       is_person_minor: { Args: { p_person_id: string }; Returns: boolean }
+      merge_duplicate_person: {
+        Args: {
+          p_family_id: string
+          p_keep_person_id: string
+          p_merged_fields?: Json
+          p_remove_person_id: string
+        }
+        Returns: string
+      }
       prepare_account_deletion: {
         Args: { p_user_id: string }
         Returns: undefined

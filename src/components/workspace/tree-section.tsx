@@ -1,5 +1,5 @@
 import { ClientOnly } from "@tanstack/react-router";
-import { lazy, Suspense, useMemo } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import {
   Download,
   GitBranch,
@@ -25,6 +25,7 @@ import {
   describeLifeDates,
   relationHints,
   findByName,
+  findDuplicatePersonPairs,
   generationLevelsOf,
   spellingFound,
   treeViewFor,
@@ -62,6 +63,11 @@ export function TreeSection({
   onOpen: (dialog: DialogRequest) => void;
 }) {
   const { people, parentLinks, unions } = data;
+  const duplicates = useMemo(() => findDuplicatePersonPairs(people), [people]);
+  const [dismissed, setDismissed] = useState("");
+  const duplicateKey =
+    (data.family?.id ?? "") + ":" + duplicates.map((p) => p.first.id + p.second.id).join(":");
+  const firstPair = duplicates[0];
   const view = treeViewFor(chosenView, useNarrowScreen());
   const graph = useMemo(
     () => buildFamilyGraph(people, parentLinks, unions),
@@ -125,6 +131,32 @@ export function TreeSection({
           </Button>
         )}
       </PageHeading>
+      {permissions.canDelete && firstPair && dismissed !== duplicateKey && (
+        <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-border bg-secondary/40 p-2">
+          <Button
+            variant="ghost"
+            className="h-auto min-h-12 justify-start whitespace-normal text-left"
+            onClick={() =>
+              onOpen({
+                mode: "merge-person",
+                firstId: firstPair.first.id,
+                secondId: firstPair.second.id,
+              })
+            }
+          >
+            {duplicates.length} possible duplicate {duplicates.length === 1 ? "pair" : "pairs"} —
+            Review
+          </Button>
+          <Button
+            variant="ghost"
+            className="h-12"
+            aria-label="Dismiss possible duplicates"
+            onClick={() => setDismissed(duplicateKey)}
+          >
+            Dismiss
+          </Button>
+        </div>
+      )}
       {permissions.canEdit && people.length <= 1 && (
         <p className="mb-5 text-sm leading-6 text-muted-foreground">
           Have a MyHeritage GEDCOM file? Import it after creating your space.

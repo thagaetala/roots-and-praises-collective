@@ -1475,3 +1475,44 @@ export function formatDate(date: string) {
         parsed,
       );
 }
+
+/** Suggestions only: family Owners decide whether two records describe the same person. */
+export function findDuplicatePersonPairs(people: Person[]) {
+  const pairs: { first: Person; second: Person; reason: string }[] = [];
+  const key = (name: string) => foldText(name).trim().split(/\s+/).sort().join(" ");
+  for (let i = 0; i < people.length; i++) {
+    const first = people[i];
+    if (!first) continue;
+    for (const second of people.slice(i + 1)) {
+      if (first.family_id !== second.family_id || first.id === second.id) continue;
+      const a = first.birth_year,
+        b = second.birth_year;
+      if (a !== null && b !== null && Math.abs(a - b) > 2) continue;
+      const same = key(first.full_name) !== "" && key(first.full_name) === key(second.full_name);
+      const surnames = (person: Person) =>
+        [person.surname, person.maiden_surname, person.married_surname ?? ""]
+          .map(key)
+          .filter(Boolean);
+      const sharedSurname = surnames(first).some((surname) => surnames(second).includes(surname));
+      const words = (person: Person) =>
+        foldText(person.full_name).trim().split(/\s+/).filter(Boolean);
+      const sharedGiven = words(first).some(
+        (word) =>
+          words(second).includes(word) &&
+          !surnames(first).includes(word) &&
+          !surnames(second).includes(word),
+      );
+      if (same || (sharedSurname && sharedGiven && a !== null && b !== null))
+        pairs.push({
+          first,
+          second,
+          reason: same
+            ? a !== null && a === b
+              ? "Same name & birth year"
+              : "Same name; check family connections"
+            : "Shared given name, surname and nearby birth years",
+        });
+    }
+  }
+  return pairs;
+}

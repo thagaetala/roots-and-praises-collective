@@ -1,5 +1,7 @@
 # Setlogo roadmap
 
+- [x] Add Owner-only duplicate review, field comparison and atomic merge; verify links, memories, portraits, cultural details, legacy links, access safeguards and 320px layouts.
+
 - [x] Show why an import is refused, name what blocks tree replacement before saving, and keep one partnership for matched couples.
 - [x] Add and verify local Excel/enhanced CSV import, cultural notes, placeholder controls and Excel-ready template.
 
