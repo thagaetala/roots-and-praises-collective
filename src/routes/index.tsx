@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 import { BrandMark } from "@/components/brand-mark";
+import { LegalLinks } from "@/components/legal-page";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -202,6 +203,7 @@ function Index() {
 
       <footer className="mx-auto flex max-w-7xl flex-col gap-4 px-6 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between lg:px-10">
         <span>Made for the stories that make us.</span>
+        <LegalLinks />
         <Link to="/auth" className="font-medium text-primary underline-offset-4 hover:underline">
           Create a private family space
         </Link>

@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { BrandMark } from "@/components/brand-mark";
+import { LegalLinks } from "@/components/legal-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -307,6 +308,10 @@ function AuthPage() {
               {!busy && (mode === "forgot" ? <KeyRound /> : <ArrowRight />)}
             </Button>
           </form>
+
+          <div className="mt-4 flex justify-center">
+            <LegalLinks />
+          </div>
 
           <p className="mt-7 text-center text-sm text-muted-foreground">
             {mode === "forgot" ? (
