@@ -1,7 +1,6 @@
 import {
   Copy,
   Crown,
-  History,
   LockKeyhole,
   MailPlus,
   PencilLine,
@@ -9,10 +8,10 @@ import {
   ShieldCheck,
   UsersRound,
 } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { CollaboratorControls, RevokeInviteButton } from "@/components/collaborator-controls";
 import { Button } from "@/components/ui/button";
+import { FamilyPrivacyControls, GiveOwnershipControl } from "@/components/privacy-controls";
 import type { DialogRequest } from "@/components/workspace/workspace-dialog";
 import { PageHeading, RoleIcon } from "@/components/workspace/shared";
 import {
@@ -28,11 +27,13 @@ export function RelativesSection({
   permissions,
   userId,
   onOpen,
+  onFamilyDeleted,
 }: {
   data: FamilyWorkspace;
   permissions: FamilyPermissions;
   userId: string;
   onOpen: (dialog: DialogRequest) => void;
+  onFamilyDeleted: () => void;
 }) {
   // A collaborator change shows at once and is then confirmed against the saved records.
   const { refresh, update } = useFamilyUpdates(data.family.id);
@@ -143,23 +144,33 @@ export function RelativesSection({
                   {permissions.canManageCollaborators &&
                     member.user_id !== userId &&
                     member.role !== "owner" && (
-                      <CollaboratorControls
-                        member={member}
-                        name={memberName}
-                        onRoleChanged={(role) =>
-                          update("collaborators", (members) =>
-                            members.map((item) =>
-                              item.id === member.id ? { ...item, role } : item,
-                            ),
-                          )
-                        }
-                        onRemoved={() =>
-                          update("collaborators", (members) =>
-                            members.filter((item) => item.id !== member.id),
-                          )
-                        }
-                        onStale={() => refresh("collaborators")}
-                      />
+                      <div>
+                        <CollaboratorControls
+                          member={member}
+                          name={memberName}
+                          onRoleChanged={(role) =>
+                            update("collaborators", (members) =>
+                              members.map((item) =>
+                                item.id === member.id ? { ...item, role } : item,
+                              ),
+                            )
+                          }
+                          onRemoved={() =>
+                            update("collaborators", (members) =>
+                              members.filter((item) => item.id !== member.id),
+                            )
+                          }
+                          onStale={() => refresh("collaborators")}
+                        />
+                        <div className="mt-2">
+                          <GiveOwnershipControl
+                            familyId={data.family.id}
+                            memberId={member.id}
+                            name={memberName}
+                            onDone={() => refresh("collaborators")}
+                          />
+                        </div>
+                      </div>
                     )}
                 </div>
               );
@@ -227,38 +238,38 @@ export function RelativesSection({
           </div>
         </section>
       </div>
-      {permissions.canManageCollaborators && <ChangeHistory data={data} />}
+      {permissions.canManageCollaborators && (
+        <>
+          <ChangeHistory key={data.family.id} data={data} />
+          <FamilyPrivacyControls
+            key={`privacy-${data.family.id}`}
+            familyId={data.family.id}
+            name={data.family.surname}
+            onDeleted={onFamilyDeleted}
+          />
+        </>
+      )}
     </section>
   );
 }
 
-const CHANGES_PER_STEP = 10;
-
 /** What happened to the family's people, links and roles. Only Owners can read it. */
 function ChangeHistory({ data }: { data: FamilyWorkspace }) {
-  const [count, setCount] = useState(CHANGES_PER_STEP);
-  const history = useFamilyHistory(data.family.id, count);
+  const history = useFamilyHistory(data.family.id, 30);
   return (
-    <section className="mt-7 min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-7">
-      <div className="mb-5 flex items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary">
-          <History className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="font-semibold">Recent changes</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Who changed people, family links and roles. Only Owners can see this.
-          </p>
-        </div>
-      </div>
+    <details className="mt-7 min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-7">
+      <summary className="min-h-11 cursor-pointer font-semibold">Recent family activity</summary>
+      <p className="mb-5 mt-2 text-xs text-muted-foreground">
+        The latest 30 changes to people, family links and roles. Only Owners can see this.
+      </p>
       {history.data?.changes.length ? (
         <ul className="divide-y divide-border">
           {history.data.changes.map((change) => (
             <li key={change.id} className="wrap-anywhere py-3 text-sm first:pt-0">
-              {change.summary}
+              <span>{change.summary}</span>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {data.memberProfiles.find((member) => member.id === change.actor_user_id)
-                  ?.display_name || "A family relative"}
+                  ?.display_name || "Former family collaborator"}
                 {" · "}
                 {formatDate(change.created_at.slice(0, 10))}
               </p>
@@ -274,19 +285,17 @@ function ChangeHistory({ data }: { data: FamilyWorkspace }) {
               : "Nothing has changed yet."}
         </p>
       )}
-      {(history.data?.hasOlder || history.isError) && (
+      {history.isError && (
         <Button
           variant="outline"
           className="mt-4 h-11 rounded-xl"
           disabled={history.isFetching}
-          onClick={() =>
-            history.isError ? void history.refetch() : setCount(count + CHANGES_PER_STEP)
-          }
+          onClick={() => void history.refetch()}
         >
-          {history.isError ? "Try again" : "Show older changes"}
+          Try again
         </Button>
       )}
-    </section>
+    </details>
   );
 }
 

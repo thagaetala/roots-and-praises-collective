@@ -444,7 +444,12 @@ describe("family record rules in the database", () => {
         role: "owner",
       },
     ]);
-    await db.query("DELETE FROM families WHERE id=$1", [saved[0]?.id]);
+    await db.exec("RESET ROLE");
+    await db.query("SELECT finish_family_deletion($1,$2,$3)", [
+      saved[0]?.id,
+      editor,
+      "Approximate family",
+    ]);
   });
 
   it("works out how exact a date is and where it sorts", async () => {
@@ -526,9 +531,15 @@ describe("family record rules in the database", () => {
 
     // Access comes from the role alone: without it, having created the family shows nothing.
     await db.exec("RESET ROLE");
-    await db.query("DELETE FROM family_roles WHERE family_id = $1", [id]);
+    await db.query("INSERT INTO family_roles(family_id,user_id,role) VALUES($1,$2,'owner')", [
+      id,
+      owner,
+    ]);
+    await db.query("DELETE FROM family_roles WHERE family_id=$1 AND user_id=$2", [id, outsider]);
     await signInAs(outsider);
     expect(await count("families WHERE id = $1", [id])).toBe(0);
+    await db.exec("RESET ROLE");
+    await db.query("SELECT finish_family_deletion($1,$2,$3)", [id, owner, "Molefe"]);
   });
 
   it("accepts an invitation once", async () => {
@@ -1045,7 +1056,7 @@ describe("family record rules in the database", () => {
       "SELECT actor_user_id AS actor, action, summary FROM audit_logs WHERE record_id = $1",
       [person],
     );
-    expect(rows).toEqual([{ actor: editor, action: "insert", summary: "Added Naledi" }]);
+    expect(rows).toEqual([{ actor: editor, action: "insert", summary: "Added relative" }]);
   });
 
   describe("saved story editing permissions", () => {
@@ -1086,9 +1097,156 @@ describe("family record rules in the database", () => {
     });
   });
 
+  describe("family privacy and deletion", () => {
+    it("logs person and connection changes without personal summaries", async () => {
+      await signInAs(editor);
+      const [p = "", c = ""] = await addPeople(familyA, "Secret parent", "Secret child");
+      await db.query("UPDATE persons SET biography='Changed' WHERE id=$1", [p]);
+      const connection = (await linkParent(p, c)).rows[0]?.id;
+      await db.query("DELETE FROM parent_child_links WHERE id=$1", [connection]);
+      await signInAs(owner);
+      await db.query("DELETE FROM persons WHERE id=$1", [c]);
+      const entries = await db.query<{ summary: string; action: string }>(
+        "SELECT summary,action FROM audit_logs WHERE record_id IN($1,$2,$3)",
+        [p, c, connection],
+      );
+      expect(entries.rows.map((r) => r.summary)).toEqual(
+        expect.arrayContaining([
+          "Added relative",
+          "Changed relative",
+          "Removed relative",
+          "Added connection",
+          "Removed connection",
+        ]),
+      );
+      expect(entries.rows.some((r) => r.summary.includes("Secret"))).toBe(false);
+      for (const user of [editor, viewer]) {
+        await signInAs(user);
+        expect(await count("audit_logs WHERE family_id=$1", [familyA])).toBe(0);
+      }
+    });
+    it("blocks direct deletion and removal of the last Owner", async () => {
+      await signInAs(owner);
+      await expect(db.query("DELETE FROM families WHERE id=$1", [familyA])).rejects.toThrow(
+        "permission denied",
+      );
+      await db.exec("RESET ROLE");
+      await expect(
+        db.query("DELETE FROM family_roles WHERE family_id=$1 AND user_id=$2", [familyA, owner]),
+      ).rejects.toThrow("Give another collaborator ownership");
+      for (const user of [editor, viewer]) {
+        await signInAs(user);
+        await expect(
+          db.query("SELECT finish_family_deletion($1,$2,'Original')", [familyA, user]),
+        ).rejects.toThrow("permission denied");
+        await expect(
+          db.query("SELECT give_family_ownership($1,$2)", [familyA, recordIds["persons"]]),
+        ).rejects.toThrow("Only an Owner");
+      }
+    });
+    it("requires exact confirmation and finishes only after all private files are gone", async () => {
+      await db.exec("RESET ROLE");
+      const f = "dddddddd-0000-4000-8000-000000000004";
+      await db.query("INSERT INTO families(id,created_by,surname) VALUES($1,$2,'Cleanup')", [
+        f,
+        owner,
+      ]);
+      await db.query("INSERT INTO family_roles(family_id,user_id,role) VALUES($1,$2,'owner')", [
+        f,
+        owner,
+      ]);
+      await expect(
+        db.query("SELECT begin_family_deletion($1,$2,'Wrong')", [f, owner]),
+      ).rejects.toThrow("exact family name");
+      await db.query("INSERT INTO storage.objects(bucket_id,name) VALUES('heritage-media',$1)", [
+        f + "/photo.webp",
+      ]);
+      await db.query("SELECT begin_family_deletion($1,$2,'Cleanup')", [f, owner]);
+      await expect(
+        db.query("SELECT finish_family_deletion($1,$2,'Cleanup')", [f, owner]),
+      ).rejects.toThrow("files still need");
+      await signInAs(owner);
+      await expect(addPeople(f, "Late change")).rejects.toThrow("being deleted");
+      await expect(
+        db.query("UPDATE families SET deletion_started_at=NULL WHERE id=$1", [f]),
+      ).rejects.toThrow("deletion is in progress");
+      await db.exec("RESET ROLE");
+      await db.query("DELETE FROM storage.objects WHERE name=$1", [f + "/photo.webp"]);
+      await db.query("SELECT finish_family_deletion($1,$2,'Cleanup')", [f, owner]);
+      expect(await count("families WHERE id=$1", [f])).toBe(0);
+    });
+    it("blocks sole-Owner account deletion; handover allows anonymised shared contributions", async () => {
+      await db.exec("RESET ROLE");
+      const u = "55555555-0000-4000-8000-000000000005",
+        f = "eeeeeeee-0000-4000-8000-000000000005";
+      await db.query("INSERT INTO auth.users(id,email) VALUES($1,'delete@test')", [u]);
+      await db.query("INSERT INTO families(id,created_by,surname) VALUES($1,$2,'Keep')", [f, u]);
+      await db.query(
+        "INSERT INTO family_roles(family_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'editor')",
+        [f, u, owner],
+      );
+      await expect(db.query("SELECT delete_user_account($1)", [u])).rejects.toThrow("only Owner");
+      await signInAs(u);
+      const member = (
+        await db.query<{ id: string }>(
+          "SELECT id FROM family_roles WHERE family_id=$1 AND user_id=$2",
+          [f, owner],
+        )
+      ).rows[0]?.id;
+      await db.query("SELECT give_family_ownership($1,$2)", [f, member]);
+      await db.query(
+        "INSERT INTO family_stories(family_id,created_by,title,story_content) VALUES($1,$2,'Shared','Kept')",
+        [f, u],
+      );
+      await db.exec("RESET ROLE");
+      await db.query("SELECT delete_user_account($1)", [u]);
+      expect(await count("auth.users WHERE id=$1", [u])).toBe(0);
+      expect(await count("families WHERE id=$1", [f])).toBe(1);
+      expect(await count("family_stories WHERE family_id=$1 AND created_by=$2", [f, u])).toBe(1);
+      expect(
+        (
+          await db.query(
+            "SELECT display_name,auth_user_id,avatar_storage_path FROM profiles WHERE id=$1",
+            [u],
+          )
+        ).rows,
+      ).toEqual([
+        { display_name: "Deleted account", auth_user_id: null, avatar_storage_path: null },
+      ]);
+      await signInAs(u);
+      expect(
+        (
+          await db.query("UPDATE profiles SET display_name='Restored' WHERE id=$1 RETURNING id", [
+            u,
+          ])
+        ).rows,
+      ).toEqual([]);
+      expect(
+        (
+          await db.query("SELECT heritage_file_accepts_write($1) AS allowed", [
+            "profiles/" + u + "/late.webp",
+          ])
+        ).rows,
+      ).toEqual([{ allowed: false }]);
+      await signInAs(owner);
+      const gone = (
+        await db.query<{ id: string }>(
+          "INSERT INTO family_roles(family_id,user_id,role) VALUES($1,$2,'editor') RETURNING id",
+          [f, u],
+        )
+      ).rows[0]?.id;
+      await expect(db.query("SELECT give_family_ownership($1,$2)", [f, gone])).rejects.toThrow(
+        "active account",
+      );
+      await db.exec("RESET ROLE");
+      await db.query("SELECT finish_family_deletion($1,$2,'Keep')", [f, owner]);
+    });
+  });
+
   it("deletes a whole family with everything in it", async () => {
     await signInAs(owner);
-    await db.query("DELETE FROM families WHERE id = $1", [familyA]);
+    await db.exec("RESET ROLE");
+    await db.query("SELECT finish_family_deletion($1,$2,$3)", [familyA, owner, "By Owner"]);
     await db.exec("RESET ROLE");
     for (const { table } of records)
       expect(await count(`public.${table} WHERE family_id = $1`, [familyA])).toBe(0);

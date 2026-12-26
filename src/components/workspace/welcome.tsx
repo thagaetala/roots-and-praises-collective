@@ -1,4 +1,5 @@
 import { Check, LogOut, MailPlus, TreePine } from "lucide-react";
+import { DeleteAccountControl } from "@/components/privacy-controls";
 import { Button } from "@/components/ui/button";
 import { NewFamilyForm } from "@/components/workspace-forms";
 import { BrandLockup } from "@/components/workspace/shared";
@@ -60,6 +61,7 @@ export function FirstFamily({
               </p>
             </div>
             <NewFamilyForm profileName={profileName} onCreated={onCreated} />
+            <DeleteAccountControl onDeleted={onSignOut} />
           </section>
         </div>
       </div>

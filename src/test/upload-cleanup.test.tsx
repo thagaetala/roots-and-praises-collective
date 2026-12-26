@@ -121,6 +121,7 @@ describe("adding a large photo", () => {
 describe("changing a profile photo", () => {
   const profile = {
     id: "me",
+    auth_user_id: "me",
     display_name: "Lerato",
     avatar_storage_path: "profiles/me/old.jpg",
     avatar_url: null,

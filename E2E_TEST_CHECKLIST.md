@@ -329,3 +329,14 @@ Checked in Chromium with a simulated microphone, as a temporary Owner in a throw
 ### Story cooldown check — 2026-12-26
 
 The approved best-effort check refused a repeat request against a test AI story saved within 30 seconds, before contacting AI. It checks recent saved AI stories in the same family, including family-edited AI stories, not human-written entries. Simultaneous calls, unsuccessful generations, and deleting a recent story can bypass it; no daily cap or strict request reservation is claimed. All 265 tests pass. No physical phone was used; phone checks used Chromium at 375×812.
+
+### Family activity, archive and deletion — 2026-12-26
+
+A temporary family was created through the signed-in Owner account. Its real families and their memberships were not changed.
+
+- **Owner activity:** Adding, editing and deleting relatives and parent links appeared in the latest-30 collapsible panel, with the correct actor and neutral summaries. Existing activity summaries were also cleared of personal names.
+- **JSON archive:** Prepared and downloaded a real, non-empty JSON file on desktop and a phone-width screen. Parsed the archive and verified the family ID, both remaining people and normalised join collections. Invitation access tokens are excluded; photos/audio are referenced by storage path, not embedded. Pagination and failed-page refusal are covered by automated tests. The export is not a transaction snapshot; its notice says records can change during preparation.
+- **Family deletion:** The button remains disabled for empty or incorrect family-name confirmation. Confirmed deletion of only the test family at 375×812. Its nested private file was removed first; a live storage query found zero remaining files, and the family stayed removed after reload. Interrupted file-removal retries and blocking writes during cleanup are covered by automated tests.
+- **Account deletion:** The real Owner account's attempted deletion was correctly blocked because it is a sole Owner. No real account was deleted. An isolated Postgres test covers ownership handover, allowed account deletion, anonymous attribution on retained stories, and preservation of the shared family.
+- **Editor/Viewer restrictions:** Automated UI and Postgres tests verify hidden activity/archive/deletion controls, unreadable Owner-only activity, and refusal of privileged cleanup calls. These roles were not separately signed into in the browser this time.
+- **Limits:** Browser checks used Chromium, not physical phones or Safari. These are data-rights controls, not a legal certification of POPIA compliance.

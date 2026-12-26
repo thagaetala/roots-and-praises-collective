@@ -38,3 +38,4 @@ use the editor.
 - Read family records through `src/hooks/use-family-workspace.ts`, one query per kind of record, and have each edit refresh only the kinds it changed, because reloading a whole family is slow on mobile data.
 - Get private file links only through `useSignedFiles`, which signs every needed path together and keeps existing links, never one request per file.
 - Store files only through `src/lib/heritage-files.ts`, which shrinks large photos and removes the files when their record is not saved.
+- Run destructive family/account cleanup through authenticated server functions and service-only RPCs, never client row deletion; guard ownership and cleanup state in the database so concurrent requests cannot bypass them.

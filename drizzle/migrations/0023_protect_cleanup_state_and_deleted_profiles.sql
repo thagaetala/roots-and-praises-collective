@@ -1,0 +1,9 @@
+ALTER TABLE public.profiles ALTER COLUMN auth_user_id SET DEFAULT auth.uid();
+CREATE FUNCTION public.lock_profile_login_identity() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$ BEGIN IF current_user='authenticated' THEN IF TG_OP='INSERT' AND (NEW.id IS DISTINCT FROM (select auth.uid()) OR NEW.auth_user_id IS DISTINCT FROM NEW.id) THEN RAISE EXCEPTION 'Profile identity must match your account.'; END IF; IF TG_OP='UPDATE' THEN NEW.auth_user_id:=OLD.auth_user_id; END IF; END IF; RETURN NEW; END $$;
+REVOKE ALL ON FUNCTION public.lock_profile_login_identity() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER lock_profile_login_identity BEFORE INSERT OR UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.lock_profile_login_identity();
+ALTER POLICY "People update their own profile" ON public.profiles USING(id=(select auth.uid()) AND auth_user_id=(select auth.uid())) WITH CHECK(id=(select auth.uid()) AND auth_user_id=(select auth.uid()));
+ALTER POLICY "People create their own profile" ON public.profiles WITH CHECK(id=(select auth.uid()) AND auth_user_id=(select auth.uid()));
+CREATE FUNCTION public.lock_family_cleanup_state() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$ BEGIN IF current_user='authenticated' AND (NEW.deletion_started_at IS DISTINCT FROM OLD.deletion_started_at OR OLD.deletion_started_at IS NOT NULL) THEN RAISE EXCEPTION 'Family deletion is in progress. Please retry the deletion controls.'; END IF; RETURN NEW; END $$;
+REVOKE ALL ON FUNCTION public.lock_family_cleanup_state() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER lock_family_cleanup_state BEFORE UPDATE ON public.families FOR EACH ROW EXECUTE FUNCTION public.lock_family_cleanup_state();

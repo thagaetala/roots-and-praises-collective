@@ -339,6 +339,7 @@ export type Database = {
           cover_storage_path: string | null
           created_at: string
           created_by: string
+          deletion_started_at: string | null
           description: string
           id: string
           motto: string
@@ -352,6 +353,7 @@ export type Database = {
           cover_storage_path?: string | null
           created_at?: string
           created_by: string
+          deletion_started_at?: string | null
           description?: string
           id?: string
           motto?: string
@@ -364,6 +366,7 @@ export type Database = {
           cover_storage_path?: string | null
           created_at?: string
           created_by?: string
+          deletion_started_at?: string | null
           description?: string
           id?: string
           motto?: string
@@ -1413,6 +1416,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          auth_user_id: string | null
           avatar_storage_path: string | null
           avatar_url: string | null
           created_at: string
@@ -1422,6 +1426,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          auth_user_id?: string | null
           avatar_storage_path?: string | null
           avatar_url?: string | null
           created_at?: string
@@ -1430,6 +1435,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          auth_user_id?: string | null
           avatar_storage_path?: string | null
           avatar_url?: string | null
           created_at?: string
@@ -1876,6 +1882,10 @@ export type Database = {
         Args: { minimum_role?: string }
         Returns: string[]
       }
+      begin_family_deletion: {
+        Args: { p_family_id: string; p_name: string; p_user_id: string }
+        Returns: undefined
+      }
       bridge_cultural_group: {
         Args: { ethnic_group: string }
         Returns: Record<string, unknown>
@@ -1924,8 +1934,17 @@ export type Database = {
         }
         Returns: string
       }
+      delete_user_account: { Args: { p_user_id: string }; Returns: undefined }
       ensure_own_profile: {
         Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      finish_family_deletion: {
+        Args: { p_family_id: string; p_name: string; p_user_id: string }
+        Returns: undefined
+      }
+      give_family_ownership: {
+        Args: { p_family_id: string; p_member_id: string }
         Returns: undefined
       }
       has_family_access: {
@@ -1936,7 +1955,12 @@ export type Database = {
         Args: { chosen: string; d: number; m: number; y: number }
         Returns: string
       }
+      heritage_file_accepts_write: { Args: { path: string }; Returns: boolean }
       is_person_minor: { Args: { p_person_id: string }; Returns: boolean }
+      prepare_account_deletion: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
       save_audio_memory: {
         Args: {
           p_album_id?: string

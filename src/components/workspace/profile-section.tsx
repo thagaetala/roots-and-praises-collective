@@ -1,4 +1,5 @@
 import { CircleUserRound, LockKeyhole, LogOut, PencilLine } from "lucide-react";
+import { DeleteAccountControl } from "@/components/privacy-controls";
 import { Button } from "@/components/ui/button";
 import { PageHeading } from "@/components/workspace/shared";
 import type { FamilyWorkspace, Profile } from "@/hooks/use-family-workspace";
@@ -78,6 +79,7 @@ export function ProfileSection({
           <Button variant="outline" className="mt-6 rounded-xl" onClick={onSignOut}>
             <LogOut /> Sign out
           </Button>
+          <DeleteAccountControl onDeleted={onSignOut} />
         </section>
       </div>
     </section>

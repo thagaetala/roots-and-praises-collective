@@ -30,3 +30,9 @@
 
 - [x] Clean saved story formatting, label drafts, add Owner/Editor editing and Owner deletion, and verify persistence and Viewer access.
 - [x] Add the approved best-effort 30-second family cooldown and verify rapid repeat calls are refused.
+
+- [x] Make activity summaries non-personal and show the latest 30 in a collapsible Owner-only panel.
+- [x] Add a complete structured JSON family archive download.
+- [x] Add confirmed, retry-safe family/file deletion and ownership handover.
+- [x] Add account deletion with sole-Owner protection and anonymous shared attribution.
+- [x] Verify activity, export, deletion and Owner/Editor/Viewer access.

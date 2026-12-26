@@ -313,6 +313,11 @@ export function HeritageApp({
               permissions={permissions}
               userId={userId}
               onOpen={setDialog}
+              onFamilyDeleted={() => {
+                queryClient.removeQueries({ queryKey: ["family", familyId] });
+                void account.families.refetch();
+                setOpeningFamilyId("");
+              }}
             />
           )}
           {data && currentSection === "profile" && (
