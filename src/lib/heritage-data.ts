@@ -728,6 +728,18 @@ export function describeLifeDates(person: LifeDates) {
   return "";
 }
 
+/** Concise canvas dates; never turn an approximate year into an exact one. */
+export function describeLifeYears(person: LifeDates) {
+  const shortYear = (date: HeritageDate) =>
+    formatHeritageDate({
+      ...date,
+      precision: ["circa", "decade", "unknown"].includes(date.precision) ? date.precision : "year",
+    });
+  const born = shortYear(birthOf(person));
+  const died = shortYear(deathOf(person));
+  return born && died ? `${born} – ${died}` : born ? `b. ${born}` : died ? `d. ${died}` : "";
+}
+
 /** Whole years between two fully known dates, or null when either is vague, missing or out of order. */
 export function yearsBetween(from: HeritageDate, to: HeritageDate) {
   if (
@@ -848,10 +860,10 @@ export function getRelatives<T extends { id: string }>(
   };
 }
 
-export const TREE_COLUMN_WIDTH = 300;
-export const TREE_ROW_HEIGHT = 360;
-export const TREE_CARD_WIDTH = 220;
-export const TREE_CARD_HEIGHT = 232;
+export const TREE_COLUMN_WIDTH = 210;
+export const TREE_ROW_HEIGHT = 150;
+export const TREE_CARD_WIDTH = 168;
+export const TREE_CARD_HEIGHT = 84;
 
 type TreeUnion = { id: string; union_partners: { person_id: string }[] };
 
@@ -1370,9 +1382,11 @@ export function arrangeFamilyTree<U extends TreeUnion>(
       lanes[index] = Math.max(lanes[index] ?? 0, lane);
       reach = Math.min(reach, feed.from);
     }
-    const spacing = Math.min(14, 60 / Math.max(1, ...lanes));
+    // Keep all sideways lanes inside the now-compact gap between generations.
+    const laneRoom = TREE_ROW_HEIGHT - TREE_CARD_HEIGHT - 42;
+    const spacing = Math.min(6, laneRoom / Math.max(1, ...lanes));
     ordered.forEach(([source, feed], index) => {
-      const y = top - 48 - spacing * (lanes[index] ?? 0);
+      const y = top - 18 - spacing * (lanes[index] ?? 0);
       for (const child of feed.children)
         lines.push({
           id: linkKey(source, child),

@@ -7,6 +7,7 @@ import {
   changeFamilySearch,
   changePersonSearch,
   describeLifeDates,
+  describeLifeYears,
   getGenerationDepth,
   getRelatives,
   yearsBetween,
@@ -404,6 +405,23 @@ describe("family tree people", () => {
     expect(yearsBetween(dateOf("1940-07-30"), dateOf("2015-03-02"))).toBe(74);
     expect(yearsBetween(dateOf("1940-07-30"), dateOf("2015-07-30"))).toBe(75);
     expect(yearsBetween(dateOf("2015-03-02"), dateOf("1940-07-30"))).toBeNull();
+  });
+
+  it.each([
+    ["1940-07-30", "2015-03-02", "1940 – 2015"],
+    ["1952-09-19", "", "b. 1952"],
+    ["", "2007-03-02", "d. 2007"],
+    ["", "", ""],
+  ])("condenses canvas dates %s / %s without inventing missing years", (born, died, expected) => {
+    expect(describeLifeYears(life(born, died))).toBe(expected);
+  });
+
+  it("keeps circa, decade and unknown precision in the compact canvas years", () => {
+    const person = life("1942", "2015");
+    expect(describeLifeYears({ ...person, birth_precision_code: "circa" })).toBe("c. 1942 – 2015");
+    expect(describeLifeYears({ ...person, birth_precision_code: "decade" })).toBe("1940s – 2015");
+    expect(describeLifeYears({ ...person, birth_precision_code: "unknown" })).toBe("d. 2015");
+    expect(describeLifeYears({ ...person, death_precision_code: "circa" })).toBe("1942 – c. 2015");
   });
 
   it("shows a partly known date only as exactly as it is known", () => {

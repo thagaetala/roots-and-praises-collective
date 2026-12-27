@@ -15,16 +15,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { memo, useEffect, useMemo, useState } from "react";
-import {
-  CalendarDays,
-  MapPin,
-  Maximize2,
-  Minus,
-  PencilLine,
-  Plus,
-  UserRound,
-  UsersRound,
-} from "lucide-react";
+import { Maximize2, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PersonPortrait } from "@/components/person-portrait";
 import {
@@ -38,10 +29,7 @@ import {
   TREE_CARD_WIDTH,
   arrangeFamilyTree,
   closeFamily,
-  clanNamesOf,
-  describeLifeDates,
-  siblingsIn,
-  type FamilyGraph,
+  describeLifeYears,
   type FamilyUnion,
   type ParentLink,
   type Person,
@@ -59,15 +47,12 @@ type MemberNode = Node<
   {
     person: Person;
     photoPath: string | null;
-    connections: string;
     selected: boolean;
     /** Whether a search found this person. */
     found: boolean;
     /** Fades someone who is neither found nor close family of anyone found. */
     faded: boolean;
-    editable: boolean;
     onOpen: (person: Person) => void;
-    onEdit: (person: Person) => void;
   },
   "member"
 >;
@@ -88,25 +73,33 @@ function HiddenHandles() {
     <>
       <Handle type="target" position={Position.Top} className="pointer-events-none !opacity-0" />
       <Handle type="source" position={Position.Bottom} className="pointer-events-none !opacity-0" />
+      <Handle
+        id="left"
+        type="target"
+        position={Position.Left}
+        className="pointer-events-none !opacity-0"
+      />
+      <Handle
+        id="right"
+        type="source"
+        position={Position.Right}
+        className="pointer-events-none !opacity-0"
+      />
     </>
   );
 }
 
-function count(total: number, one: string, many: string) {
-  return total ? [`${total} ${total === 1 ? one : many}`] : [];
-}
-
 const MemberCard = memo(function MemberCard({ data }: NodeProps<MemberNode>) {
   const person = data.person;
-  const lifeDates = describeLifeDates(person);
+  const years = describeLifeYears(person);
   return (
     <article
       className={cn(
-        "pointer-events-auto flex flex-col rounded-2xl border bg-card shadow-lg shadow-primary/5 transition",
+        "pointer-events-auto flex rounded-2xl border bg-card shadow-lg shadow-primary/5 transition",
         data.found
           ? "border-primary bg-accent ring-4 ring-primary"
           : data.selected
-            ? "border-primary ring-2 ring-primary/30"
+            ? "border-primary ring-2 ring-primary"
             : "border-border",
         data.faded && "opacity-50",
       )}
@@ -119,59 +112,23 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<MemberNode>) {
         onClick={() => data.onOpen(person)}
         aria-label={`Open ${person.full_name}'s profile`}
         aria-pressed={data.selected}
-        className="flex min-h-0 w-full flex-1 cursor-pointer flex-col rounded-2xl p-4 text-left outline-hidden transition hover:bg-secondary/50 focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-0 w-full cursor-pointer items-center gap-2 rounded-2xl p-2.5 text-left outline-hidden transition hover:bg-secondary/50 focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className="flex items-center gap-3">
-          <PersonPortrait name={person.full_name} photoPath={data.photoPath} className="size-12" />
-          <span className="min-w-0 flex-1">
-            <span
-              className="line-clamp-2 text-[15px] font-semibold leading-5 wrap-anywhere text-foreground"
-              title={person.full_name}
-            >
-              {person.full_name}
-            </span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {clanNamesOf(person) || "A branch in your story"}
-            </span>
+        <PersonPortrait
+          name={person.full_name}
+          photoPath={data.photoPath}
+          className="size-9 shrink-0"
+        />
+        <span className="min-w-0 flex-1">
+          <span
+            className="line-clamp-2 text-[13px] font-semibold leading-4 wrap-anywhere text-foreground"
+            title={person.full_name}
+          >
+            {person.full_name}
           </span>
-        </span>
-        <span className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <CalendarDays className="size-3.5 shrink-0 text-primary" />
-          <span className="truncate">{lifeDates || "Dates not added yet"}</span>
-        </span>
-        {person.birth_place && (
-          <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <MapPin className="size-3.5 shrink-0 text-primary" />
-            <span className="truncate">{person.birth_place}</span>
-          </span>
-        )}
-        <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <UsersRound className="size-3.5 shrink-0 text-primary" />
-          <span className="truncate">{data.connections || "No connections yet"}</span>
+          {years && <span className="mt-1 block text-[11px] text-muted-foreground">{years}</span>}
         </span>
       </button>
-      <div className="flex gap-1.5 border-t border-border px-2 py-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          className="h-10 min-w-0 flex-1 gap-1.5 rounded-xl px-2 text-xs"
-          aria-label={`View ${person.full_name}'s full profile`}
-          onClick={() => data.onOpen(person)}
-        >
-          <UserRound className="size-3.5" /> View profile
-        </Button>
-        {data.editable && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-10 gap-1.5 rounded-xl px-2.5 text-xs"
-            aria-label={`Edit ${person.full_name}`}
-            onClick={() => data.onEdit(person)}
-          >
-            <PencilLine className="size-3.5" /> Edit
-          </Button>
-        )}
-      </div>
     </article>
   );
 });
@@ -278,13 +235,13 @@ function KeepInView({
   return null;
 }
 
-const controlClass = "size-11 rounded-xl bg-card shadow-md";
+const controlClass = "size-9 rounded-xl bg-card shadow-md sm:size-11";
 
-/** Large zoom buttons, plus one that brings every person into view however big the family is. */
+/** Compact phone controls, with full labels and larger buttons on wider screens. */
 function TreeControls() {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
   return (
-    <Panel position="bottom-right" className="flex items-center gap-2">
+    <Panel position="bottom-right" className="flex items-center gap-1 sm:gap-2">
       <Button
         variant="outline"
         size="icon"
@@ -304,10 +261,13 @@ function TreeControls() {
         <Plus />
       </Button>
       <Button
-        className="h-11 rounded-xl px-3 shadow-md"
+        aria-label="Show whole tree"
+        className="h-9 gap-1.5 rounded-xl px-2.5 text-xs shadow-md sm:h-11 sm:gap-2 sm:px-3 sm:text-sm"
         onClick={() => void fitView({ padding: 0.1, duration: glide(400) })}
       >
-        <Maximize2 /> Show whole tree
+        <Maximize2 className="size-4" />
+        <span className="sm:hidden">Fit</span>
+        <span className="hidden sm:inline">Show whole tree</span>
       </Button>
     </Panel>
   );
@@ -317,13 +277,15 @@ function TreeLegend() {
   return (
     <Panel
       position="top-left"
-      className="rounded-xl border border-border bg-card/95 px-3 py-2 text-[11px] leading-5 text-muted-foreground shadow-sm"
+      className="flex items-center gap-3 rounded-full border border-border bg-card/95 px-2.5 py-1 text-[10px] leading-4 text-muted-foreground shadow-sm sm:block sm:rounded-xl sm:px-3 sm:py-2 sm:text-[11px] sm:leading-5"
     >
       <span className="flex items-center gap-2">
-        <span className="h-0.5 w-6 rounded-full bg-primary" /> Parent and child
+        <span className="h-0.5 w-3 rounded-full bg-primary sm:w-6" />
+        <span className="sm:hidden">Parent/child</span>
+        <span className="hidden sm:inline">Parent and child</span>
       </span>
       <span className="flex items-center gap-2">
-        <span className="flex w-6 items-center" aria-hidden>
+        <span className="flex w-3 items-center sm:w-6" aria-hidden>
           <span className="flex-1 border-t-2 border-dashed border-accent-foreground" />
           <span className="size-2.5 rounded-full bg-primary" />
           <span className="flex-1 border-t-2 border-dashed border-accent-foreground" />
@@ -345,14 +307,6 @@ const buildEdges = (lines: TreeLine[]): FamilyLine[] =>
     style: lineStyles[line.kind],
   }));
 
-const describeConnections = (graph: FamilyGraph, id: string) =>
-  [
-    ...count(graph.parentsOf.get(id)?.length ?? 0, "parent", "parents"),
-    ...count(graph.partnersOf.get(id)?.length ?? 0, "partner", "partners"),
-    ...count(graph.childrenOf.get(id)?.length ?? 0, "child", "children"),
-    ...count(siblingsIn(graph, id).length, "sibling", "siblings"),
-  ].join(" · ");
-
 export function FamilyTree({
   people,
   parentLinks,
@@ -361,9 +315,7 @@ export function FamilyTree({
   selectedPersonId,
   foundIds,
   openOnId,
-  editable,
   onOpenPerson,
-  onEditPerson,
 }: {
   people: Person[];
   parentLinks: ParentLink[];
@@ -387,7 +339,6 @@ export function FamilyTree({
       junctions,
       graph,
       edges: buildEdges(lines),
-      connections: new Map(people.map(({ id }) => [id, describeConnections(graph, id)])),
       shape: people.map((person) => person.id).join(",") + lines.map((line) => line.id).join(","),
     };
   }, [people, parentLinks, unions]);
@@ -420,17 +371,16 @@ export function FamilyTree({
     id: person.id,
     type: "member",
     position: tree.positions.get(person.id) ?? { x: 0, y: 0 },
+    initialWidth: TREE_CARD_WIDTH,
+    initialHeight: TREE_CARD_HEIGHT,
     measured: cardSize,
     data: {
       person,
       photoPath: photoPaths[person.id] ?? null,
-      connections: tree.connections.get(person.id) ?? "",
       selected: person.id === selectedPersonId,
       found: found.has(person.id),
       faded: found.size > 0 && !near.has(person.id),
-      editable,
       onOpen: onOpenPerson,
-      onEdit: onEditPerson,
     },
   }));
 

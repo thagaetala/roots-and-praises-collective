@@ -1,5 +1,7 @@
 # Setlogo roadmap
 
+- [x] Compact canvas member cards and mobile legend/zoom controls; verified all 163 cards without overlap and profile editing at 320, 375, 390 and 1280px; 438 tests, lint without errors and production build passed.
+
 - [x] Add Owner-only duplicate review, field comparison and atomic merge; verify links, memories, portraits, cultural details, legacy links, access safeguards and 320px layouts.
 
 - [x] Show why an import is refused, name what blocks tree replacement before saving, and keep one partnership for matched couples.
