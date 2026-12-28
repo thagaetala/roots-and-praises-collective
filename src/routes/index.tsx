@@ -12,6 +12,7 @@ import {
 import { useEffect } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { LegalLinks } from "@/components/legal-page";
+import { SetlogoEmblem } from "@/components/setlogo-emblem";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -83,9 +84,11 @@ function Index() {
           >
             Sign in
           </Link>
-          <Button asChild size="lg" className="h-11 rounded-full px-5 shadow-none">
+          <Button asChild size="lg" className="h-11 rounded-full px-4 shadow-none sm:px-5">
             <Link to="/auth" search={{}}>
-              Begin your family story <ArrowRight aria-hidden="true" />
+              <span className="hidden sm:inline">Begin your family story</span>
+              <span className="sm:hidden">Begin</span>
+              <ArrowRight aria-hidden="true" />
             </Link>
           </Button>
         </nav>
@@ -132,30 +135,9 @@ function Index() {
                 Family tree
               </span>
             </div>
-            <div className="relative mt-7 min-h-[310px] overflow-hidden rounded-2xl bg-background/70 p-5 sm:p-7">
-              <svg
-                className="absolute inset-0 size-full"
-                viewBox="0 0 480 320"
-                fill="none"
-                aria-hidden="true"
-              >
-                <path
-                  d="M240 82v66m0 0H120v61m120-61h120v61m-120-61v61m-120 0h-46v53m46-53v53m240-53h46v53m-46-53v53m-120-53v53"
-                  stroke="currentColor"
-                  strokeOpacity=".23"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <div className="relative flex justify-center">
-                <TreeMemory initials="M" name="Mma Mokoena" years="1938 — 2011" tone="warm" />
-              </div>
-              <div className="relative mt-3 grid grid-cols-3 gap-3 sm:gap-5">
-                <TreeMemory initials="T" name="Thabo" years="Eldest son" />
-                <TreeMemory initials="L" name="Lerato" years="Her stories live on" tone="warm" />
-                <TreeMemory initials="N" name="Neo" years="A new chapter" />
-              </div>
-              <div className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-xs text-muted-foreground shadow-sm">
+            <div className="relative mt-7 flex min-h-[310px] flex-col items-center justify-center gap-4 overflow-hidden rounded-2xl bg-background/70 p-5 sm:p-7">
+              <SetlogoEmblem priority className="h-auto w-full max-w-[220px] sm:max-w-[260px]" />
+              <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-xs text-muted-foreground shadow-sm">
                 <Leaf className="size-3.5 text-primary" /> Rooted in one another
               </div>
             </div>
@@ -205,33 +187,5 @@ function Index() {
         </Link>
       </footer>
     </main>
-  );
-}
-
-function TreeMemory({
-  initials,
-  name,
-  years,
-  tone = "plain",
-}: {
-  initials: string;
-  name: string;
-  years: string;
-  tone?: "plain" | "warm";
-}) {
-  return (
-    <div className="relative z-10 flex min-w-0 flex-col items-center text-center">
-      <span
-        className={`grid size-12 place-items-center rounded-full border-[3px] border-card text-sm font-semibold shadow-md sm:size-14 ${tone === "warm" ? "bg-accent text-accent-foreground" : "bg-secondary text-secondary-foreground"}`}
-      >
-        {initials}
-      </span>
-      <span className="mt-2 max-w-full truncate text-xs font-semibold text-foreground sm:text-sm">
-        {name}
-      </span>
-      <span className="mt-0.5 max-w-full truncate text-[10px] text-muted-foreground sm:text-xs">
-        {years}
-      </span>
-    </div>
   );
 }

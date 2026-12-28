@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, LoaderCircle, LockKeyhole, UsersRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, LoaderCircle, LockKeyhole } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/brand-mark";
+import { SetlogoEmblem } from "@/components/setlogo-emblem";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -78,9 +79,7 @@ function InvitePage() {
           <BrandMark className="size-10" />
           <span className="text-xs font-semibold tracking-[0.13em]">SETLOGO</span>
         </Link>
-        <div className="mt-10 grid size-14 place-items-center rounded-2xl bg-secondary text-primary">
-          <UsersRound className="size-6" />
-        </div>
+        <SetlogoEmblem priority className="mx-auto mt-8 size-24 sm:size-28" />
         <p className="mt-6 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
           A place among your people
         </p>

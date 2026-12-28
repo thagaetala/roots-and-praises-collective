@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { LegalLinks } from "@/components/legal-page";
+import { SetlogoEmblem } from "@/components/setlogo-emblem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -134,9 +135,7 @@ function AuthPage() {
           <span className="text-[15px] font-semibold tracking-[0.13em]">SETLOGO</span>
         </Link>
         <div className="relative max-w-xl">
-          <span className="mb-6 grid size-14 place-items-center rounded-2xl bg-primary-foreground/10">
-            <LockKeyhole className="size-6" />
-          </span>
+          <SetlogoEmblem priority className="mb-8 h-auto w-full max-w-[220px] xl:max-w-[260px]" />
           <p className="mb-5 text-xs font-semibold uppercase tracking-[0.18em] text-primary-foreground/70">
             The names we carry. The stories we share.
           </p>
@@ -170,6 +169,7 @@ function AuthPage() {
           </Link>
         </div>
         <div className="mx-auto flex w-full max-w-[440px] grow flex-col justify-center py-10">
+          <SetlogoEmblem priority className="mx-auto mb-6 h-auto w-32 lg:hidden" />
           <p className="text-sm font-semibold text-primary">YOUR FAMILY, TOGETHER</p>
           <h2 className="heritage-display mt-3 text-4xl text-foreground sm:text-5xl">
             {mode === "sign-up"

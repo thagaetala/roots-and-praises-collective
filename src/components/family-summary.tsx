@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { praiseTypes, type Praise } from "@/components/praise-form";
+import { SetlogoEmblem } from "@/components/setlogo-emblem";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
 import { labelOf, noLookups, useHeritageLookups } from "@/hooks/use-heritage-lookups";
 import {
@@ -68,26 +69,29 @@ export function FamilySummary({ data }: { data: FamilyWorkspace }) {
   );
   return (
     <div className="family-print bg-white text-sm text-foreground wrap-anywhere">
-      <header className="border-b-2 border-primary pb-4">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-          Setlogo · Family heritage summary
-        </p>
-        <h1 className="heritage-display mt-2 text-4xl">{family.surname || "Our family"}</h1>
-        {family.motto && <p className="mt-2 font-serif text-lg italic">{family.motto}</p>}
-        {family.description && (
-          <p className="mt-2 whitespace-pre-line leading-6">{family.description}</p>
-        )}
-        <p className="mt-3 text-xs">
-          Prepared{" "}
-          {formatHeritageDate({
-            year: today.getFullYear(),
-            month: today.getMonth() + 1,
-            day: today.getDate(),
-            precision: "exact",
-          })}
-          . Private family record: it includes details of living relatives. Please store it
-          carefully.
-        </p>
+      <header className="flex items-start justify-between gap-6 border-b-2 border-primary pb-4">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+            Setlogo · Family heritage summary
+          </p>
+          <h1 className="heritage-display mt-2 text-4xl">{family.surname || "Our family"}</h1>
+          {family.motto && <p className="mt-2 font-serif text-lg italic">{family.motto}</p>}
+          {family.description && (
+            <p className="mt-2 whitespace-pre-line leading-6">{family.description}</p>
+          )}
+          <p className="mt-3 text-xs">
+            Prepared{" "}
+            {formatHeritageDate({
+              year: today.getFullYear(),
+              month: today.getMonth() + 1,
+              day: today.getDate(),
+              precision: "exact",
+            })}
+            . Private family record: it includes details of living relatives. Please store it
+            carefully.
+          </p>
+        </div>
+        <SetlogoEmblem className="h-auto w-24 shrink-0" />
       </header>
 
       {(clans.length > 0 || poetry.length > 0) && (
