@@ -1,4 +1,4 @@
-import emblem from "@/assets/setlogo-emblem.webp.asset.json";
+import emblem from "@/assets/setlogo-emblem.png.asset.json";
 import { cn } from "@/lib/utils";
 
 export function SetlogoEmblem({

@@ -136,7 +136,7 @@ function Index() {
               </span>
             </div>
             <div className="relative mt-7 flex min-h-[310px] flex-col items-center justify-center gap-4 overflow-hidden rounded-2xl bg-background/70 p-5 sm:p-7">
-              <SetlogoEmblem priority className="h-auto w-full max-w-[220px] sm:max-w-[260px]" />
+              <SetlogoEmblem priority className="h-auto w-full max-w-[200px] sm:max-w-[250px]" />
               <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-xs text-muted-foreground shadow-sm">
                 <Leaf className="size-3.5 text-primary" /> Rooted in one another
               </div>
