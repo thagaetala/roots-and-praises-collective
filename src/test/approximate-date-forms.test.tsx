@@ -41,7 +41,9 @@ const showPerson = (people: Person[] = [], person?: Person) => {
     </QueryClientProvider>,
   );
   if (!person)
-    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Dineo Molefe" } });
+    fireEvent.change(screen.getByLabelText("First & middle name(s)"), {
+      target: { value: "Dineo Molefe" },
+    });
   return saved;
 };
 const birth = () => within(screen.getByRole("group", { name: "Birth date" }));
@@ -177,6 +179,56 @@ describe("timeline dates", () => {
     expect(rpc).toHaveBeenCalledWith(
       "save_timeline_event",
       expect.objectContaining({ p_date_precision: "unknown" }),
+    );
+  });
+});
+
+describe("person name fields", () => {
+  it("initialises a legacy record with clean given names and preserves married surname on save", async () => {
+    const saved = showPerson([], {
+      ...other,
+      full_name: "Jane Meja Mabulana",
+      surname: "Mabulana",
+      married_surname: "Thobejane",
+    });
+    expect(screen.getByLabelText("First & middle name(s)")).toHaveValue("Jane Meja");
+    expect(screen.getByLabelText("Birth / Maiden surname")).toHaveValue("Mabulana");
+    expect(screen.getByLabelText("Married surname (optional)")).toHaveValue("Thobejane");
+    fireEvent.click(screen.getByRole("button", { name: "Save family member" }));
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    expect(rpc).toHaveBeenCalledWith(
+      "save_person",
+      expect.objectContaining({
+        p_person: expect.objectContaining({
+          full_name: "Jane Meja",
+          surname: "Mabulana",
+          married_surname: "Thobejane",
+        }),
+      }),
+    );
+  });
+  it("saves only first and middle names when a trailing surname was typed", async () => {
+    const saved = showPerson();
+    fireEvent.change(screen.getByLabelText("First & middle name(s)"), {
+      target: { value: "Jane Meja Mabulana" },
+    });
+    fireEvent.change(screen.getByLabelText("Birth / Maiden surname"), {
+      target: { value: "Mabulana" },
+    });
+    fireEvent.change(screen.getByLabelText("Married surname (optional)"), {
+      target: { value: "Thobejane" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add family member" }));
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    expect(rpc).toHaveBeenCalledWith(
+      "save_person",
+      expect.objectContaining({
+        p_person: expect.objectContaining({
+          full_name: "Jane Meja",
+          surname: "Mabulana",
+          married_surname: "Thobejane",
+        }),
+      }),
     );
   });
 });

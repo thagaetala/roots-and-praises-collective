@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import { Landmark, Leaf, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -144,7 +145,7 @@ export function HeritageSection({
                 key={person.id}
                 className="wrap-anywhere rounded-2xl border border-border bg-card px-5 py-4"
               >
-                <h4 className="font-semibold">{person.full_name}</h4>
+                <h4 className="font-semibold">{getPersonDisplayName(person)}</h4>
                 <div className="mt-2 space-y-1 text-sm text-muted-foreground">
                   {person.clans.map((clan) => (
                     <p key={`${clan.clan_profile_id}-${clan.affiliation_type_code}`}>

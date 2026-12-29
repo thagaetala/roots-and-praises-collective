@@ -1,4 +1,10 @@
-import { birthOf, deathOf, formatHeritageDate, type Person } from "@/lib/heritage-data";
+import {
+  getPersonGivenNames,
+  birthOf,
+  deathOf,
+  formatHeritageDate,
+  type Person,
+} from "@/lib/heritage-data";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
 
 export const mergeGroups = [
@@ -61,6 +67,10 @@ export function mergedPersonFields(
     for (const key of group.keys)
       result[key] = source[key] ?? (key === "married_surname" ? "" : null);
   }
+  result["full_name"] = getPersonGivenNames({
+    full_name: String(result["full_name"] ?? ""),
+    surname: String(result["surname"] ?? ""),
+  });
   return result;
 }
 export function combinedBiography(a: Person, b: Person) {

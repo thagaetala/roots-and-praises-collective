@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import { toast } from "sonner";
 import { useFamilyUpdates } from "@/hooks/use-family-workspace";
 import { DismissedDuplicatePairs } from "@/components/dismissed-duplicate-pairs";
@@ -112,7 +113,12 @@ export function MergePersonDialog({
   });
   if (data.role !== "owner" || !keep) return null;
   const description = (person: typeof keep) =>
-    [person.full_name, describeLifeDates(person), clanNamesOf(person), hints.get(person.id)]
+    [
+      getPersonDisplayName(person),
+      describeLifeDates(person),
+      clanNamesOf(person),
+      hints.get(person.id),
+    ]
       .filter(Boolean)
       .join(" · ");
   const counts = remove ? mergeCounts(data, remove.id) : null;
@@ -218,7 +224,7 @@ export function MergePersonDialog({
                         <span className="ml-1 font-medium">{label}</span>
                         {group.label === "Portrait photo" && (
                           <PersonPortrait
-                            name={person.full_name}
+                            name={getPersonDisplayName(person)}
                             photoPath={person.avatar_storage_path}
                             className="my-2 size-16"
                           />
@@ -249,8 +255,12 @@ export function MergePersonDialog({
             >
               <h3 className="font-semibold">Preview & confirm</h3>
               <p>
-                Keep: {String(fields["full_name"])}. Remove the duplicate record: {remove.full_name}
-                .
+                Keep:{" "}
+                {getPersonDisplayName({
+                  full_name: String(fields["full_name"]),
+                  surname: String(fields["surname"] ?? ""),
+                })}
+                . Remove the duplicate record: {getPersonDisplayName(remove)}.
               </p>
               {counts && (
                 <p>

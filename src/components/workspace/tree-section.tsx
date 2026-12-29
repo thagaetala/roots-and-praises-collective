@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import { ClientOnly } from "@tanstack/react-router";
 import { lazy, Suspense, useMemo, useState } from "react";
 import {
@@ -230,7 +231,7 @@ export function TreeSection({
                 className="h-auto min-h-14 w-full flex-col items-start gap-0 whitespace-normal rounded-xl border-primary/40 bg-card py-2 text-left text-base wrap-anywhere"
                 onClick={() => onTreeChange({ focus: person.id })}
               >
-                <span className="font-semibold">{person.full_name}</span>
+                <span className="font-semibold">{getPersonDisplayName(person)}</span>
                 <span className="text-sm font-normal">
                   {[describeLifeDates(person), hints.get(person.id)].filter(Boolean).join(" · ")}
                 </span>

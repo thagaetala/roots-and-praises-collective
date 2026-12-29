@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -61,7 +62,9 @@ const siblingWords: Record<SiblingKind, string> = {
 /** Says who a saved link joins, for the buttons and confirmations that change it. */
 function describeConnection(link: FamilyLink, people: Person[]) {
   const nameOf = (id: string) =>
-    people.find((person) => person.id === id)?.full_name ?? "Family member";
+    getPersonDisplayName(
+      people.find((person) => person.id === id) ?? { full_name: "Family member" },
+    ) ?? "Family member";
   const joined = link.relationship_type === "parent" ? "is a parent of" : "is a partner of";
   return `${nameOf(link.person_id)} ${joined} ${nameOf(link.related_person_id)}`;
 }
@@ -193,14 +196,14 @@ export function PersonProfile({
                 className="cursor-pointer rounded-full outline-hidden transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <PersonPortrait
-                  name={person.full_name}
+                  name={getPersonDisplayName(person)}
                   photoPath={photoPath}
                   className="size-20 text-xl"
                 />
               </button>
             ) : (
               <PersonPortrait
-                name={person.full_name}
+                name={getPersonDisplayName(person)}
                 photoPath={null}
                 className="size-20 text-xl"
               />
@@ -211,8 +214,15 @@ export function PersonProfile({
                 tabIndex={-1}
                 className="heritage-display text-2xl leading-tight outline-hidden wrap-anywhere"
               >
-                {person.full_name}
+                {getPersonDisplayName(person)}
               </SheetTitle>
+              {person.married_surname?.trim() &&
+                person.married_surname.trim().toLowerCase() !==
+                  (person.surname ?? "").trim().toLowerCase() && (
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Married surname: {person.married_surname}
+                  </p>
+                )}
               <SheetDescription id="person-profile-summary" className="mt-1">
                 {[clanNamesOf(person), person.praise_name].filter(Boolean).join(" · ") ||
                   "A branch in your family story"}
@@ -222,7 +232,7 @@ export function PersonProfile({
           {photoOpen && photoPath && (
             <PrivateImage
               path={photoPath}
-              alt={`Photo of ${person.full_name}`}
+              alt={`Photo of ${getPersonDisplayName(person)}`}
               className="mt-5 max-h-[60vh] w-full rounded-2xl object-contain"
             />
           )}
@@ -233,7 +243,7 @@ export function PersonProfile({
                 type="file"
                 accept="image/*"
                 className="sr-only"
-                aria-label={`Choose a photo of ${person.full_name}`}
+                aria-label={`Choose a photo of ${getPersonDisplayName(person)}`}
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.target.value = "";
@@ -302,11 +312,6 @@ export function PersonProfile({
                 {person.resting_place}
               </p>
             )}
-            {person.married_surname && (
-              <p className="mt-3 text-sm text-foreground">
-                Married surname: {person.married_surname}
-              </p>
-            )}
           </section>
 
           <section aria-labelledby="person-family">
@@ -341,13 +346,13 @@ export function PersonProfile({
                               className="grid min-h-14 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl p-2.5 text-left outline-hidden transition hover:bg-secondary/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                             >
                               <PersonPortrait
-                                name={relative.full_name}
+                                name={getPersonDisplayName(relative)}
                                 photoPath={photoPaths[relative.id] ?? null}
                                 className="size-10"
                               />
                               <span className="min-w-0">
                                 <span className="block truncate text-sm font-semibold text-foreground">
-                                  {relative.full_name}
+                                  {getPersonDisplayName(relative)}
                                 </span>
                                 <span className="block truncate text-xs text-muted-foreground">
                                   {[
@@ -391,7 +396,7 @@ export function PersonProfile({
               </div>
             ) : (
               <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                No one is connected to {person.full_name} yet.
+                No one is connected to {getPersonDisplayName(person)} yet.
               </p>
             )}
           </section>
@@ -423,7 +428,7 @@ export function PersonProfile({
                 table="persons"
                 id={person.id}
                 familyId={person.family_id}
-                name={person.full_name}
+                name={getPersonDisplayName(person)}
                 onRemoved={onPersonDeleted}
               />
             </section>

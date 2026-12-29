@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import { useState } from "react";
 import { ArrowLeft, UserPlus, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,9 @@ export function AddRelative({
   if (!kind)
     return (
       <div className="space-y-3">
-        <p className="font-medium">Who would you like to add to {from.full_name}’s family?</p>
+        <p className="font-medium">
+          Who would you like to add to {getPersonDisplayName(from)}’s family?
+        </p>
         <div className="grid gap-2">
           {relations.map((relation) => (
             <Button
@@ -60,7 +63,8 @@ export function AddRelative({
     return (
       <div className="space-y-3">
         <p className="font-medium">
-          You are adding {relation} of {from.full_name}. Is this person already in the tree?
+          You are adding {relation} of {getPersonDisplayName(from)}. Is this person already in the
+          tree?
         </p>
         <div className="grid gap-2">
           <Button variant="outline" className={choiceClass} onClick={() => setIsNew(true)}>

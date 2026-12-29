@@ -1,3 +1,4 @@
+import { getPersonGivenNames } from "@/lib/heritage-data";
 import {
   birthOf,
   clanLabel,
@@ -95,7 +96,7 @@ function nameLines(person: Person) {
   const surname = plain(person.surname);
   const full = plain(person.full_name) || surname || "Name not recorded";
   const at = surnameAt(full, surname);
-  const given = at < 0 ? full : tidy(`${full.slice(0, at)} ${full.slice(at + surname.length)}`);
+  const given = plain(getPersonGivenNames(person));
   const written = !surname
     ? full
     : at < 0
@@ -447,7 +448,7 @@ export function exportToCsv(people: Person[], relationships: FamilyLink[]) {
     const row: Record<string, string> = {
       ...Object.fromEntries(details.map(({ column, value }) => [column, value])),
       row_id: rowId.get(person.id) ?? "",
-      full_name: tidy(person.full_name) || "Name not recorded",
+      full_name: tidy(getPersonGivenNames(person)) || "Name not recorded",
       surname: person.surname,
       married_surname: person.married_surname ?? "",
       gender: { male: "M", female: "F", other: "other" }[person.gender] ?? "",

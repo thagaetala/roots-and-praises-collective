@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, ChevronRight, MapPin, PencilLine, Plus, UserRound } from "lucide-react";
 import { PersonPortrait } from "@/components/person-portrait";
@@ -81,7 +82,7 @@ export function FamilyFocusView({
     unions[0];
   const partnerNames = (ids: string[]) =>
     pick(ids)
-      .map((partner) => partner.full_name)
+      .map((partner) => getPersonDisplayName(partner))
       .join(" & ") || "Partner not recorded";
   const parentageOf = (parentId: string, childId: string) => {
     const code = parentLinks.find(
@@ -152,7 +153,7 @@ export function FamilyFocusView({
         <div className="bg-primary p-5 text-primary-foreground">
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
             <PersonPortrait
-              name={person.full_name}
+              name={getPersonDisplayName(person)}
               photoPath={photoPaths[person.id] ?? null}
               className="size-20 border-2 border-primary-foreground/70 text-xl"
             />
@@ -163,7 +164,7 @@ export function FamilyFocusView({
                 tabIndex={-1}
                 className="heritage-display text-2xl leading-tight outline-hidden"
               >
-                {person.full_name}
+                {getPersonDisplayName(person)}
               </h2>
               {person.clans.length > 0 && <p className="mt-1 text-base">{clanNamesOf(person)}</p>}
             </div>
@@ -189,7 +190,7 @@ export function FamilyFocusView({
                 <Button
                   variant="secondary"
                   className="h-12 rounded-xl text-base"
-                  aria-label={`Edit ${person.full_name}`}
+                  aria-label={`Edit ${getPersonDisplayName(person)}`}
                   onClick={() => onEditPerson(person)}
                 >
                   <PencilLine /> Edit
@@ -217,7 +218,7 @@ export function FamilyFocusView({
               className="mt-2"
             >
               <TabsList
-                aria-label={`${person.full_name}’s partners`}
+                aria-label={`${getPersonDisplayName(person)}’s partners`}
                 className="grid h-auto grid-cols-1 gap-1 rounded-xl bg-card p-1 min-[360px]:grid-cols-2"
               >
                 {unions.map(({ union, partners, children }) => (
@@ -304,13 +305,15 @@ function RelativeCard({
         className="grid h-full min-h-20 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border-2 border-primary/40 bg-card p-3 text-left text-foreground outline-hidden transition-colors hover:border-primary hover:bg-secondary/50 focus-visible:ring-3 focus-visible:ring-ring"
       >
         <PersonPortrait
-          name={person.full_name}
+          name={getPersonDisplayName(person)}
           photoPath={photoPath}
           className="size-14 text-base"
         />
         <span className="min-w-0">
           <span className="block text-sm">{relation}</span>
-          <span className="block text-lg font-semibold leading-tight">{person.full_name}</span>
+          <span className="block text-lg font-semibold leading-tight">
+            {getPersonDisplayName(person)}
+          </span>
           {lifeDates && <span className="mt-0.5 block text-sm">{lifeDates}</span>}
         </span>
         <ChevronRight className="size-6 text-primary" />

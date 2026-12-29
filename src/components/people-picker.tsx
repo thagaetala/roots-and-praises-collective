@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import { useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -26,7 +27,10 @@ export function PeoplePicker({
   const [search, setSearch] = useState("");
   const hints = useWhoIsWho();
   const byName = useMemo(
-    () => [...people].sort((first, second) => first.full_name.localeCompare(second.full_name)),
+    () =>
+      [...people].sort((first, second) =>
+        getPersonDisplayName(first).localeCompare(getPersonDisplayName(second)),
+      ),
     [people],
   );
   const found = search.trim() ? findByName(byName, search) : byName;
@@ -52,10 +56,10 @@ export function PeoplePicker({
                   <button
                     type="button"
                     onClick={() => remove(person.id)}
-                    aria-label={`Take off ${person.full_name}`}
+                    aria-label={`Take off ${getPersonDisplayName(person)}`}
                     className="flex min-h-11 max-w-full cursor-pointer items-center gap-2 rounded-2xl bg-primary px-3.5 py-1.5 text-left text-sm text-primary-foreground outline-hidden transition hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                   >
-                    <span className="min-w-0 wrap-anywhere">{person.full_name}</span>
+                    <span className="min-w-0 wrap-anywhere">{getPersonDisplayName(person)}</span>
                     <X className="size-4 shrink-0" />
                   </button>
                 </li>
@@ -99,7 +103,7 @@ export function PeoplePicker({
                         className="size-5 shrink-0 accent-primary"
                       />
                       <span className="min-w-0 wrap-anywhere">
-                        {person.full_name}
+                        {getPersonDisplayName(person)}
                         {details && (
                           <span className="block text-xs text-muted-foreground">{details}</span>
                         )}

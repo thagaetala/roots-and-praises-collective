@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -78,9 +79,11 @@ export function TreeImportDialog({
   const circular =
     preview && !replace ? findCircularMatches(preview.relationships, linked, parentLinks) : [];
   const circularChoices = circular.filter((ref) => matches[ref]);
-  const nameOf = (ref: string) => incoming.get(ref)?.full_name ?? "";
+  const nameOf = (ref: string) => getPersonDisplayName(incoming.get(ref) ?? { full_name: "" });
   const savedName = (id: string | undefined) =>
-    people.find((person) => person.id === id)?.full_name ?? "";
+    getPersonDisplayName(
+      people.find((person) => person.id === id) ?? { full_name: "Family member" },
+    ) ?? "";
   const relativesInFile = (ref: string) => {
     const links =
       preview?.relationships.filter((link) => link.relationship_type === "parent") ?? [];
@@ -290,7 +293,7 @@ export function TreeImportDialog({
                   key={person.ref}
                   className="min-w-0 rounded-xl border border-border p-3 text-sm leading-6 wrap-anywhere"
                 >
-                  <p className="font-semibold">{person.full_name}</p>
+                  <p className="font-semibold">{getPersonDisplayName(person)}</p>
                   {person.married_surname && <p>Married surname: {person.married_surname}</p>}
                   {(["birth", "death"] as const).map((kind) => {
                     const date = formatHeritageDate({
@@ -397,7 +400,7 @@ export function TreeImportDialog({
               {suggestions.map(({ ref, matches: candidates, exactUid }) => (
                 <div key={ref} className="min-w-0 space-y-2 wrap-anywhere">
                   <Label htmlFor={`match-${ref}`}>
-                    {incoming.get(ref)?.full_name} ·{" "}
+                    {getPersonDisplayName(incoming.get(ref) ?? { full_name: "" })} ·{" "}
                     {incoming.get(ref)?.birth_year ?? "year unknown"}
                   </Label>
                   {!exactUid && relativesInFile(ref) && (
@@ -428,7 +431,7 @@ export function TreeImportDialog({
                         );
                         return (
                           <option key={person.id} value={person.id} disabled={!!taken}>
-                            Link to existing: {person.full_name} ·{" "}
+                            Link to existing: {getPersonDisplayName(person)} ·{" "}
                             {person.birth_year ?? "year unknown"}
                             {hints.has(person.id) && ` · ${hints.get(person.id)}`}
                             {taken && ` (already linked to ${nameOf(taken)})`}

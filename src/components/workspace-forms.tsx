@@ -1,3 +1,4 @@
+import { getPersonDisplayName, getPersonGivenNames } from "@/lib/heritage-data";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -121,7 +122,7 @@ export function NewFamilyForm({
         p_surname: surname.trim(),
         p_motto: motto.trim(),
         p_description: description.trim(),
-        p_self_name: fullName.trim(),
+        p_self_name: getPersonGivenNames({ full_name: fullName, surname }),
         ...(birthDate.year === null ? {} : { p_birth_year: birthDate.year }),
         ...(birthDate.month === null ? {} : { p_birth_month: birthDate.month }),
         ...(birthDate.day === null ? {} : { p_birth_day: birthDate.day }),
@@ -244,7 +245,7 @@ function SimilarPeople({ people }: { people: Person[] }) {
     <ul className="mt-2 space-y-1">
       {people.slice(0, 3).map((person) => (
         <li key={person.id}>
-          <span className="font-semibold">{person.full_name}</span>
+          <span className="font-semibold">{getPersonDisplayName(person)}</span>
           {[
             describeLifeDates(person),
             hints.get(person.id),
@@ -276,8 +277,9 @@ export function PersonForm({
   clans: Clan[];
   onSaved: (personId: string, fullName: string) => void;
 }) {
-  const [fullName, setFullName] = useState(person?.full_name ?? "");
+  const [fullName, setFullName] = useState(person ? getPersonGivenNames(person) : "");
   const [surname, setSurname] = useState(person?.surname ?? "");
+  const [marriedSurname, setMarriedSurname] = useState(person?.married_surname ?? "");
   const [gender, setGender] = useState(person?.gender ?? "unspecified");
   const [birth, setBirth] = useState(person ? toDateDraft(birthOf(person)) : noDate);
   const [passedAway, setPassedAway] = useState(person ? !person.is_living : false);
@@ -313,7 +315,8 @@ export function PersonForm({
   const mutation = useMutation({
     mutationFn: async (dates: { birth: HeritageDate; death: HeritageDate }) => {
       const draft: PersonDraft = {
-        full_name: fullName.trim(),
+        full_name: getPersonGivenNames({ full_name: fullName, surname }),
+        married_surname: marriedSurname.trim(),
         surname: surname.trim(),
         gender,
         is_living: !passedAway,
@@ -340,7 +343,8 @@ export function PersonForm({
       if (result.error) throw result.error;
       return result.data;
     },
-    onSuccess: (personId) => onSaved(personId, fullName.trim()),
+    onSuccess: (personId) =>
+      onSaved(personId, getPersonDisplayName({ full_name: fullName, surname })),
     onError: () =>
       setError("We couldn't save that person's details. Please check the fields and try again."),
   });
@@ -362,8 +366,9 @@ export function PersonForm({
   };
   return (
     <form onSubmit={submit} className="space-y-4">
-      <Field label="Full name" htmlFor="person-name">
+      <Field label="First & middle name(s)" htmlFor="person-name">
         <Input
+          placeholder="e.g. Piet Motsake or Jane Meja"
           id="person-name"
           ref={nameInput}
           autoFocus
@@ -385,14 +390,32 @@ export function PersonForm({
         )}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Surname" htmlFor="person-surname">
+        <Field
+          label="Birth / Maiden surname"
+          htmlFor="person-surname"
+          hint="Family surname at birth"
+        >
           <Input
+            placeholder="e.g. Thobejane or Mabulana"
             id="person-surname"
             value={surname}
             onChange={(event) => {
               setSurname(event.target.value);
               setAskedAboutSimilar(false);
             }}
+            className="h-12 rounded-xl"
+          />
+        </Field>
+        <Field
+          label="Married surname (optional)"
+          htmlFor="person-married-surname"
+          hint="Only if surname changed after marriage"
+        >
+          <Input
+            id="person-married-surname"
+            value={marriedSurname}
+            onChange={(event) => setMarriedSurname(event.target.value)}
+            placeholder="e.g. Thobejane"
             className="h-12 rounded-xl"
           />
         </Field>
@@ -410,6 +433,10 @@ export function PersonForm({
           </select>
         </Field>
       </div>
+      <p className="text-xs leading-5 text-muted-foreground" aria-live="polite">
+        Shown on tree as: {getPersonDisplayName({ full_name: fullName, surname })}
+        {marriedSurname.trim() && ` (also searchable as ${marriedSurname.trim()})`}
+      </p>
       <ApproximateDatePicker
         id="person-birth"
         label="Birth date"
@@ -757,7 +784,9 @@ function ParentLinkForm({
         throw new Error("Choose two different family members.");
       if (wouldCreateAncestryCycle(parentId, childId, relationships, existing?.id)) {
         const nameOf = (id: string) =>
-          people.find((person) => person.id === id)?.full_name ?? "That relative";
+          getPersonDisplayName(
+            people.find((person) => person.id === id) ?? { full_name: "Family member" },
+          ) ?? "That relative";
         throw new Error(
           `${nameOf(childId)} is already a parent, grandparent or older ancestor of ${nameOf(parentId)}, so saving this would make them their own ancestor. Names often repeat in a family: check that you chose the right person.`,
         );
@@ -825,8 +854,11 @@ function ParentLinkForm({
               {union.union_partners
                 .map(
                   (partner) =>
-                    people.find((person) => person.id === partner.person_id)?.full_name ??
-                    "Family member",
+                    getPersonDisplayName(
+                      people.find((person) => person.id === partner.person_id) ?? {
+                        full_name: "Family member",
+                      },
+                    ) ?? "Family member",
                 )
                 .join(" & ")}
               {" · "}

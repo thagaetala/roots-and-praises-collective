@@ -1,5 +1,6 @@
 import type { Database } from "@/integrations/supabase/types";
 import {
+  getPersonDisplayName,
   birthOf,
   deathOf,
   eventDateOf,
@@ -33,6 +34,7 @@ export type StoryPerson = Row<
   | "death_precision_code"
   | "birth_place"
 > & {
+  married_surname?: string;
   /** The age of majority in this person's own country, when the family gave one. */
   jurisdictions: { minor_age_threshold: number } | null;
   person_clan_affiliations: { clan_profiles: { clan_name: string } }[];
@@ -165,7 +167,7 @@ export function gatherStoryDetails(records: StoryRecords, today = new Date()) {
   const childIds = new Set(children.map((child) => child.id));
   const childNames = children.map((child) => {
     const first = firstNameOf(child);
-    const full = wordsOf(child.full_name).map(escaped).join("\\s+");
+    const full = wordsOf(getPersonDisplayName(child)).map(escaped).join("\\s+");
     const short = [first, ...wordsOf(child.surname)].map(escaped).join("\\s+");
     return { first, pattern: wholeWords(`${full}|${short}`) };
   });
@@ -189,7 +191,7 @@ export function gatherStoryDetails(records: StoryRecords, today = new Date()) {
   const names = new Map<string, string>();
   const timesUsed = new Map<string, number>();
   for (const { person, childAge } of shared) {
-    const name = childAge === null ? person.full_name.trim() : firstNameOf(person);
+    const name = childAge === null ? getPersonDisplayName(person) : firstNameOf(person);
     const used = (timesUsed.get(name.toLowerCase()) ?? 0) + 1;
     timesUsed.set(name.toLowerCase(), used);
     names.set(person.id, used === 1 ? name : `${name} [${used}]`);
@@ -201,6 +203,7 @@ export function gatherStoryDetails(records: StoryRecords, today = new Date()) {
     return {
       name,
       surname: person.surname,
+      marriedSurname: person.married_surname ?? "",
       praiseName: person.praise_name,
       born: formatHeritageDate(birthOf(person)),
       died: formatHeritageDate(deathOf(person)),

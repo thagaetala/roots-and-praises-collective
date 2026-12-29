@@ -1,3 +1,4 @@
+import { getPersonDisplayName, getPersonGivenNames } from "@/lib/heritage-data";
 import { describe, expect, it } from "vitest";
 import { exportFilename, exportToCsv, exportToGedcom } from "@/lib/tree-export";
 import {
@@ -118,7 +119,7 @@ const family = { surname: "Mokoena" };
 
 /** What a re-imported file says, by name instead of the file's own references. */
 function facts({ persons, relationships: links }: TreeImport) {
-  const nameOf = new Map(persons.map((draft) => [draft.ref, draft.full_name]));
+  const nameOf = new Map(persons.map((draft) => [draft.ref, getPersonDisplayName(draft)]));
   return {
     parents: links
       .filter((item) => item.relationship_type === "parent")
@@ -141,7 +142,7 @@ function facts({ persons, relationships: links }: TreeImport) {
 }
 const expected = {
   parents: [
-    "Gogo Thandi Ntšhebele > Neo Mokoena: biological",
+    "Gogo Thandi Ntšhebele Dube > Neo Mokoena: biological",
     "Lerato Ndlovu > Palesa Mokoena: adoptive",
     "Neo Mokoena > Kabelo Mokoena: biological",
     "Palesa Mokoena > Kabelo Mokoena: biological",
@@ -151,7 +152,7 @@ const expected = {
   ],
   partners: [
     {
-      names: "Gogo Thandi Ntšhebele + Sipho Mokoena",
+      names: "Gogo Thandi Ntšhebele Dube + Sipho Mokoena",
       type: "customary_marriage",
       status: "former",
       start: 1960,
@@ -172,7 +173,7 @@ const expected = {
 };
 const nameAndDates = (persons: (Person | TreeImport["persons"][number])[]) =>
   persons.map((item) => ({
-    full_name: item.full_name,
+    full_name: getPersonGivenNames(item),
     surname: item.surname,
     maiden_surname: item.maiden_surname,
     married_surname: item.married_surname,
@@ -261,9 +262,7 @@ describe("spreadsheet export", () => {
   });
 
   it("links parents and partners by row and escapes commas, quotes and line breaks", () => {
-    expect(text).toContain(
-      "\r\nP4,Neo Mokoena,Mokoena,,M,1977-09-19,,P1,P2,biological,P7,unmarried",
-    );
+    expect(text).toContain("\r\nP4,Neo,Mokoena,,M,1977-09-19,,P1,P2,biological,P7,unmarried");
     expect(text).toContain('"Marble Hall, Limpopo"');
     expect(text).toContain('""often"".\n');
     expect(text).toContain('"P2; P3","former; widowed"');

@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import type { ReactNode } from "react";
 import { praiseTypes, type Praise } from "@/components/praise-form";
 import { SetlogoEmblem } from "@/components/setlogo-emblem";
@@ -23,7 +24,7 @@ export function FamilySummary({ data }: { data: FamilyWorkspace }) {
   const levels = generationLevelsOf(people, parentLinks, unions);
   const levelOf = (person: { id: string }) => levels.get(person.id) ?? 0;
   const generations = [...new Set(people.map(levelOf))].sort((one, two) => one - two);
-  const nameOf = new Map(people.map((person) => [person.id, person.full_name]));
+  const nameOf = new Map(people.map((person) => [person.id, getPersonDisplayName(person)]));
   const names = (ids: string[] = []) =>
     ids
       .map((id) => nameOf.get(id))
@@ -127,7 +128,7 @@ export function FamilySummary({ data }: { data: FamilyWorkspace }) {
                 .filter((person) => levelOf(person) === level)
                 .map((person) => (
                   <li key={person.id} className="mb-3 break-inside-avoid leading-5">
-                    <p className="font-semibold">{person.full_name}</p>
+                    <p className="font-semibold">{getPersonDisplayName(person)}</p>
                     {[
                       describeLifeDates(person) || (person.is_living ? "" : "Passed away"),
                       person.birth_place && `Birthplace: ${person.birth_place}`,
@@ -177,7 +178,10 @@ export function FamilySummary({ data }: { data: FamilyWorkspace }) {
                   )}
                   {(item.location || item.people.length > 0) && (
                     <span className="block text-xs">
-                      {[item.location, item.people.map((person) => person.full_name).join(", ")]
+                      {[
+                        item.location,
+                        item.people.map((person) => getPersonDisplayName(person)).join(", "),
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>

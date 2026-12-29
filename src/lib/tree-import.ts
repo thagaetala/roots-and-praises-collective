@@ -1,5 +1,11 @@
 import { createClientOnlyFn } from "@tanstack/react-start";
-import { similarPeopleFinder, type HeritageDate, type Person } from "@/lib/heritage-data";
+import {
+  getPersonGivenNames,
+  getPersonDisplayName,
+  similarPeopleFinder,
+  type HeritageDate,
+  type Person,
+} from "@/lib/heritage-data";
 
 export type ImportPerson = {
   ref: string;
@@ -936,6 +942,7 @@ function separateSharedIds(persons: ImportPerson[], warnings: string[]) {
 }
 
 function cleanImport(result: TreeImport): TreeImport {
+  for (const draft of result.persons) draft.full_name = getPersonGivenNames(draft);
   const refs = new Set(result.persons.map((draft) => draft.ref));
   if (refs.size !== result.persons.length)
     throw new Error("Each imported person needs a unique reference.");
@@ -1119,7 +1126,8 @@ export type ReplacementBlocker = { label: string; names: string[] };
 
 /** The people whose saved links a tree replacement would lose, matching what the database refuses. */
 export function findReplacementBlockers(family: {
-  people: Pick<Person, "id" | "full_name" | "clans" | "cultures" | "avatar_storage_path">[];
+  people: (Pick<Person, "id" | "full_name" | "clans" | "cultures" | "avatar_storage_path"> &
+    Partial<Pick<Person, "surname">>)[];
   media: { person_ids: string[] }[];
   histories: { person_ids: string[]; storyteller_person_id: string | null }[];
   events: { person_ids: string[] }[];
@@ -1139,7 +1147,7 @@ export function findReplacementBlockers(family: {
     ["Recited a praise", tagged(poetry.map((item) => item.reciter_person_id))],
   ];
   return groups.flatMap(([label, linked]) => {
-    const names = people.filter(linked).map((person) => person.full_name);
+    const names = people.filter(linked).map((person) => getPersonDisplayName(person));
     return names.length ? [{ label, names }] : [];
   });
 }

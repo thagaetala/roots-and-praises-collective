@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import {
   DocumentLink,
   MemoryPhoto,
@@ -36,7 +37,7 @@ export function PersonMemories({
       </h3>
       {!media.length && !histories.length && (
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
-          {person.full_name} is not tagged in a photo or recording yet.
+          {getPersonDisplayName(person)} is not tagged in a photo or recording yet.
         </p>
       )}
       {photos.length > 0 && (

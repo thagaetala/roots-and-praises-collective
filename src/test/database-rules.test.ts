@@ -2189,3 +2189,45 @@ describe("family duplicate dismissal access", () => {
     await expect(insert([...local].sort(), editor)).rejects.toThrow(/row-level security/);
   });
 });
+
+describe("separate person name persistence", () => {
+  it("saves married surnames on create and edit and keeps them when an older edit omits the field", async () => {
+    await signInAs(owner);
+    const family = await db.query<{ id: string }>(
+      "SELECT create_family_space(p_surname=>'Name Test',p_self_name=>'Owner',p_country_code=>'ZA') AS id",
+    );
+    const nameFamily = family.rows[0]?.id;
+    expect(nameFamily).toBeTruthy();
+    const created = await db.query<{ id: string }>(
+      "SELECT save_person($1,$2::jsonb,p_clans=>'[]'::jsonb,p_cultures=>'[]'::jsonb) AS id",
+      [
+        nameFamily,
+        JSON.stringify({
+          full_name: "Jane Meja",
+          surname: "Mabulana",
+          married_surname: "Thobejane",
+          birth_precision_code: "unknown",
+          death_precision_code: "unknown",
+        }),
+      ],
+    );
+    const id = created.rows[0]?.id;
+    expect(id).toBeTruthy();
+    expect(
+      (await db.query("SELECT full_name,surname,married_surname FROM persons WHERE id=$1", [id]))
+        .rows,
+    ).toEqual([{ full_name: "Jane Meja", surname: "Mabulana", married_surname: "Thobejane" }]);
+    await db.query(
+      "SELECT save_person($1,$2::jsonb,$3,p_clans=>'[]'::jsonb,p_cultures=>'[]'::jsonb)",
+      [nameFamily, JSON.stringify({ married_surname: "Dube" }), id],
+    );
+    await db.query(
+      "SELECT save_person($1,$2::jsonb,$3,p_clans=>'[]'::jsonb,p_cultures=>'[]'::jsonb)",
+      [nameFamily, JSON.stringify({ full_name: "Jane Meja Updated" }), id],
+    );
+    expect(
+      (await db.query("SELECT full_name,surname,married_surname FROM persons WHERE id=$1", [id]))
+        .rows,
+    ).toEqual([{ full_name: "Jane Meja Updated", surname: "Mabulana", married_surname: "Dube" }]);
+  });
+});

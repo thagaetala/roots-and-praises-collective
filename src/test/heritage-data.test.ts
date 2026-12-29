@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { permissionsFor, type FamilyRole } from "@/lib/heritage-permissions";
 import {
+  getPersonDisplayName,
+  getPersonGivenNames,
+  getPersonSearchText,
+  findByName,
   findDuplicatePersonPairs,
   type Person,
   TREE_COLUMN_WIDTH,
@@ -822,5 +826,47 @@ describe("duplicate decisions and namesakes", () => {
         people.map((person, i) => ({ ...person, birth_year: 1970 + i * 3 })),
       ),
     ).toEqual([]);
+  });
+});
+
+describe("separate person names", () => {
+  it("shows first and middle names with the birth surname", () => {
+    expect(getPersonDisplayName({ full_name: " Piet Motsake ", surname: " Thobejane " })).toBe(
+      "Piet Motsake Thobejane",
+    );
+  });
+  it("keeps unnamed-parent placeholders without a surname untouched", () => {
+    expect(getPersonDisplayName({ full_name: "Mother of Josiah", surname: "" })).toBe(
+      "Mother of Josiah",
+    );
+    expect(getPersonGivenNames({ full_name: "Mother of Josiah", surname: "" })).toBe(
+      "Mother of Josiah",
+    );
+  });
+  it("never duplicates a legacy surname and strips only a trailing whole surname", () => {
+    expect(
+      getPersonDisplayName({ full_name: "Piet Motsake THOBEJANE", surname: "Thobejane" }),
+    ).toBe("Piet Motsake THOBEJANE");
+    expect(getPersonGivenNames({ full_name: "Piet Motsake Thobejane", surname: "Thobejane" })).toBe(
+      "Piet Motsake",
+    );
+    expect(getPersonGivenNames({ full_name: "Jane MacDube", surname: "Dube" })).toBe(
+      "Jane MacDube",
+    );
+    expect(getPersonDisplayName({ full_name: "Jane MacDube", surname: "Dube" })).toBe(
+      "Jane MacDube Dube",
+    );
+  });
+  it("finds given names with either birth or married surname", () => {
+    const jane = {
+      full_name: "Jane Meja",
+      surname: "Mabulana",
+      married_surname: "Thobejane",
+      clan_name: "Kwena",
+    };
+    expect(getPersonSearchText(jane)).toBe("jane meja mabulana thobejane kwena");
+    expect(findByName([jane], "Jane Thobejane")).toEqual([jane]);
+    expect(findByName([jane], "Jane Mabulana")).toEqual([jane]);
+    expect(findByName([jane], "Jane Dube")).toEqual([]);
   });
 });

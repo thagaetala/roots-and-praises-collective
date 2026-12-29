@@ -339,3 +339,33 @@ it("tells the family what is shared and what is held back, and waits for their a
   expect(screen.getByRole("checkbox")).not.toBeChecked();
   expect(screen.getByRole("button", { name: "Generate our family story" })).toBeDisabled();
 });
+
+it("shares complete adult birth names and married surnames but not children's surnames", () => {
+  const records: StoryRecords = {
+    family: { surname: "Example", motto: "", description: "" },
+    ageOfMajority: 18,
+    people: [
+      person("adult", "Jane Meja", {
+        surname: "Mabulana",
+        married_surname: "Thobejane",
+        minor_override: false,
+      }),
+      person("child", "Neo", {
+        surname: "Mabulana",
+        married_surname: "Hidden",
+        minor_override: true,
+      }),
+    ],
+    parentLinks: [],
+    unions: [],
+    events: [],
+    clans: [],
+    praises: [],
+  };
+  const shared = gatherStoryDetails(records, today);
+  expect(shared.relatives[0]).toMatchObject({
+    name: "Jane Meja Mabulana",
+    marriedSurname: "Thobejane",
+  });
+  expect(shared.relatives[1]).toEqual({ name: "Neo", ageGroup: "child under 18" });
+});

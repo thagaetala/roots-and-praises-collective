@@ -1,4 +1,6 @@
 import {
+  getPersonDisplayName,
+  getPersonSearchText,
   clanNamesOf,
   describeLifeYears,
   duplicatePairKey,
@@ -55,7 +57,7 @@ function likeness(one: Person, other: Person) {
 function matchesSearch(person: Person, words: string[]) {
   const text = foldText(
     [
-      person.full_name,
+      getPersonSearchText(person),
       person.surname,
       person.maiden_surname,
       person.married_surname,
@@ -133,7 +135,7 @@ export function familyHint(
   const names = (list: Person[]) =>
     list
       .slice(0, 2)
-      .map((person) => person.full_name)
+      .map((person) => getPersonDisplayName(person))
       .join(" and ");
   const known = [
     parents.length ? `Child of ${names(parents)}` : "",

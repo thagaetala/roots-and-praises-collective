@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import {
   Background,
   BaseEdge,
@@ -110,21 +111,21 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<MemberNode>) {
       <button
         type="button"
         onClick={() => data.onOpen(person)}
-        aria-label={`Open ${person.full_name}'s profile`}
+        aria-label={`Open ${getPersonDisplayName(person)}'s profile`}
         aria-pressed={data.selected}
         className="flex min-h-0 w-full cursor-pointer items-center gap-2 rounded-2xl p-2.5 text-left outline-hidden transition hover:bg-secondary/50 focus-visible:ring-2 focus-visible:ring-ring"
       >
         <PersonPortrait
-          name={person.full_name}
+          name={getPersonDisplayName(person)}
           photoPath={data.photoPath}
           className="size-9 shrink-0"
         />
         <span className="min-w-0 flex-1">
           <span
             className="line-clamp-2 text-[13px] font-semibold leading-4 wrap-anywhere text-foreground"
-            title={person.full_name}
+            title={getPersonDisplayName(person)}
           >
-            {person.full_name}
+            {getPersonDisplayName(person)}
           </span>
           {years && <span className="mt-1 block text-[11px] text-muted-foreground">{years}</span>}
         </span>
@@ -343,7 +344,7 @@ export function FamilyTree({
     };
   }, [people, parentLinks, unions]);
   const junctionNodes = useMemo(() => {
-    const nameOf = new Map(people.map((person) => [person.id, person.full_name]));
+    const nameOf = new Map(people.map((person) => [person.id, getPersonDisplayName(person)]));
     return tree.junctions.map((junction): JunctionNode => {
       const latest = junction.unions.at(-1);
       return {

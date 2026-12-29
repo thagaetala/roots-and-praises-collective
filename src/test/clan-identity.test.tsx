@@ -186,7 +186,7 @@ describe("clan form", () => {
 describe("a person's clans and cultural identities", () => {
   it("keeps all of them when something else is edited", async () => {
     const saved = showPerson(lerato);
-    type("Full name", "Lerato M Dube");
+    type("First & middle name(s)", "Lerato M Dube");
     press("Save family member");
     await waitFor(() => expect(saved).toHaveBeenCalledOnce());
     expect(sent("save_person")).toMatchObject({
@@ -200,7 +200,7 @@ describe("a person's clans and cultural identities", () => {
 
   it("links a listed clan and one that is new to the family", async () => {
     const saved = showPerson();
-    type("Full name", "Neo");
+    type("First & middle name(s)", "Neo");
     press("Add a clan");
     const first = within(screen.getByRole("group", { name: "Clan 1" }));
     fireEvent.change(first.getByLabelText("Clan"), { target: { value: "mokoena" } });
@@ -219,7 +219,7 @@ describe("a person's clans and cultural identities", () => {
 
   it("accepts any wording beside the suggestions, and none at all", async () => {
     const saved = showPerson();
-    type("Full name", "Neo");
+    type("First & middle name(s)", "Neo");
     press("Add Zulu");
     type("Language for Zulu (optional)", "");
     type("A cultural identity in your own words", "Kimberley family");

@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import { useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { PersonPortrait } from "@/components/person-portrait";
@@ -25,13 +26,13 @@ function PersonSummary({ person, hint }: { person: Person; hint: string }) {
     <>
       <span aria-hidden="true" className="shrink-0">
         <PersonPortrait
-          name={person.full_name}
+          name={getPersonDisplayName(person)}
           photoPath={person.avatar_storage_path}
           className="size-10"
         />
       </span>
       <span className="min-w-0 flex-1 text-left text-sm">
-        <span className="block font-semibold wrap-anywhere">{person.full_name}</span>
+        <span className="block font-semibold wrap-anywhere">{getPersonDisplayName(person)}</span>
         {details && <span className="block text-xs leading-5 wrap-anywhere">{details}</span>}
         {hint && (
           <span className="block text-xs leading-5 text-muted-foreground wrap-anywhere">

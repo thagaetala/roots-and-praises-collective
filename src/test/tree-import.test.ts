@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import { describe, expect, it } from "vitest";
 import {
   findCircularMatches,
@@ -50,7 +51,7 @@ describe("MyHeritage GEDCOM import quality", () => {
       ref: "@I1@",
       gedcom_uid: "father-stable",
       gender: "male",
-      full_name: "Sipho Mokoena",
+      full_name: "Sipho",
       surname: "Mokoena",
     });
     expect(result.persons[1]).toMatchObject({ surname: "Dube", married_surname: "Mokoena" });
@@ -265,7 +266,8 @@ const myHeritage = `\uFEFF${[
 
 describe("a real MyHeritage.com export's structure", () => {
   const result = parseGedcom(myHeritage);
-  const named = (name: string) => result.persons.find((draft) => draft.full_name === name);
+  const named = (name: string) =>
+    result.persons.find((draft) => getPersonDisplayName(draft) === name);
   it("never turns the unassociated photo folder into a living relative", () => {
     expect(result.persons.map((draft) => draft.ref)).toEqual(["@I1@", "@I2@", "@I3@", "@I4@"]);
     expect(result.warnings.join(" ")).toContain("photo folder, not a relative");
@@ -315,7 +317,7 @@ describe("a real MyHeritage.com export's structure", () => {
 describe("CSV import and non-blocking matching", () => {
   it("generates a parseable template and handles quoted commas, quotes and newlines", () => {
     expect(parseCsv(generateCsvTemplate()).persons[0]).toMatchObject({
-      full_name: "Thandi Mokoena",
+      full_name: "Thandi",
       birth_year: 1942,
     });
     const result = parseCsv(

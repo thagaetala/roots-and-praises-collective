@@ -1,5 +1,7 @@
 # Setlogo roadmap
 
+- [x] Separate given, birth and married names; cleaned 144 matching suffixes, verified new/edit saves and reload, tree/merge search, timeline, imported-record editing and 320/375px forms; 473 tests pass.
+
 - [x] Add persistent Owner-only duplicate dismissals, undo and direct-relative filtering; verified reload persistence, reversal, private access, 320/375px layouts, 447 tests, lint and production build.
 
 - [x] Compact canvas member cards and mobile legend/zoom controls; verified all 163 cards without overlap and profile editing at 320, 375, 390 and 1280px; 438 tests, lint without errors and production build passed.

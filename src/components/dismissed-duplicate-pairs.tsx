@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,7 @@ export function DismissedDuplicatePairs({ data }: { data: FamilyWorkspace }) {
   const label = (id: string) => {
     const person = data.people.find((person) => person.id === id);
     return person
-      ? [person.full_name, describeLifeDates(person)].filter(Boolean).join(" · ")
+      ? [getPersonDisplayName(person), describeLifeDates(person)].filter(Boolean).join(" · ")
       : "Removed relative";
   };
   return (

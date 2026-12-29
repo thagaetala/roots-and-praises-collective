@@ -1,3 +1,4 @@
+import { getPersonDisplayName } from "@/lib/heritage-data";
 import type { ReactNode } from "react";
 import {
   ArrowRight,
@@ -233,10 +234,12 @@ export function OverviewSection({
                 {data.people.slice(0, 4).map((person) => (
                   <div key={person.id} className="flex items-center gap-3">
                     <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">
-                      {person.full_name.slice(0, 1).toUpperCase()}
+                      {getPersonDisplayName(person).slice(0, 1).toUpperCase()}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold">{person.full_name}</p>
+                      <p className="truncate text-sm font-semibold">
+                        {getPersonDisplayName(person)}
+                      </p>
                       <p className="text-xs text-muted-foreground">
                         {[person.birth_year, person.birth_place].filter(Boolean).join(" · ") ||
                           "Part of your family story"}
@@ -296,7 +299,10 @@ export function OverviewSection({
                     <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent-foreground/60" />
                     <div className="min-w-0 wrap-anywhere">
                       <p className="text-sm font-medium">
-                        {[event.title, event.people.map((person) => person.full_name).join(", ")]
+                        {[
+                          event.title,
+                          event.people.map((person) => getPersonDisplayName(person)).join(", "),
+                        ]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>

@@ -40,7 +40,7 @@ export const generateFamilyStory = createServerFn({ method: "POST" })
       context.supabase
         .from("persons")
         .select(
-          `id, full_name, surname, praise_name, is_living, minor_override, birth_year, birth_month,
+          `id, full_name, surname, married_surname, praise_name, is_living, minor_override, birth_year, birth_month,
           birth_day, birth_precision_code, death_year, death_month, death_day, death_precision_code,
           birth_place, jurisdictions(minor_age_threshold),
           person_clan_affiliations(clan_profiles(clan_name)), person_cultural_affiliations(affiliation_label)`,

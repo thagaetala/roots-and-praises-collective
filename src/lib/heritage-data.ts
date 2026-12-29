@@ -147,6 +147,40 @@ export type Person = Omit<
   married_surname?: string;
 };
 
+/** Remove only a matching trailing surname, never a surname inside a given name. */
+export function getPersonGivenNames(person: { full_name: string; surname?: string | null }) {
+  const name = person.full_name.trim();
+  const surname = person.surname?.trim() ?? "";
+  const suffix = ` ${surname}`;
+  return surname && name.toLowerCase().endsWith(suffix.toLowerCase())
+    ? name.slice(0, -suffix.length).trimEnd()
+    : name;
+}
+
+/** Complete birth name, including legacy records that already hold their surname. */
+export function getPersonDisplayName(person: { full_name: string; surname?: string | null }) {
+  const name = person.full_name.trim();
+  const surname = person.surname?.trim() ?? "";
+  return !surname ||
+    name.toLowerCase() === surname.toLowerCase() ||
+    name.toLowerCase().endsWith(` ${surname.toLowerCase()}`)
+    ? name
+    : [name, surname].filter(Boolean).join(" ");
+}
+
+/** Search either birth or married surname without requiring adjacent words. */
+export function getPersonSearchText(person: {
+  full_name: string;
+  surname?: string | null;
+  married_surname?: string | null;
+  clan_name?: string | null;
+}) {
+  return [person.full_name, person.surname, person.married_surname, person.clan_name]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
 /** A clan's name, with its branch to tell apart two that share it. */
 export const clanLabel = (clan: Pick<Clan, "clan_name" | "clan_branch">) =>
   clan.clan_branch ? `${clan.clan_name} (${clan.clan_branch})` : clan.clan_name;
@@ -349,7 +383,7 @@ export function buildTimeline<P extends PersonRecord>(data: {
         key: `${person.id}-birth`,
         sortDate: person.birth_sort_date,
         date: formatHeritageDate(birthOf(person)),
-        title: `${person.full_name} was born`,
+        title: `${getPersonDisplayName(person)} was born`,
         description: "A new name began its place in the family story.",
         kind: "Birth",
         location: person.birth_place,
@@ -360,7 +394,7 @@ export function buildTimeline<P extends PersonRecord>(data: {
         key: `${person.id}-death`,
         sortDate: person.death_sort_date,
         date: formatHeritageDate(deathOf(person)),
-        title: `Remembering ${person.full_name}`,
+        title: `Remembering ${getPersonDisplayName(person)}`,
         description: "Their place in the family is remembered.",
         kind: "In remembrance",
         location: "",
@@ -677,14 +711,16 @@ export const findSimilarPeople = <T extends NamedPerson>(added: NamedPerson, peo
  * repeat between grandparents, cousins and grandchildren.
  */
 export function relationHints(
-  people: Pick<Person, "id" | "full_name" | "birth_year">[],
+  people: (Pick<Person, "id" | "full_name" | "birth_year"> & Partial<Pick<Person, "surname">>)[],
   parentLinks: ParentLink[],
 ): Map<string, string> {
   const nameKey = (name: string) => foldText(name.trim()).replace(/\s+/g, " ");
-  const nameOf = new Map(people.map((person) => [person.id, person.full_name]));
+  const nameOf = new Map(people.map((person) => [person.id, getPersonDisplayName(person)]));
   const timesUsed = new Map<string, number>();
-  for (const { full_name } of people)
-    timesUsed.set(nameKey(full_name), (timesUsed.get(nameKey(full_name)) ?? 0) + 1);
+  for (const person of people) {
+    const key = nameKey(getPersonDisplayName(person));
+    timesUsed.set(key, (timesUsed.get(key) ?? 0) + 1);
+  }
   const parents = new Map<string, string[]>(),
     children = new Map<string, string[]>();
   for (const { parent_person_id: parent, child_person_id: child } of parentLinks) {
@@ -694,8 +730,9 @@ export function relationHints(
     children.set(parent, [...(children.get(parent) ?? []), childName]);
   }
   const hints = new Map<string, string>();
-  for (const { id, full_name, birth_year } of people) {
-    if (birth_year != null && timesUsed.get(nameKey(full_name)) === 1) continue;
+  for (const person of people) {
+    const { id, birth_year } = person;
+    if (birth_year != null && timesUsed.get(nameKey(getPersonDisplayName(person))) === 1) continue;
     const [above, below] = [parents.get(id), children.get(id)];
     if (above) hints.set(id, `child of ${above.slice(0, 2).join(" and ")}`);
     else if (below) hints.set(id, `parent of ${below.slice(0, 2).join(" and ")}`);
@@ -705,7 +742,8 @@ export function relationHints(
 
 /** One line for a list of people to choose from: the name, birth year and any relation hint. */
 export function describeChoice(
-  person: Pick<Person, "full_name"> & Partial<Pick<Person, "birth_year" | "birth_precision_code">>,
+  person: Pick<Person, "full_name"> &
+    Partial<Pick<Person, "birth_year" | "birth_precision_code" | "surname">>,
   hint = "",
 ) {
   const precision = person.birth_precision_code ?? "year";
@@ -715,7 +753,7 @@ export function describeChoice(
     day: null,
     precision: precision === "circa" || precision === "decade" ? precision : "year",
   });
-  return [person.full_name, born && `born ${born}`, hint].filter(Boolean).join(" · ");
+  return [getPersonDisplayName(person), born && `born ${born}`, hint].filter(Boolean).join(" · ");
 }
 
 /** The line shown for a person's life: both dates, only a birth, only a death, or nothing. */
@@ -1435,12 +1473,18 @@ export function arrangeFamilyTree<U extends TreeUnion>(
   return { levels, positions, junctions, lines, graph };
 }
 
-type Searched = { full_name: string; clans?: Pick<PersonClan, "surname_variants">[] };
+type Searched = {
+  full_name: string;
+  surname?: string | null;
+  married_surname?: string | null;
+  clan_name?: string | null;
+  clans?: Pick<PersonClan, "surname_variants">[];
+};
 
 /** The spelling of a clan's surname that a search found someone by, when their name didn't match. */
 export function spellingFound(person: Searched, search: string) {
   const wanted = foldText(search.trim());
-  if (!wanted || foldText(person.full_name).includes(wanted)) return undefined;
+  if (!wanted || foldText(getPersonSearchText(person)).includes(wanted)) return undefined;
   return person.clans
     ?.flatMap((clan) => clan.surname_variants)
     .find((spelling) => foldText(spelling).includes(wanted));
@@ -1452,7 +1496,9 @@ export function findByName<T extends Searched>(people: T[], search: string): T[]
   return wanted
     ? people.filter(
         (person) =>
-          foldText(person.full_name).includes(wanted) ||
+          wanted
+            .split(/\s+/)
+            .every((word) => foldText(getPersonSearchText(person)).includes(word)) ||
           spellingFound(person, search) !== undefined,
       )
     : [];
@@ -1527,7 +1573,9 @@ export function findDuplicatePersonPairs(
       const a = first.birth_year,
         b = second.birth_year;
       if (a !== null && b !== null && Math.abs(a - b) > 2) continue;
-      const same = key(first.full_name) !== "" && key(first.full_name) === key(second.full_name);
+      const same =
+        key(getPersonDisplayName(first)) !== "" &&
+        key(getPersonDisplayName(first)) === key(getPersonDisplayName(second));
       const surnames = (person: Person) =>
         [person.surname, person.maiden_surname, person.married_surname ?? ""]
           .map(key)
