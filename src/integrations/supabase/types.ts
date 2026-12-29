@@ -1152,6 +1152,63 @@ export type Database = {
           },
         ]
       }
+      person_duplicate_dismissals: {
+        Row: {
+          created_at: string
+          dismissed_by: string | null
+          family_id: string
+          id: string
+          person_a_id: string
+          person_b_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dismissed_by?: string | null
+          family_id: string
+          id?: string
+          person_a_id: string
+          person_b_id: string
+        }
+        Update: {
+          created_at?: string
+          dismissed_by?: string | null
+          family_id?: string
+          id?: string
+          person_a_id?: string
+          person_b_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "person_duplicate_dismissals_dismissed_by_fkey"
+            columns: ["dismissed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "person_duplicate_dismissals_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "person_duplicate_dismissals_family_id_person_a_id_fkey"
+            columns: ["family_id", "person_a_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["family_id", "id"]
+          },
+          {
+            foreignKeyName: "person_duplicate_dismissals_family_id_person_b_id_fkey"
+            columns: ["family_id", "person_b_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["family_id", "id"]
+          },
+        ]
+      }
       persons: {
         Row: {
           avatar_storage_path: string | null

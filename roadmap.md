@@ -1,5 +1,7 @@
 # Setlogo roadmap
 
+- [x] Add persistent Owner-only duplicate dismissals, undo and direct-relative filtering; verified reload persistence, reversal, private access, 320/375px layouts, 447 tests, lint and production build.
+
 - [x] Compact canvas member cards and mobile legend/zoom controls; verified all 163 cards without overlap and profile editing at 320, 375, 390 and 1280px; 438 tests, lint without errors and production build passed.
 
 - [x] Add Owner-only duplicate review, field comparison and atomic merge; verify links, memories, portraits, cultural details, legacy links, access safeguards and 320px layouts.

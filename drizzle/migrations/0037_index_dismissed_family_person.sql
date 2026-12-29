@@ -1,0 +1,1 @@
+CREATE INDEX person_duplicate_dismissals_family_b_idx ON public.person_duplicate_dismissals(family_id, person_b_id);

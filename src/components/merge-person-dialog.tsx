@@ -1,3 +1,6 @@
+import { toast } from "sonner";
+import { useFamilyUpdates } from "@/hooks/use-family-workspace";
+import { DismissedDuplicatePairs } from "@/components/dismissed-duplicate-pairs";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -5,6 +8,8 @@ import { PersonPortrait } from "@/components/person-portrait";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  findDuplicatePersonPairs,
+  duplicatePairKey,
   clanNamesOf,
   describeLifeDates,
   relationHints,
@@ -23,12 +28,17 @@ export function MergePersonDialog({
   firstId,
   secondId,
   onSaved,
+  userId,
+  onClose,
 }: {
   data: FamilyWorkspace;
   firstId: string;
   secondId?: string;
   onSaved: (id: string) => void;
+  userId: string;
+  onClose: () => void;
 }) {
+  const { update } = useFamilyUpdates(data.family.id);
   const [keepId, setKeepId] = useState(firstId);
   const [removeId, setRemoveId] = useState(secondId ?? "");
   const [choices, setChoices] = useState<Record<string, string>>({});
@@ -64,6 +74,41 @@ export function MergePersonDialog({
     },
     onSuccess: (id) => onSaved(id),
   });
+  const dismiss = useMutation({
+    mutationFn: async () => {
+      if (!keep || !remove || data.role !== "owner") throw new Error("Choose two relatives first.");
+      const [a, b] = [keep.id, remove.id].sort();
+      if (!a || !b) throw new Error("Choose two relatives first.");
+      const { data: rows, error } = await supabase
+        .from("person_duplicate_dismissals")
+        .upsert(
+          { family_id: data.family.id, person_a_id: a, person_b_id: b, dismissed_by: userId },
+          { onConflict: "family_id,person_a_id,person_b_id", ignoreDuplicates: true },
+        )
+        .select("*");
+      if (error) throw error;
+      return rows ?? [];
+    },
+    onSuccess: (rows) => {
+      update("duplicateDismissals", (current) => [
+        ...current,
+        ...rows.filter((row) => !current.some((saved) => saved.id === row.id)),
+      ]);
+      toast.success("Marked as two different people — we won't flag this pair again.");
+      const next = findDuplicatePersonPairs(data.people, {
+        relationships: data.relationships,
+        dismissedPairs: [
+          ...(data.duplicateDismissals ?? []),
+          { person_a_id: keepId, person_b_id: removeId },
+        ],
+      })[0];
+      reset();
+      if (next) {
+        setKeepId(next.first.id);
+        setRemoveId(next.second.id);
+      } else onClose();
+    },
+  });
   if (data.role !== "owner" || !keep) return null;
   const description = (person: typeof keep) =>
     [person.full_name, describeLifeDates(person), clanNamesOf(person), hints.get(person.id)]
@@ -83,7 +128,7 @@ export function MergePersonDialog({
         Only merge records you know describe the same person. Similar names can belong to different
         generations. This cannot be undone automatically.
       </p>
-      <fieldset disabled={merge.isPending} className="min-w-0 space-y-5">
+      <fieldset disabled={merge.isPending || dismiss.isPending} className="min-w-0 space-y-5">
         <div className="rounded-xl border border-border bg-secondary/40 p-3">
           <p className="text-sm font-semibold">Record to keep</p>
           <p className="mt-1 text-sm wrap-anywhere">{description(keep)}</p>
@@ -122,6 +167,23 @@ export function MergePersonDialog({
             >
               Swap who to keep
             </Button>
+            <Button
+              variant="outline"
+              className="min-h-12 w-full whitespace-normal rounded-xl"
+              disabled={(data.duplicateDismissals ?? []).some(
+                (pair) =>
+                  duplicatePairKey(pair.person_a_id, pair.person_b_id) ===
+                  duplicatePairKey(keep.id, remove.id),
+              )}
+              onClick={() => dismiss.mutate()}
+            >
+              {dismiss.isPending ? "Saving…" : "Not duplicates (keep both)"}
+            </Button>
+            {dismiss.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                Could not save this decision. Please try again.
+              </p>
+            )}
             <h3 className="text-lg font-semibold">Compare details</h3>
             <p className="text-sm leading-6 text-muted-foreground">
               Choose the version to keep. Both portraits and all clan and cultural affiliations are
@@ -248,6 +310,7 @@ export function MergePersonDialog({
           </>
         )}
       </fieldset>
+      <DismissedDuplicatePairs data={data} />
     </div>
   );
 }

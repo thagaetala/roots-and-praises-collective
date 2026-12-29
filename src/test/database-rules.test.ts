@@ -2122,3 +2122,70 @@ describe("duplicate merge boundary validation", () => {
     expect(await count("persons WHERE id IN ($1,$2)", [a, b])).toBe(2);
   });
 });
+
+describe("family duplicate dismissal access", () => {
+  let serial = 0;
+  async function space() {
+    await db.exec("RESET ROLE");
+    const id = `dddddddd-0000-4000-8000-${String(++serial).padStart(12, "0")}`;
+    await db.query("INSERT INTO families(id,created_by,surname) VALUES($1,$2,'Dismiss Test')", [
+      id,
+      owner,
+    ]);
+    await db.query(
+      "INSERT INTO family_roles(family_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'editor'),($1,$4,'viewer')",
+      [id, owner, editor, viewer],
+    );
+    await signInAs(owner);
+    return id;
+  }
+  it("lets only Owners save and undo; collaborators read, outsiders cannot", async () => {
+    const familyA = await space();
+    const ids = (await addPeople(familyA, "Dismiss A", "Dismiss B")).sort();
+    const values = [familyA, ids[0], ids[1], owner];
+    const insert = () =>
+      db.query<{ id: string }>(
+        "INSERT INTO person_duplicate_dismissals (family_id, person_a_id, person_b_id, dismissed_by) VALUES ($1,$2,$3,$4) RETURNING id",
+        values,
+      );
+    for (const user of [editor, viewer, outsider]) {
+      await signInAs(user);
+      await expect(insert()).rejects.toThrow(/row-level security/);
+    }
+    await signInAs(owner);
+    const { rows } = await insert();
+    const id = rows[0]?.id;
+    for (const user of [editor, viewer]) {
+      await signInAs(user);
+      expect(await count("person_duplicate_dismissals WHERE id=$1", [id])).toBe(1);
+      expect(
+        (await db.query("DELETE FROM person_duplicate_dismissals WHERE id=$1 RETURNING id", [id]))
+          .rows,
+      ).toEqual([]);
+    }
+    await signInAs(outsider);
+    expect(await count("person_duplicate_dismissals WHERE id=$1", [id])).toBe(0);
+    await signInAs(owner);
+    await expect(
+      db.query("UPDATE person_duplicate_dismissals SET created_at=now() WHERE id=$1", [id]),
+    ).rejects.toThrow(/permission denied/);
+    expect(
+      (await db.query("DELETE FROM person_duplicate_dismissals WHERE id=$1 RETURNING id", [id]))
+        .rows,
+    ).toHaveLength(1);
+  });
+  it("refuses another family's person, reversed pairs and forged attribution", async () => {
+    const familyA = await space();
+    const familyB = await space();
+    const local = await addPeople(familyA, "Local A", "Local B");
+    const remote = await addPeople(familyB, "Other family");
+    const insert = (ids: string[], actor = owner) =>
+      db.query(
+        "INSERT INTO person_duplicate_dismissals (family_id,person_a_id,person_b_id,dismissed_by) VALUES ($1,$2,$3,$4)",
+        [familyA, ids[0], ids[1], actor],
+      );
+    await expect(insert([local[0]!, remote[0]!].sort())).rejects.toThrow(/foreign key/);
+    await expect(insert([...local].sort().reverse())).rejects.toThrow(/check constraint/);
+    await expect(insert([...local].sort(), editor)).rejects.toThrow(/row-level security/);
+  });
+});

@@ -1491,14 +1491,39 @@ export function formatDate(date: string) {
 }
 
 /** Suggestions only: family Owners decide whether two records describe the same person. */
-export function findDuplicatePersonPairs(people: Person[]) {
+export const duplicatePairKey = (a: string, b: string) => [a, b].sort().join(":");
+
+export function findDuplicatePersonPairs(
+  people: Person[],
+  options: {
+    relationships?: {
+      person_id: string;
+      related_person_id: string;
+      relationship_type: "parent" | "child" | "spouse";
+    }[];
+    dismissedPairs?: { person_a_id: string; person_b_id: string }[];
+  } = {},
+) {
+  const excluded = new Set([
+    ...(options.dismissedPairs ?? []).map((pair) =>
+      duplicatePairKey(pair.person_a_id, pair.person_b_id),
+    ),
+    ...(options.relationships ?? [])
+      .filter((link) => ["parent", "child", "spouse"].includes(link.relationship_type))
+      .map((link) => duplicatePairKey(link.person_id, link.related_person_id)),
+  ]);
   const pairs: { first: Person; second: Person; reason: string }[] = [];
   const key = (name: string) => foldText(name).trim().split(/\s+/).sort().join(" ");
   for (let i = 0; i < people.length; i++) {
     const first = people[i];
     if (!first) continue;
     for (const second of people.slice(i + 1)) {
-      if (first.family_id !== second.family_id || first.id === second.id) continue;
+      if (
+        first.family_id !== second.family_id ||
+        first.id === second.id ||
+        excluded.has(duplicatePairKey(first.id, second.id))
+      )
+        continue;
       const a = first.birth_year,
         b = second.birth_year;
       if (a !== null && b !== null && Math.abs(a - b) > 2) continue;

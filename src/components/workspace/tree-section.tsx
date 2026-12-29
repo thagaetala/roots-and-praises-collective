@@ -11,6 +11,7 @@ import {
   Waypoints,
   Upload,
 } from "lucide-react";
+import { DismissedDuplicatePairs } from "@/components/dismissed-duplicate-pairs";
 import { FamilyFocusView } from "@/components/family-focus-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,7 +64,14 @@ export function TreeSection({
   onOpen: (dialog: DialogRequest) => void;
 }) {
   const { people, parentLinks, unions } = data;
-  const duplicates = useMemo(() => findDuplicatePersonPairs(people), [people]);
+  const duplicates = useMemo(
+    () =>
+      findDuplicatePersonPairs(people, {
+        relationships: data.relationships,
+        dismissedPairs: data.duplicateDismissals,
+      }),
+    [people, data.relationships, data.duplicateDismissals],
+  );
   const [dismissed, setDismissed] = useState("");
   const duplicateKey =
     (data.family?.id ?? "") + ":" + duplicates.map((p) => p.first.id + p.second.id).join(":");
@@ -156,6 +164,9 @@ export function TreeSection({
             Dismiss
           </Button>
         </div>
+      )}
+      {permissions.canDelete && (data.duplicateDismissals?.length ?? 0) > 0 && (
+        <DismissedDuplicatePairs data={data} />
       )}
       {permissions.canEdit && people.length <= 1 && (
         <p className="mb-5 text-sm leading-6 text-muted-foreground">

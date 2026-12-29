@@ -132,6 +132,8 @@ export function WorkspaceDialog({
           {request?.mode === "merge-person" && permissionsFor(data.role).canDelete && (
             <MergePersonDialog
               data={data}
+              userId={userId}
+              onClose={onClose}
               firstId={request.firstId}
               {...(request.secondId ? { secondId: request.secondId } : {})}
               onSaved={saved(
@@ -143,6 +145,7 @@ export function WorkspaceDialog({
                 "histories",
                 "events",
                 "poetry",
+                "duplicateDismissals",
               )}
             />
           )}

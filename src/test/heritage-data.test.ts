@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { permissionsFor, type FamilyRole } from "@/lib/heritage-permissions";
 import {
+  findDuplicatePersonPairs,
+  type Person,
   TREE_COLUMN_WIDTH,
   arrangeFamilyTree,
   buildTimeline,
@@ -782,4 +784,43 @@ describe("genealogy role-permission boundaries", () => {
       expect(permissions.canManageCollaborators).toBe(false);
     },
   );
+});
+
+describe("duplicate decisions and namesakes", () => {
+  const people = ["a", "b"].map((id) => ({
+    id,
+    family_id: "f",
+    full_name: "Thabo Dube",
+    surname: "Dube",
+    maiden_surname: "",
+    birth_year: null,
+  })) as Person[];
+  it("keeps undismissed unconnected namesakes as suggestions", () => {
+    expect(findDuplicatePersonPairs(people)).toHaveLength(1);
+  });
+  it("excludes dismissed pairs in either order", () => {
+    for (const ordered of [people, [...people].reverse()])
+      expect(
+        findDuplicatePersonPairs(ordered, {
+          dismissedPairs: [{ person_a_id: "b", person_b_id: "a" }],
+        }),
+      ).toEqual([]);
+  });
+  it.each(["parent", "child", "spouse"] as const)(
+    "excludes directly connected %s namesakes",
+    (relationship_type) => {
+      expect(
+        findDuplicatePersonPairs(people, {
+          relationships: [{ person_id: "b", related_person_id: "a", relationship_type }],
+        }),
+      ).toEqual([]);
+    },
+  );
+  it("still excludes birth years more than two years apart", () => {
+    expect(
+      findDuplicatePersonPairs(
+        people.map((person, i) => ({ ...person, birth_year: 1970 + i * 3 })),
+      ),
+    ).toEqual([]);
+  });
 });

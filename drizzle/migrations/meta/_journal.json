@@ -253,6 +253,20 @@
       "when": 1798315366853,
       "tag": "0035_preserve_merged_legacy_links",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798550078900,
+      "tag": "0036_person_duplicate_dismissals",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798550088076,
+      "tag": "0037_index_dismissed_family_person",
+      "breakpoints": true
     }
   ]
 }

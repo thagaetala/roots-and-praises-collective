@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MergePersonDialog } from "@/components/merge-person-dialog";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
 const rpc = vi.hoisted(() => vi.fn());
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
+const upsert = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc, from: () => ({ upsert }) } }));
 vi.mock("@/components/person-portrait", () => ({ PersonPortrait: () => null }));
 const first = {
   id: "a",
@@ -46,6 +47,8 @@ const data = {
   family: { id: "f" },
   role: "owner",
   people: [first, second],
+  duplicateDismissals: [],
+  relationships: [],
   parentLinks: [],
   unions: [],
   media: [],
@@ -59,12 +62,28 @@ const show = (role: "owner" | "editor" | "viewer" = "owner") => {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}
     >
-      <MergePersonDialog data={{ ...data, role }} firstId="a" secondId="b" onSaved={saved} />
+      <MergePersonDialog
+        data={{ ...data, role }}
+        firstId="a"
+        secondId="b"
+        onSaved={saved}
+        userId="owner"
+        onClose={saved}
+      />
     </QueryClientProvider>,
   );
   return saved;
 };
-beforeEach(() => rpc.mockResolvedValue({ data: "a", error: null }));
+beforeEach(() => {
+  rpc.mockResolvedValue({ data: "a", error: null });
+  upsert.mockReturnValue({
+    select: () =>
+      Promise.resolve({
+        data: [{ id: "decision", person_a_id: "a", person_b_id: "b" }],
+        error: null,
+      }),
+  });
+});
 describe("explicit Owner merge", () => {
   it("combines stories, defaults to recorded dates and waits for confirmation", async () => {
     const saved = show();
@@ -120,4 +139,15 @@ describe("explicit Owner merge", () => {
     show(role);
     expect(screen.queryByRole("button", { name: "Merge these two records" })).toBeNull();
   });
+});
+
+it("saves a canonical dismissal without merging or requiring merge confirmation", async () => {
+  const close = show();
+  fireEvent.click(screen.getByRole("button", { name: "Swap who to keep" }));
+  fireEvent.click(screen.getByRole("button", { name: "Not duplicates (keep both)" }));
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(upsert).toHaveBeenCalledWith(
+    { family_id: "f", person_a_id: "a", person_b_id: "b", dismissed_by: "owner" },
+    { onConflict: "family_id,person_a_id,person_b_id", ignoreDuplicates: true },
+  );
 });

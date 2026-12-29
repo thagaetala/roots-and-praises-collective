@@ -26,6 +26,7 @@ type FamilyRecords = {
   events: (Row<"timeline_events"> & Tagged)[];
   stories: Row<"family_stories">[];
   invites: Row<"family_invites">[];
+  duplicateDismissals: Row<"person_duplicate_dismissals">[];
 };
 export type FamilyResource = keyof FamilyRecords;
 
@@ -185,6 +186,15 @@ const loaders: {
         .eq("family_id", familyId)
         .order("created_at", { ascending: false }),
     ),
+  duplicateDismissals: async (familyId) =>
+    allRowsOf((from, to) =>
+      supabase
+        .from("person_duplicate_dismissals")
+        .select("*", { count: "exact" })
+        .eq("family_id", familyId)
+        .order("id")
+        .range(from, to),
+    ),
   invites: async (familyId) =>
     rowsOf(
       await supabase
@@ -303,6 +313,7 @@ export type FamilyWorkspace = {
   events: FamilyRecords["events"];
   stories: FamilyRecords["stories"];
   invites: FamilyRecords["invites"];
+  duplicateDismissals: FamilyRecords["duplicateDismissals"];
   memberProfiles: Profile[];
 };
 
@@ -321,6 +332,7 @@ export function useFamilyWorkspace(family: Family | undefined, userId: string) {
   const events = useFamilyResource(familyId, "events");
   const stories = useFamilyResource(familyId, "stories");
   const invites = useFamilyResource(familyId, "invites");
+  const duplicateDismissals = useFamilyResource(familyId, "duplicateDismissals");
   const parts = [
     people,
     collaborators,
@@ -334,6 +346,7 @@ export function useFamilyWorkspace(family: Family | undefined, userId: string) {
     events,
     stories,
     invites,
+    duplicateDismissals,
   ];
 
   let data: FamilyWorkspace | null = null;
@@ -350,7 +363,8 @@ export function useFamilyWorkspace(family: Family | undefined, userId: string) {
     histories.data &&
     events.data &&
     stories.data &&
-    invites.data
+    invites.data &&
+    duplicateDismissals.data
   ) {
     const ownRole = collaborators.data.find((member) => member.user_id === userId)?.role;
     data = {
@@ -374,6 +388,7 @@ export function useFamilyWorkspace(family: Family | undefined, userId: string) {
       events: events.data,
       stories: stories.data,
       invites: invites.data,
+      duplicateDismissals: duplicateDismissals.data,
       memberProfiles: collaborators.data.flatMap(({ profiles }) => profiles ?? []),
     };
   }
