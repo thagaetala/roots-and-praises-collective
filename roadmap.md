@@ -1,5 +1,7 @@
 # Setlogo roadmap
 
+- [x] Keep married as well as birth surnames out of first and middle names in saved records, the person form, merging and GEDCOM import; verified on Jane's record through save and reload.
+
 - [x] Separate given, birth and married names; cleaned 144 matching suffixes, verified new/edit saves and reload, tree/merge search, timeline, imported-record editing and 320/375px forms; 473 tests pass.
 
 - [x] Add persistent Owner-only duplicate dismissals, undo and direct-relative filtering; verified reload persistence, reversal, private access, 320/375px layouts, 447 tests, lint and production build.

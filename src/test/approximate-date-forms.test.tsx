@@ -207,6 +207,32 @@ describe("person name fields", () => {
       }),
     );
   });
+  it("never shows or saves a married surname inside the first and middle names", async () => {
+    const saved = showPerson([], {
+      ...other,
+      full_name: "Meja Jane Thobejane",
+      surname: "Mabulana",
+      married_surname: "Thobejane",
+    });
+    const names = screen.getByLabelText("First & middle name(s)");
+    expect(names).toHaveValue("Meja Jane");
+    expect(screen.getByLabelText("Birth / Maiden surname")).toHaveValue("Mabulana");
+    expect(screen.getByLabelText("Married surname (optional)")).toHaveValue("Thobejane");
+    fireEvent.change(names, { target: { value: "Meja Jane Thobejane" } });
+    expect(screen.getByText(/Shown on tree as: Meja Jane Mabulana \(/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save family member" }));
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    expect(rpc).toHaveBeenCalledWith(
+      "save_person",
+      expect.objectContaining({
+        p_person: expect.objectContaining({
+          full_name: "Meja Jane",
+          surname: "Mabulana",
+          married_surname: "Thobejane",
+        }),
+      }),
+    );
+  });
   it("saves only first and middle names when a trailing surname was typed", async () => {
     const saved = showPerson();
     fireEvent.change(screen.getByLabelText("First & middle name(s)"), {

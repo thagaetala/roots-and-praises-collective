@@ -264,6 +264,46 @@ const myHeritage = `\uFEFF${[
   "0 TRLR",
 ].join("\r\n")}`;
 
+describe("GEDCOM given, birth and married names", () => {
+  const read = (...lines: string[]) =>
+    parseGedcom(["0 HEAD", "0 @I1@ INDI", ...lines, "0 TRLR"].join("\n")).persons[0];
+  const separated = {
+    full_name: "Lindiwe Rose",
+    surname: "Dube",
+    married_surname: "Mokoena",
+  };
+  it("keeps the birth surname when the married name is written between the slashes", () => {
+    const tags = ["2 SURN Dube", "2 _MARNM Mokoena"];
+    expect(read("1 NAME Lindiwe Rose /Mokoena/", "2 GIVN Lindiwe Rose", ...tags)).toMatchObject(
+      separated,
+    );
+    expect(read("1 NAME Lindiwe Rose /Mokoena/", ...tags)).toMatchObject(separated);
+  });
+  it("prefers the given-name tag and takes any surname off its end", () => {
+    expect(
+      read(
+        "1 NAME Lindiwe Rose Mokoena /Dube/",
+        "2 GIVN Lindiwe Rose",
+        "2 SURN Dube",
+        "2 _MARNM Mokoena",
+      ),
+    ).toMatchObject(separated);
+    expect(
+      read("1 NAME Lindiwe Rose /Dube/", "2 GIVN Lindiwe Rose Mokoena", "2 _MARNM Mokoena"),
+    ).toMatchObject(separated);
+  });
+  it("keeps a title and the Jr that tells namesakes apart", () => {
+    expect(
+      read("1 NAME Dr Thabo /Dube/ Jr", "2 NPFX Dr", "2 GIVN Thabo", "2 NSFX Jr"),
+    ).toMatchObject({ full_name: "Dr Thabo Jr", surname: "Dube" });
+  });
+  it("keeps a compound surname written between the slashes", () => {
+    expect(
+      read("1 NAME Anna /van der Merwe/", "2 GIVN Anna", "2 SPFX van der", "2 SURN Merwe"),
+    ).toMatchObject({ full_name: "Anna", surname: "van der Merwe" });
+  });
+});
+
 describe("a real MyHeritage.com export's structure", () => {
   const result = parseGedcom(myHeritage);
   const named = (name: string) =>

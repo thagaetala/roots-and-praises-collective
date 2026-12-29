@@ -239,6 +239,20 @@ const readTags: Record<string, string[]> = {
     ...["_UID", "_UPD", "RIN", "REFN", "CHAN"],
   ],
 };
+/** The GIVN tag, with any title or "Jr" that the file keeps apart from it. */
+function givenNamesOf(name: GedNode | undefined) {
+  const given = val(name, "GIVN").trim();
+  if (!given) return "";
+  const known = new Set(given.toLowerCase().split(/\s+/));
+  const others = (text: string) =>
+    text.split(/\s+/).filter((word) => word && !known.has(word.toLowerCase()));
+  const afterSurname = name?.value.match(/\/[^/]*\/(.*)$/)?.[1] ?? "";
+  return [
+    ...others(val(name, "NPFX")),
+    given,
+    ...others(afterSurname.trim() || val(name, "NSFX")),
+  ].join(" ");
+}
 /** Says plainly what stays behind, so nobody deletes the original believing it was all copied. */
 function omittedDetails(root: GedNode): string[] {
   let media = 0,
@@ -331,9 +345,16 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
     const draft = person(node.xref);
     const name = child(node, "NAME");
     const written = name?.value ?? "";
-    const surname = written.match(/\/([^/]*)\//)?.[1]?.trim() ?? val(name, "SURN");
+    const slashed = written.match(/\/([^/]*)\//)?.[1]?.trim() ?? "";
+    const birthSurname = val(name, "SURN").trim();
+    draft.married_surname = (val(node, "_MARNM") || val(name, "_MARNM")).trim();
+    // MyHeritage can write the married name between the slashes and keep the birth surname in SURN.
+    const slashedIsMarried =
+      !!slashed && slashed.toLowerCase() === draft.married_surname.toLowerCase();
+    const surname = (slashedIsMarried && birthSurname) || slashed || birthSurname;
     draft.full_name =
       val(name, "_FULLNAME").trim() ||
+      givenNamesOf(name) ||
       written.replace(/\//g, " ").replace(/\s+/g, " ").trim() ||
       [val(name, "GIVN"), surname].filter(Boolean).join(" ");
     if (!draft.full_name) {
@@ -349,7 +370,6 @@ export function parseGedcom(text: string, namespace = crypto.randomUUID()): Tree
         )
         ?.value.match(/\/([^/]*)\//)?.[1]
         ?.trim() ?? "";
-    draft.married_surname = val(node, "_MARNM") || val(name, "_MARNM");
     draft.gedcom_uid = val(node, "_UID").trim() || null;
     draft.gender = genderOf(val(node, "SEX"));
     const birth = child(node, "BIRT"),

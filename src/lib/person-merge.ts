@@ -70,6 +70,7 @@ export function mergedPersonFields(
   result["full_name"] = getPersonGivenNames({
     full_name: String(result["full_name"] ?? ""),
     surname: String(result["surname"] ?? ""),
+    married_surname: String(result["married_surname"] ?? ""),
   });
   return result;
 }

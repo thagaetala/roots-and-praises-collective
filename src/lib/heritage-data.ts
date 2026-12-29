@@ -147,25 +147,39 @@ export type Person = Omit<
   married_surname?: string;
 };
 
-/** Remove only a matching trailing surname, never a surname inside a given name. */
-export function getPersonGivenNames(person: { full_name: string; surname?: string | null }) {
-  const name = person.full_name.trim();
-  const surname = person.surname?.trim() ?? "";
-  const suffix = ` ${surname}`;
-  return surname && name.toLowerCase().endsWith(suffix.toLowerCase())
-    ? name.slice(0, -suffix.length).trimEnd()
-    : name;
+type NameParts = {
+  full_name: string;
+  surname?: string | null;
+  married_surname?: string | null;
+};
+
+/** Remove only a trailing birth or married surname, never a surname inside a given name. */
+export function getPersonGivenNames(person: NameParts) {
+  let name = person.full_name.trim();
+  const surnames = [person.surname, person.married_surname]
+    .map((surname) => surname?.trim().toLowerCase() ?? "")
+    .filter(Boolean);
+  // Each surname comes off once, in whichever order they were written after the given names.
+  for (let left = new Set(surnames); left.size;) {
+    const ending = [...left].find((surname) => name.toLowerCase().endsWith(` ${surname}`));
+    if (!ending) break;
+    name = name.slice(0, -ending.length).trimEnd();
+    left.delete(ending);
+  }
+  return name;
 }
 
-/** Complete birth name, including legacy records that already hold their surname. */
-export function getPersonDisplayName(person: { full_name: string; surname?: string | null }) {
+/** Complete birth name, including legacy records that already hold a surname. */
+export function getPersonDisplayName(person: NameParts) {
   const name = person.full_name.trim();
   const surname = person.surname?.trim() ?? "";
-  return !surname ||
-    name.toLowerCase() === surname.toLowerCase() ||
-    name.toLowerCase().endsWith(` ${surname.toLowerCase()}`)
-    ? name
-    : [name, surname].filter(Boolean).join(" ");
+  if (!surname) return name;
+  const given = getPersonGivenNames(person);
+  if (name.toLowerCase().endsWith(` ${surname.toLowerCase()}`))
+    return `${given} ${name.slice(-surname.length)}`;
+  return given.toLowerCase() === surname.toLowerCase()
+    ? given
+    : [given, surname].filter(Boolean).join(" ");
 }
 
 /** Search either birth or married surname without requiring adjacent words. */

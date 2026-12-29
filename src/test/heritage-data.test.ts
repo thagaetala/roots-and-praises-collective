@@ -857,6 +857,24 @@ describe("separate person names", () => {
       "Jane MacDube Dube",
     );
   });
+  it.each([
+    "Meja Jane Thobejane",
+    "Meja Jane THOBEJANE ",
+    "Meja Jane Mabulana",
+    "Meja Jane Mabulana Thobejane",
+    "Meja Jane Thobejane Mabulana",
+  ])("separates birth and married surnames written after the given names: %s", (full_name) => {
+    const jane = { full_name, surname: "Mabulana", married_surname: "Thobejane" };
+    expect(getPersonGivenNames(jane)).toBe("Meja Jane");
+    expect(getPersonDisplayName(jane)).toBe("Meja Jane Mabulana");
+  });
+  it("never leaves a name empty when it is only a surname", () => {
+    const only = { full_name: "Thobejane", surname: "Mabulana", married_surname: "Thobejane" };
+    expect(getPersonGivenNames(only)).toBe("Thobejane");
+    expect(getPersonDisplayName({ full_name: "Thobejane", surname: "Thobejane" })).toBe(
+      "Thobejane",
+    );
+  });
   it("finds given names with either birth or married surname", () => {
     const jane = {
       full_name: "Jane Meja",

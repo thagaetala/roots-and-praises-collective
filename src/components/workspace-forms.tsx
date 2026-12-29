@@ -298,7 +298,14 @@ export function PersonForm({
   const [askedAboutSimilar, setAskedAboutSimilar] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const similarQuestion = useRef<HTMLDivElement>(null);
-  const similar = person ? [] : findSimilarPeople({ full_name: fullName, surname }, people);
+  // What is saved, whatever surnames were typed after the given names.
+  const givenNames = getPersonGivenNames({
+    full_name: fullName,
+    surname,
+    married_surname: marriedSurname,
+  });
+  const shownName = getPersonDisplayName({ full_name: givenNames, surname });
+  const similar = person ? [] : findSimilarPeople({ full_name: givenNames, surname }, people);
   const asking = askedAboutSimilar && similar.length > 0;
   useEffect(() => {
     if (asking) similarQuestion.current?.focus();
@@ -315,7 +322,7 @@ export function PersonForm({
   const mutation = useMutation({
     mutationFn: async (dates: { birth: HeritageDate; death: HeritageDate }) => {
       const draft: PersonDraft = {
-        full_name: getPersonGivenNames({ full_name: fullName, surname }),
+        full_name: givenNames,
         married_surname: marriedSurname.trim(),
         surname: surname.trim(),
         gender,
@@ -343,8 +350,7 @@ export function PersonForm({
       if (result.error) throw result.error;
       return result.data;
     },
-    onSuccess: (personId) =>
-      onSaved(personId, getPersonDisplayName({ full_name: fullName, surname })),
+    onSuccess: (personId) => onSaved(personId, shownName),
     onError: () =>
       setError("We couldn't save that person's details. Please check the fields and try again."),
   });
@@ -434,7 +440,7 @@ export function PersonForm({
         </Field>
       </div>
       <p className="text-xs leading-5 text-muted-foreground" aria-live="polite">
-        Shown on tree as: {getPersonDisplayName({ full_name: fullName, surname })}
+        Shown on tree as: {shownName}
         {marriedSurname.trim() && ` (also searchable as ${marriedSurname.trim()})`}
       </p>
       <ApproximateDatePicker
