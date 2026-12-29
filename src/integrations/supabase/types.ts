@@ -390,6 +390,121 @@ export type Database = {
           },
         ]
       }
+      family_gatherings: {
+        Row: {
+          album_id: string | null
+          contribution_target_amount: number | null
+          created_at: string
+          created_by: string | null
+          currency: string
+          description: string
+          end_date: string | null
+          family_id: string
+          host_family_label: string
+          host_person_id: string | null
+          host_user_id: string | null
+          id: string
+          payment_instructions: string
+          programme: string
+          show_individual_amounts: boolean
+          start_date: string | null
+          start_time: string
+          status: string
+          theme_or_motto: string
+          title: string
+          updated_at: string
+          venue_address: string
+          venue_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          album_id?: string | null
+          contribution_target_amount?: number | null
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          description?: string
+          end_date?: string | null
+          family_id: string
+          host_family_label?: string
+          host_person_id?: string | null
+          host_user_id?: string | null
+          id?: string
+          payment_instructions?: string
+          programme?: string
+          show_individual_amounts?: boolean
+          start_date?: string | null
+          start_time?: string
+          status?: string
+          theme_or_motto?: string
+          title: string
+          updated_at?: string
+          venue_address?: string
+          venue_name?: string
+        }
+        Update: {
+          album_id?: string | null
+          contribution_target_amount?: number | null
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          description?: string
+          end_date?: string | null
+          family_id?: string
+          host_family_label?: string
+          host_person_id?: string | null
+          host_user_id?: string | null
+          id?: string
+          payment_instructions?: string
+          programme?: string
+          show_individual_amounts?: boolean
+          start_date?: string | null
+          start_time?: string
+          status?: string
+          theme_or_motto?: string
+          title?: string
+          updated_at?: string
+          venue_address?: string
+          venue_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "family_gatherings_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "family_gatherings_family_id_album_id_fkey"
+            columns: ["family_id", "album_id"]
+            isOneToOne: false
+            referencedRelation: "albums"
+            referencedColumns: ["family_id", "id"]
+          },
+          {
+            foreignKeyName: "family_gatherings_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "family_gatherings_family_id_host_person_id_fkey"
+            columns: ["family_id", "host_person_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["family_id", "id"]
+          },
+          {
+            foreignKeyName: "family_gatherings_family_id_host_user_id_fkey"
+            columns: ["family_id", "host_user_id"]
+            isOneToOne: false
+            referencedRelation: "family_roles"
+            referencedColumns: ["family_id", "user_id"]
+          },
+        ]
+      }
       family_invites: {
         Row: {
           accepted_at: string | null
@@ -565,6 +680,172 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "story_origins"
             referencedColumns: ["code"]
+          },
+        ]
+      }
+      gathering_contributions: {
+        Row: {
+          amount: number | null
+          confirmed_at: string | null
+          confirmed_by: string | null
+          contribution_kind: string
+          contributor_name: string
+          contributor_person_id: string | null
+          contributor_user_id: string | null
+          created_at: string
+          family_id: string
+          gathering_id: string
+          id: string
+          item_title: string
+          payment_method: string
+          reference_note: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          contribution_kind?: string
+          contributor_name: string
+          contributor_person_id?: string | null
+          contributor_user_id?: string | null
+          created_at?: string
+          family_id: string
+          gathering_id: string
+          id?: string
+          item_title?: string
+          payment_method?: string
+          reference_note?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number | null
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          contribution_kind?: string
+          contributor_name?: string
+          contributor_person_id?: string | null
+          contributor_user_id?: string | null
+          created_at?: string
+          family_id?: string
+          gathering_id?: string
+          id?: string
+          item_title?: string
+          payment_method?: string
+          reference_note?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gathering_contributions_confirmed_by_fkey"
+            columns: ["confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gathering_contributions_contributor_user_id_fkey"
+            columns: ["contributor_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gathering_contributions_family_id_contributor_person_id_fkey"
+            columns: ["family_id", "contributor_person_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["family_id", "id"]
+          },
+          {
+            foreignKeyName: "gathering_contributions_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gathering_contributions_family_id_gathering_id_fkey"
+            columns: ["family_id", "gathering_id"]
+            isOneToOne: false
+            referencedRelation: "family_gatherings"
+            referencedColumns: ["family_id", "id"]
+          },
+        ]
+      }
+      gathering_rsvps: {
+        Row: {
+          attendee_name: string
+          created_at: string
+          family_id: string
+          gathering_id: string
+          guest_count: number
+          id: string
+          notes: string
+          person_id: string | null
+          rsvp_status: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attendee_name: string
+          created_at?: string
+          family_id: string
+          gathering_id: string
+          guest_count?: number
+          id?: string
+          notes?: string
+          person_id?: string | null
+          rsvp_status?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          attendee_name?: string
+          created_at?: string
+          family_id?: string
+          gathering_id?: string
+          guest_count?: number
+          id?: string
+          notes?: string
+          person_id?: string | null
+          rsvp_status?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gathering_rsvps_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gathering_rsvps_family_id_gathering_id_fkey"
+            columns: ["family_id", "gathering_id"]
+            isOneToOne: false
+            referencedRelation: "family_gatherings"
+            referencedColumns: ["family_id", "id"]
+          },
+          {
+            foreignKeyName: "gathering_rsvps_family_id_person_id_fkey"
+            columns: ["family_id", "person_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["family_id", "id"]
+          },
+          {
+            foreignKeyName: "gathering_rsvps_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
           },
         ]
       }

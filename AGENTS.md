@@ -48,3 +48,4 @@ use the editor.
 
 - Record whose account a tree person is only in `family_roles.person_id`, changing one's own through `set_my_family_person`; never derive access from it, because it says who someone is, not what they may do.
 - Merge duplicates only through the family-locked, Owner-checked atomic RPC on normalized records; preserve tags, affiliations and private portraits, and keep legacy cleanup from deleting moved links, because person deletion cascades through older records.
+- Keep Are Tsebaneng records family-scoped with composite links, immutable attribution and database-stamped confirmations; host authority always requires current collaborator access, so removing a role ends it.
