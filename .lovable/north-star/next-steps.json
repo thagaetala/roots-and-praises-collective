@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "run_id": "01a2c298-53e0-7e1c-9aaa-2218d9ce2358",
+  "refreshed_at": "2026-12-29T16:19:46.642761684Z",
+  "nudged_at": "2026-12-29T15:34:28.473Z",
+  "title": "Next steps to keep family heritage alive",
+  "period": "22 to 29 December 2026",
+  "window": {
+    "from": "2026-12-22",
+    "to": "2026-12-29",
+    "visits": 0
+  },
+  "reports": [],
+  "steps": [
+    {
+      "id": "post-in-heritage-facebook-group",
+      "lane": "reach",
+      "title": "Share Setlogo in a South African family history Facebook group",
+      "status": "open",
+      "why": "The app had 0 visits from 22 to 29 December, and 3 the week before.",
+      "problem": "Almost no families find Setlogo yet",
+      "cause": "Nobody opened the app in the last week, so no family outside your own can start saving memories.",
+      "kind": "change",
+      "source": "growth",
+      "target": {
+        "metric": "Family memories saved to a family's vault each month",
+        "window_days": 30
+      },
+      "cta": "Plan the group post",
+      "change": "Write one warm post for a South African heritage or clan group, so families can start a space.",
+      "message": "Help me share Setlogo in one South African family history or clan Facebook group. The app had 0 visits in the last 7 days. Pick the best group type for families who keep praise poems and oral histories, and write the post with me. Step post-in-heritage-facebook-group in .lovable/north-star/next-steps.json.",
+      "surface": "builder",
+      "context": "Visits: 0 human visits from 2026-12-22 to 2026-12-29, 3 visits in the 7 days before (page views read from visit data). No marketing documents exist yet. Use the marketing skill to choose the channel and write the post; social-post can make the post itself. The home page is public and the flow from sign-up to saving a memory is built."
+    },
+    {
+      "id": "share-invitation-on-whatsapp",
+      "lane": "polish",
+      "title": "Let Owners send an invitation straight to WhatsApp",
+      "status": "open",
+      "problem": "Owners have to paste invitation links to relatives by hand",
+      "cause": "Making an invitation only copies a link, and an email typed in the form is not sent, so relatives hear of it only if the Owner pastes it somewhere.",
+      "kind": "feature",
+      "source": "code",
+      "target": {
+        "metric": "Family memories saved to a family's vault each month",
+        "window_days": 30
+      },
+      "cta": "Add a WhatsApp invite button",
+      "change": "Add Send on WhatsApp beside Copy invitation link, so relatives open their invite in one tap.",
+      "message": "Add a Send on WhatsApp button next to \"Copy invitation link\" on the Relatives page and after creating an invitation, with a short warm message and the invite link. Right now an invitation is only copied, and the email typed in the form is never sent. Step share-invitation-on-whatsapp in .lovable/north-star/next-steps.json.",
+      "surface": "builder",
+      "context": "Code: InviteForm in src/components/workspace-forms.tsx saves the invitation (optional email only restricts who can accept) and shareInvite in src/components/workspace/workspace-dialog.tsx copies the link to the clipboard; the Relatives page card in src/components/workspace/relatives-section.tsx offers \"Copy invitation link\". No email or message goes to the relative. Use a WhatsApp share link that works on phones and computers; keep the message free of family names, since families stay private. Editors add memories, so more relatives joining should raise memories saved."
+    },
+    {
+      "id": "home-page-video",
+      "lane": "reach",
+      "title": "Make a short video of a family space for the home page",
+      "status": "open",
+      "problem": "New visitors can't see what a family space looks like",
+      "cause": "The home page shows the emblem and a few lines of text, not the tree, a praise poem or a voice story being saved.",
+      "kind": "feature",
+      "source": "video",
+      "cta": "Make the home page video",
+      "change": "Make a short video of the tree, a praise poem and a voice story, and place it in the home page hero.",
+      "message": "Make a short video showing a family tree, a praise poem with its translation and a voice story being recorded, using a clearly fictional sample family, and put it on the home page. Today the home page only describes the app. Step home-page-video in .lovable/north-star/next-steps.json.",
+      "surface": "builder",
+      "context": "The home page (src/routes/index.tsx) shows the Setlogo emblem and text only, no picture of the app. Use video-router; a video spends credits. Never show real family records: use clearly fictional people. Keep the forest-green and cream look and the supplied emblem."
+    },
+    {
+      "id": "connect-custom-domain",
+      "lane": "launch",
+      "title": "Give Setlogo its own web address (a domain costs money)",
+      "status": "open",
+      "problem": "Families meet Setlogo on a shared Lovable address",
+      "cause": "The app is live only on a lovable.app address, which can look less trustworthy to families asked to keep private records there.",
+      "kind": "change",
+      "source": "growth",
+      "cta": "Connect a domain",
+      "change": "Connect a Setlogo domain in the project settings, so invitations and posts carry your own name.",
+      "message": "Help me connect my own domain for Setlogo. The app is only on its lovable.app address and my plan includes a custom domain. Step connect-custom-domain in .lovable/north-star/next-steps.json.",
+      "surface": "builder",
+      "context": "Publish state: public, no custom domain, the plan includes custom domains. Buying a domain costs money outside Lovable unless the user already owns one; ask which name they want. It moves no count, so it ranks last."
+    }
+  ]
+}
