@@ -1,10 +1,12 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { ArrowLeft, ArrowRight, LoaderCircle, LockKeyhole } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { SetlogoEmblem } from "@/components/setlogo-emblem";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { acceptFamilyInvite } from "@/lib/family-invites.functions";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/invite/$token")({
@@ -30,6 +32,7 @@ export const Route = createFileRoute("/invite/$token")({
 function InvitePage() {
   const { token } = Route.useParams();
   const navigate = useNavigate({ from: "/invite/$token" });
+  const joinFamily = useServerFn(acceptFamilyInvite);
   const [signedIn, setSignedIn] = useState(false);
   const [checking, setChecking] = useState(true);
   const [joining, setJoining] = useState(false);
@@ -50,21 +53,17 @@ function InvitePage() {
   const acceptInvite = async () => {
     setJoining(true);
     setError("");
-    const { data, error: inviteError } = await supabase.rpc("accept_family_invite", {
-      invite_token: token,
-    });
-    if (inviteError) {
-      setError(
-        inviteError.message.includes("different email")
-          ? "This invitation was made for a different email address. Please sign in with the invited email."
-          : "This invitation may have expired or already been used. Ask your relative for a fresh invitation.",
-      );
-      setJoining(false);
-      return;
-    }
-    const familyId = data[0]?.family_id;
+    const { familyId, problem } = await joinFamily({ data: { token } }).catch(
+      () => ({ familyId: null, problem: "unreachable" }) as const,
+    );
     if (!familyId) {
-      setError("We couldn't find an active family space for this invitation.");
+      setError(
+        problem === "different_email"
+          ? "This invitation was made for a different email address. Please sign in with the invited email."
+          : problem === "unreachable"
+            ? "We couldn't reach Setlogo just now. Please check your connection and try again."
+            : "This invitation may have expired or already been used. Ask your relative for a fresh invitation.",
+      );
       setJoining(false);
       return;
     }

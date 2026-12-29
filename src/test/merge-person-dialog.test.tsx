@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MergePersonDialog } from "@/components/merge-person-dialog";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
@@ -118,7 +118,9 @@ describe("explicit Owner merge", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Swap who to keep" }));
     expect(screen.getByRole("checkbox")).not.toBeChecked();
-    expect(screen.getByLabelText("Duplicate record")).toHaveValue("a");
+    expect(
+      within(screen.getByRole("group", { name: "Duplicate record" })).getByText("Lerato Dube"),
+    ).toBeVisible();
   });
   it("keeps a rejected merge open and shows its reason", async () => {
     rpc.mockResolvedValueOnce({
@@ -150,4 +152,69 @@ it("saves a canonical dismissal without merging or requiring merge confirmation"
     { family_id: "f", person_a_id: "a", person_b_id: "b", dismissed_by: "owner" },
     { onConflict: "family_id,person_a_id,person_b_id", ignoreDuplicates: true },
   );
+});
+
+describe("finding the duplicate", () => {
+  const relative = (id: string, details: object) => ({ ...first, id, biography: "", ...details });
+  const family = {
+    ...data,
+    people: [
+      first,
+      second,
+      relative("c", {
+        full_name: "Thabo Dube",
+        birth_year: 1950,
+        birth_precision_code: "year",
+        birth_place: "Ga-Mphahlele",
+      }),
+      relative("d", { full_name: "Naledi Khumalo", surname: "Khumalo" }),
+    ],
+    parentLinks: [
+      {
+        id: "l",
+        parent_person_id: "d",
+        child_person_id: "b",
+        parentage_type_code: "biological",
+        certainty_code: "certain",
+        source_notes: "",
+        union_id: null,
+      },
+    ],
+  } as unknown as FamilyWorkspace;
+  const open = () =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MergePersonDialog
+          data={family}
+          firstId="a"
+          onSaved={vi.fn()}
+          userId="owner"
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+  const rows = () =>
+    within(screen.getByRole("group", { name: "Duplicate record" }))
+      .queryAllByRole("listitem")
+      .map((row) => row.textContent);
+
+  it("searches, chooses a relative and lets the Owner change the choice", () => {
+    open();
+    expect(rows()).toEqual([
+      "Lerato Jane Dubeb. c. 1977Child of Naledi Khumalo",
+      "Thabo Dubeb. 1950 · Ga-Mphahlele",
+    ]);
+    const search = screen.getByRole("textbox", { name: /Search relatives/ });
+    fireEvent.change(search, { target: { value: "khumalo" } });
+    expect(screen.getByText(/No matching relatives found/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "All relatives" }));
+    expect(rows()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(rows()).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: /^Lerato Jane Dube/ }));
+    expect(screen.getByRole("button", { name: "Merge these two records" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Change duplicate record" }));
+    expect(screen.queryByRole("button", { name: "Merge these two records" })).toBeNull();
+    expect(rows()).toHaveLength(3);
+  });
 });

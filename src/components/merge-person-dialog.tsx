@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { PersonPortrait } from "@/components/person-portrait";
+import { PersonSearchPicker } from "@/components/person-search-picker";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -133,27 +134,16 @@ export function MergePersonDialog({
           <p className="text-sm font-semibold">Record to keep</p>
           <p className="mt-1 text-sm wrap-anywhere">{description(keep)}</p>
         </div>
-        <label className="block text-sm font-semibold">
-          Duplicate record
-          <select
-            aria-label="Duplicate record"
-            className="mt-2 min-h-12 w-full min-w-0 rounded-xl border border-border bg-card p-2 text-sm"
-            value={removeId}
-            onChange={(event) => {
-              setRemoveId(event.target.value);
-              reset();
-            }}
-          >
-            <option value="">Choose the duplicate relative</option>
-            {data.people
-              .filter((person) => person.id !== keep.id)
-              .map((person) => (
-                <option key={person.id} value={person.id}>
-                  {description(person)}
-                </option>
-              ))}
-          </select>
-        </label>
+        <PersonSearchPicker
+          label="Duplicate record"
+          data={data}
+          primary={keep}
+          chosen={remove}
+          onChange={(id) => {
+            setRemoveId(id);
+            reset();
+          }}
+        />
         {remove && fields && (
           <>
             <Button

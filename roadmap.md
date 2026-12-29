@@ -56,3 +56,6 @@
 - [x] Verify activity, export, deletion and Owner/Editor/Viewer access.
 
 - [x] Add the Owner-only family tree export (GEDCOM, Excel-ready CSV, printable summary); verified that both files import back unchanged.
+
+- [x] Replace the merge window's dropdown with a searchable relative picker with quick filters and namesake hints.
+- [x] Email the project's owner when an invitation is accepted, from both the invitation page and the app.

@@ -1,4 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
@@ -21,6 +22,7 @@ import { WorkspaceDialog, type DialogRequest } from "@/components/workspace/work
 import { useAccount, useFamilyWorkspace } from "@/hooks/use-family-workspace";
 import { useHeritageLookups } from "@/hooks/use-heritage-lookups";
 import { supabase } from "@/integrations/supabase/client";
+import { acceptFamilyInvite } from "@/lib/family-invites.functions";
 import { permissionsFor } from "@/lib/heritage-permissions";
 
 export function HeritageApp({
@@ -70,6 +72,7 @@ export function HeritageApp({
   // The family being opened, until the address shows it too.
   const [openingFamilyId, setOpeningFamilyId] = useState("");
   const handledInvite = useRef("");
+  const joinFamily = useServerFn(acceptFamilyInvite);
   const navigate = useNavigate({ from: "/app" });
   const queryClient = useQueryClient();
 
@@ -105,15 +108,12 @@ export function HeritageApp({
   }, [lookups.isError]);
 
   const acceptInvite = async (token: string) => {
-    const { data: result, error } = await supabase.rpc("accept_family_invite", {
-      invite_token: token,
-    });
+    const { familyId: joinedId, problem } = await joinFamily({ data: { token } });
     onInviteHandled();
-    const joinedId = result?.[0]?.family_id;
-    if (error || !joinedId) {
+    if (!joinedId) {
       setInviteAttempted(true);
       toast.error(
-        error?.message.includes("different email")
+        problem === "different_email"
           ? "This invitation was made for a different email address. Sign in with the invited email."
           : "This family invitation may have expired or already been used.",
       );
