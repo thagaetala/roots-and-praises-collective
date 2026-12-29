@@ -1,5 +1,7 @@
 # Setlogo roadmap
 
+- [x] Say how every relative is related to the signed-in person, with a tappable path, and filter the tree to related people or direct ancestors; checked on the real tree at 320, 375 and 1280px without saving.
+
 - [x] Link each collaborator to their own person on the tree: This is me, pre-linked invitations, Owner assignment, You badge and Centre on me; verified as Owner and invited Viewer at 320, 375, 643 and 1280px.
 
 - [x] Keep married as well as birth surnames out of first and middle names in saved records, the person form, merging and GEDCOM import; verified on Jane's record through save and reload.

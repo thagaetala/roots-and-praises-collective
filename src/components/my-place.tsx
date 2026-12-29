@@ -152,7 +152,7 @@ export function CollaboratorPersonForm({
       }}
     >
       <PersonSearchPicker
-        label="Their place on the tree"
+        label={member.user_id === userId ? "Your place on the tree" : "Their place on the tree"}
         data={data}
         choices={unclaimedPeople(data.people, data.roles, member.id)}
         chosen={chosen}

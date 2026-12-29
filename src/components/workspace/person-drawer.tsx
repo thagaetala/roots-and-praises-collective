@@ -1,8 +1,9 @@
+import { useMemo } from "react";
 import { toast } from "sonner";
 import { PersonProfile } from "@/components/person-profile";
 import type { DialogRequest } from "@/components/workspace/workspace-dialog";
 import { useFamilyUpdates, type FamilyWorkspace } from "@/hooks/use-family-workspace";
-import { getRelatives, type Person } from "@/lib/heritage-data";
+import { findKinship, getRelatives, type Person } from "@/lib/heritage-data";
 import { describeSaving } from "@/lib/heritage-files";
 import type { FamilyPermissions } from "@/lib/heritage-permissions";
 
@@ -34,8 +35,14 @@ export function PersonDrawer({
   onOpen: (dialog: DialogRequest) => void;
 }) {
   const { refresh, update } = useFamilyUpdates(data.family.id);
+  const { people, relationships, myPersonId } = data;
+  const kinship = useMemo(
+    () => findKinship(myPersonId, person.id, people, relationships),
+    [myPersonId, person.id, people, relationships],
+  );
   return (
     <PersonProfile
+      kinship={kinship}
       person={person}
       data={data}
       relatives={getRelatives(person.id, data.people, data.parentLinks, data.unions)}

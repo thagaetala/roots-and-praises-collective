@@ -11,7 +11,15 @@ import {
   arrangeFamilyTree,
   buildTimeline,
   changeFamilySearch,
+  ancestorGenerations,
   changePersonSearch,
+  changeTreeSearch,
+  describeKinship,
+  familyOf,
+  findKinship,
+  findRelationshipPath,
+  getAncestorIds,
+  getRelatedComponentIds,
   describeLifeDates,
   describeLifeYears,
   getGenerationDepth,
@@ -886,5 +894,268 @@ describe("separate person names", () => {
     expect(findByName([jane], "Jane Thobejane")).toEqual([jane]);
     expect(findByName([jane], "Jane Mabulana")).toEqual([jane]);
     expect(findByName([jane], "Jane Dube")).toEqual([]);
+  });
+});
+
+describe("how two people are related", () => {
+  // Each letter-coded person: "m" male, "f" female, "" when nobody has said.
+  const genders: Record<string, string> = {
+    me: "male",
+    dad: "male",
+    mum: "female",
+    sister: "female",
+    halfBrother: "male",
+    dadsOtherWife: "female",
+    grandpa: "male",
+    grandma: "female",
+    mumsMum: "female",
+    greatGran: "",
+    greatGreat: "female",
+    uncle: "male",
+    unclesWife: "female",
+    aunt: "female",
+    auntsEx: "male",
+    cousin: "unspecified",
+    cousinsChild: "female",
+    cousinsHusband: "male",
+    greatUncle: "male",
+    dadsCousin: "female",
+    dadsCousinsHusband: "male",
+    secondCousin: "male",
+    wife: "female",
+    wifesDad: "male",
+    wifesMum: "",
+    wifesBrother: "male",
+    wifesNiece: "female",
+    sistersHusband: "male",
+    sistersHusbandsDad: "male",
+    sistersHusbandsDadsBrother: "male",
+    niece: "female",
+    son: "male",
+    sonsWife: "female",
+    grandchild: "",
+    greatGrandchild: "female",
+    stranger: "male",
+    strangersSon: "male",
+  };
+  const people = Object.entries(genders).map(([id, gender]) => ({ id, gender }));
+  const parents = (child: string, ...ids: string[]) =>
+    ids.map((parent) => ({
+      parent_person_id: parent,
+      child_person_id: child,
+      parentage_type_code: "biological",
+    }));
+  const spouse = (first: string, second: string, status = "current", subtype = "") => ({
+    person_id: first,
+    related_person_id: second,
+    relationship_type: "spouse",
+    status,
+    subtype,
+  });
+  const links = [
+    ...parents("me", "dad", "mum"),
+    ...parents("sister", "dad", "mum"),
+    ...parents("halfBrother", "dad", "dadsOtherWife"),
+    ...parents("dad", "grandpa", "grandma"),
+    ...parents("uncle", "grandpa", "grandma"),
+    ...parents("aunt", "grandpa", "grandma"),
+    ...parents("mum", "mumsMum"),
+    ...parents("grandpa", "greatGran"),
+    ...parents("greatUncle", "greatGran"),
+    ...parents("greatGran", "greatGreat"),
+    ...parents("dadsCousin", "greatUncle"),
+    ...parents("secondCousin", "dadsCousin"),
+    ...parents("cousin", "uncle", "unclesWife"),
+    ...parents("cousinsChild", "cousin"),
+    ...parents("wife", "wifesDad", "wifesMum"),
+    ...parents("wifesBrother", "wifesDad", "wifesMum"),
+    ...parents("wifesNiece", "wifesBrother"),
+    ...parents("niece", "sister", "sistersHusband"),
+    ...parents("sistersHusband", "sistersHusbandsDad"),
+    ...parents("son", "me", "wife"),
+    ...parents("grandchild", "son", "sonsWife"),
+    ...parents("greatGrandchild", "grandchild"),
+    ...parents("strangersSon", "stranger"),
+    spouse("dad", "mum", "former"),
+    spouse("dad", "dadsOtherWife"),
+    spouse("grandpa", "grandma"),
+    spouse("uncle", "unclesWife"),
+    spouse("aunt", "auntsEx", "former"),
+    spouse("cousin", "cousinsHusband"),
+    spouse("dadsCousin", "dadsCousinsHusband"),
+    spouse("me", "wife"),
+    spouse("sister", "sistersHusband"),
+    spouse("son", "sonsWife"),
+  ];
+  const label = (to: string, from = "me", relationships: typeof links = links) =>
+    describeKinship(from, to, people, relationships)?.label ?? null;
+
+  it.each([
+    ["me", "You"],
+    ["dad", "Your father"],
+    ["mum", "Your mother"],
+    ["son", "Your son"],
+    ["wife", "Your wife"],
+    ["sister", "Your sister"],
+    ["halfBrother", "Your half-brother"],
+    ["dadsOtherWife", "Your father’s wife"],
+    ["grandpa", "Your paternal grandfather"],
+    ["grandma", "Your paternal grandmother"],
+    ["mumsMum", "Your maternal grandmother"],
+    ["greatGran", "Your great-grandparent"],
+    ["greatGreat", "Your great-great-grandmother"],
+    ["grandchild", "Your grandchild"],
+    ["greatGrandchild", "Your great-granddaughter"],
+    ["uncle", "Your uncle"],
+    ["unclesWife", "Your aunt"],
+    ["auntsEx", "Your aunt’s former husband"],
+    ["greatUncle", "Your great-uncle"],
+    ["niece", "Your niece"],
+    ["cousin", "Your first cousin"],
+    ["cousinsChild", "Your first cousin once removed"],
+    ["dadsCousin", "Your first cousin once removed"],
+    ["cousinsHusband", "Your first cousin’s husband"],
+    ["dadsCousinsHusband", "Husband of your first cousin once removed"],
+    ["secondCousin", "Your second cousin"],
+    ["wifesDad", "Your father-in-law"],
+    ["wifesMum", "Your parent-in-law"],
+    ["wifesBrother", "Your brother-in-law"],
+    ["wifesNiece", "Your niece"],
+    ["sistersHusband", "Your brother-in-law"],
+    ["sonsWife", "Your daughter-in-law"],
+    ["sistersHusbandsDad", "Relative (3 steps away)"],
+    ["stranger", null],
+  ])("calls %s %s", (to, expected) => {
+    expect(label(to)).toBe(expected);
+  });
+
+  it("reads the same connection the right way round from the other person", () => {
+    expect(label("me", "grandma")).toBe("Your grandson");
+    expect(label("me", "unclesWife")).toBe("Your nephew");
+    expect(label("me", "cousin")).toBe("Your first cousin");
+    expect(label("me", "wifesDad")).toBe("Your son-in-law");
+  });
+
+  it("names everyone on the way, by blood before marriage when both are as short", () => {
+    const path = findRelationshipPath("me", "secondCousin", people, links);
+    expect(path?.map((step) => step.personId)).toEqual([
+      "dad",
+      "grandpa",
+      "greatUncle",
+      "dadsCousin",
+      "secondCousin",
+    ]);
+    // An aunt who is also a parent's partner is still an aunt.
+    const both = [...links, spouse("mum", "aunt")];
+    expect(label("aunt", "me", both)).toBe("Your aunt");
+    expect(findRelationshipPath("me", "aunt", people, both)?.[0]?.personId).toBe("dad");
+  });
+
+  it("calls siblings half only when both people's parents show it", () => {
+    const one = parents("sister", "dad");
+    expect(label("sister", "me", [...parents("me", "dad", "mum"), ...one])).toBe("Your sister");
+    expect(label("sister", "me", [...parents("me", "dad"), ...one])).toBe("Your sister");
+  });
+
+  it("never claims blood through a step, foster or guardian link", () => {
+    const raised = (code: string) => [
+      { ...parents("me", "dad")[0]!, parentage_type_code: code },
+      ...parents("dad", "grandma"),
+    ];
+    expect(label("dad", "me", raised("step"))).toBe("Your stepfather");
+    expect(label("grandma", "me", raised("step"))).toBe("Your paternal grandmother (step family)");
+    expect(label("dad", "me", raised("foster"))).toBe("Your foster father");
+    expect(label("dad", "me", raised("guardian"))).toBe("Your guardian");
+    expect(label("dad", "me", raised("adoptive"))).toBe("Your father");
+    expect(getAncestorIds("me", raised("step"))).toEqual(new Set());
+    expect(getAncestorIds("me", raised("adoptive"))).toEqual(new Set(["dad", "grandma"]));
+  });
+
+  it("says former and unmarried partners apart from husbands and wives", () => {
+    expect(label("wife", "me", [spouse("me", "wife", "former")])).toBe("Your former wife");
+    expect(label("wife", "me", [spouse("me", "wife", "widowed")])).toBe("Your wife");
+    expect(label("wife", "me", [spouse("me", "wife", "current", "unmarried_partner")])).toBe(
+      "Your partner",
+    );
+    // A couple who married again.
+    expect(label("wife", "me", [spouse("me", "wife"), spouse("me", "wife", "former")])).toBe(
+      "Your wife",
+    );
+  });
+
+  it("leaves out the side of a grandparent both parents descend from", () => {
+    const shared = [...links, ...parents("mum", "grandma")];
+    expect(label("grandma", "me", shared)).toBe("Your grandmother");
+  });
+
+  it("ends on circular and self-linked records", () => {
+    const circle = [
+      ...parents("me", "dad", "me"),
+      ...parents("dad", "grandpa"),
+      ...parents("grandpa", "me"),
+    ];
+    expect(label("grandpa", "me", circle)).toBe("Your son");
+    expect(label("stranger", "me", circle)).toBeNull();
+    expect(getAncestorIds("me", circle)).toEqual(new Set(["dad", "grandpa"]));
+    expect(getRelatedComponentIds("me", circle)).toEqual(new Set(["me", "dad", "grandpa"]));
+  });
+
+  it("stops looking after twelve steps", () => {
+    const line = Array.from({ length: 15 }, (_, i) => ({ id: `p${i}`, gender: "male" }));
+    const chain = line.slice(1).flatMap((person, i) => parents(`p${i}`, person.id));
+    expect(describeKinship("p0", "p12", line, chain)?.label).toBe("Your 10× great-grandfather");
+    expect(describeKinship("p0", "p13", line, chain)).toBeNull();
+    expect(getAncestorIds("p0", chain).size).toBe(14);
+  });
+
+  it("finds a line of ancestors and everyone connected", () => {
+    expect(Object.fromEntries(ancestorGenerations("me", links))).toEqual({
+      dad: 1,
+      mum: 1,
+      grandpa: 2,
+      grandma: 2,
+      mumsMum: 2,
+      greatGran: 3,
+      greatGreat: 4,
+    });
+    const related = getRelatedComponentIds("me", links);
+    expect(people.filter((person) => !related.has(person.id)).map((person) => person.id)).toEqual([
+      "sistersHusbandsDadsBrother",
+      "stranger",
+      "strangersSon",
+    ]);
+  });
+
+  it("leaves a partner out together with the partnership", () => {
+    const union = (id: string, ...ids: string[]) => ({
+      id,
+      union_partners: ids.map((person_id) => ({ person_id })),
+    });
+    const shown = familyOf(new Set(["me", "dad", "mum"]), {
+      people,
+      parentLinks: [...parents("me", "dad", "mum"), ...parents("halfBrother", "dad")],
+      unions: [union("one", "dad", "mum"), union("two", "dad", "dadsOtherWife")],
+    });
+    expect(shown.people.map((person) => person.id)).toEqual(["me", "dad", "mum"]);
+    expect(shown.parentLinks).toHaveLength(2);
+    expect(shown.unions.map((item) => item.id)).toEqual(["one"]);
+  });
+
+  it("says nothing before someone is linked, and is honest about people it cannot connect", () => {
+    const known = people as unknown as Person[];
+    const saved = links as unknown as Parameters<typeof findKinship>[3];
+    expect(findKinship(null, "dad", known, saved)).toBeUndefined();
+    expect(findKinship("me", "me", known, saved)).toBeUndefined();
+    expect(findKinship("me", "stranger", known, saved)?.label).toBe(
+      "Not connected to you on the tree yet",
+    );
+  });
+
+  it("keeps the chosen filter while moving around one family, and drops it for another", () => {
+    const start = changeTreeSearch({ family: "f" }, { filter: "ancestors" });
+    expect(start).toEqual({ family: "f", treeFilter: "ancestors" });
+    expect(changeTreeSearch(start, { focus: "p" })).toEqual({ ...start, focus: "p" });
+    expect(changeTreeSearch(start, { filter: "everyone" })).toEqual({ family: "f" });
+    expect(changeFamilySearch(start, "g")).toEqual({ family: "g" });
   });
 });

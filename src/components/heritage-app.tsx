@@ -23,6 +23,7 @@ import { useAccount, useFamilyWorkspace } from "@/hooks/use-family-workspace";
 import { useHeritageLookups } from "@/hooks/use-heritage-lookups";
 import { supabase } from "@/integrations/supabase/client";
 import { acceptFamilyInvite } from "@/lib/family-invites.functions";
+import { treeFilterFor, type TreeFilter } from "@/lib/heritage-data";
 import { permissionsFor } from "@/lib/heritage-permissions";
 
 export function HeritageApp({
@@ -35,6 +36,7 @@ export function HeritageApp({
   personId,
   treeView,
   focusId,
+  treeFilter,
   inviteToken,
   onSectionChange,
   onFamilyChange,
@@ -54,6 +56,7 @@ export function HeritageApp({
   personId?: string;
   treeView?: string;
   focusId?: string;
+  treeFilter?: string;
   inviteToken?: string;
   onSectionChange: (section: string) => void;
   onFamilyChange: (familyId: string, section?: string) => void;
@@ -61,7 +64,7 @@ export function HeritageApp({
   onPersonSearchChange: (search: string) => void;
   onClanSearchChange: (search: string) => void;
   onPersonChange: (personId: string, section?: string) => void;
-  onTreeChange: (change: { view?: string; focus?: string }) => void;
+  onTreeChange: (change: { view?: string; focus?: string; filter?: TreeFilter }) => void;
   onInviteHandled: () => void;
 }) {
   const account = useAccount(userId);
@@ -270,6 +273,7 @@ export function HeritageApp({
               personId={personId}
               chosenView={treeView}
               focusId={focusId}
+              filter={treeFilterFor(treeFilter)}
               onPersonSearchChange={onPersonSearchChange}
               onOpenPerson={onPersonChange}
               onTreeChange={onTreeChange}

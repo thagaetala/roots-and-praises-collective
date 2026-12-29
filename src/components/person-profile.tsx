@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import type { MemoryData } from "@/components/memory-media";
 import { PersonMemories } from "@/components/person-memories";
+import { KinshipLabel, KinshipPath } from "@/components/kinship";
 import { MyPlace, YouBadge } from "@/components/my-place";
 import { PersonPortrait } from "@/components/person-portrait";
 import { RecordRemoval } from "@/components/record-removal";
@@ -38,6 +39,7 @@ import {
   relationWord,
   yearsBetween,
   type FamilyLink,
+  type Kinship,
   type Person,
   type Relatives,
   type RelativeGroup,
@@ -88,6 +90,7 @@ export function PersonProfile({
   onPhotoSaved,
   onMerge,
   account,
+  kinship,
 }: {
   person: Person;
   data: MemoryData;
@@ -107,6 +110,8 @@ export function PersonProfile({
   onMerge?: () => void;
   /** Who has access, so someone can say which person on the tree they are. */
   account?: Omit<ComponentProps<typeof MyPlace>, "person">;
+  /** How they are related to the signed-in person, once that person is on the tree. */
+  kinship?: Kinship | undefined;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -223,6 +228,7 @@ export function PersonProfile({
               {account?.roles.some(
                 (member) => member.user_id === account.userId && member.person_id === person.id,
               ) && <YouBadge className="mt-1.5" />}
+              {kinship && <KinshipLabel kinship={kinship} />}
               {person.married_surname?.trim() &&
                 person.married_surname.trim().toLowerCase() !==
                   (person.surname ?? "").trim().toLowerCase() && (
@@ -236,6 +242,14 @@ export function PersonProfile({
               </SheetDescription>
             </div>
           </div>
+          {kinship && (
+            <KinshipPath
+              key={person.id}
+              kinship={kinship}
+              people={people}
+              onOpenPerson={onOpenPerson}
+            />
+          )}
           {photoOpen && photoPath && (
             <PrivateImage
               path={photoPath}

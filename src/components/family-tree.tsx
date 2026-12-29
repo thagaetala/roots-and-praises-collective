@@ -204,11 +204,13 @@ const lineStyles: Record<TreeLine["kind"], React.CSSProperties> = {
   apart: { stroke: "var(--color-accent-foreground)", strokeWidth: 2.5, strokeDasharray: "2 6" },
 };
 
+// Room for the legend above and the buttons below, so neither covers a card.
+const wholeTree = { padding: { x: "16px", top: "60px", bottom: "72px" } } as const;
 // Never shrink the cards below half size: on a phone a large family is explored by dragging.
-const fitOptions = { padding: 0.18, minZoom: 0.5 };
+const fitOptions = { ...wholeTree, minZoom: 0.5 };
 
 // Close enough to read the names around the person in the middle.
-const aroundPerson = { padding: 0.2, minZoom: 0.35, maxZoom: 0.68 };
+const aroundPerson = { padding: "20%", minZoom: 0.35, maxZoom: 0.68 } as const;
 
 const glide = (duration: number) =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : duration;
@@ -287,7 +289,7 @@ function TreeControls({ myPersonId }: { myPersonId: string | undefined }) {
       <Button
         aria-label="Show whole tree"
         className="h-9 gap-1.5 rounded-xl px-2.5 text-xs shadow-md sm:h-11 sm:gap-2 sm:px-3 sm:text-sm"
-        onClick={() => void fitView({ padding: 0.1, duration: glide(400) })}
+        onClick={() => void fitView({ ...wholeTree, duration: glide(400) })}
       >
         <Maximize2 className="size-4" />
         <span className="sm:hidden">Fit</span>

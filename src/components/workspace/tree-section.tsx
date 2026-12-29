@@ -14,6 +14,7 @@ import {
   Upload,
 } from "lucide-react";
 import { DismissedDuplicatePairs } from "@/components/dismissed-duplicate-pairs";
+import { AncestorLine } from "@/components/kinship";
 import { FamilyFocusView } from "@/components/family-focus-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,18 +24,29 @@ import { EmptyState, PageHeading } from "@/components/workspace/shared";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
 import { useNarrowScreen } from "@/hooks/use-narrow-screen";
 import {
+  ancestorGenerations,
   bestConnected,
   buildFamilyGraph,
   describeLifeDates,
   relationHints,
   findByName,
+  familyOf,
   findDuplicatePersonPairs,
   generationLevelsOf,
+  getRelatedComponentIds,
   spellingFound,
   treeViewFor,
   type Person,
+  type TreeFilter,
 } from "@/lib/heritage-data";
+import { cn } from "@/lib/utils";
 import type { FamilyPermissions } from "@/lib/heritage-permissions";
+
+const treeFilters: { id: TreeFilter; label: string }[] = [
+  { id: "everyone", label: "Everyone" },
+  { id: "related", label: "Related to me" },
+  { id: "ancestors", label: "My direct ancestors" },
+];
 
 const FamilyTreeIsland = lazy(() =>
   import("@/components/family-tree").then((module) => ({ default: module.FamilyTree })),
@@ -47,6 +59,7 @@ export function TreeSection({
   personId,
   chosenView,
   focusId,
+  filter: chosenFilter = "everyone",
   onPersonSearchChange,
   onOpenPerson,
   onTreeChange,
@@ -60,9 +73,11 @@ export function TreeSection({
   chosenView: string | undefined;
   /** The person the Focus view shows. */
   focusId: string | undefined;
+  /** Whom to show; only someone who is on the tree can leave people out. */
+  filter?: TreeFilter;
   onPersonSearchChange: (search: string) => void;
   onOpenPerson: (personId: string) => void;
-  onTreeChange: (change: { view?: string; focus?: string }) => void;
+  onTreeChange: (change: { view?: string; focus?: string; filter?: TreeFilter }) => void;
   onOpen: (dialog: DialogRequest) => void;
 }) {
   const { people, parentLinks, unions } = data;
@@ -90,10 +105,25 @@ export function TreeSection({
   const hints = useMemo(() => relationHints(people, parentLinks), [people, parentLinks]);
   const generations = Math.max(0, ...levels.values()) + (people.length ? 1 : 0);
   const search = (personSearch ?? "").trim();
-  const found = findByName(people, search);
-  const openPerson = people.find((person) => person.id === personId);
-  const chosenFocus = people.find((person) => person.id === focusId);
   const me = people.find((person) => person.id === data.myPersonId);
+  const myId = me?.id;
+  const filter = me ? chosenFilter : "everyone";
+  const ancestors = useMemo(
+    () => (myId ? ancestorGenerations(myId, parentLinks) : new Map<string, number>()),
+    [myId, parentLinks],
+  );
+  const shown = useMemo(() => {
+    if (!myId || filter === "everyone") return { people, parentLinks, unions };
+    const ids =
+      filter === "ancestors"
+        ? new Set([myId, ...ancestors.keys()])
+        : getRelatedComponentIds(myId, data.relationships);
+    return familyOf(ids, { people, parentLinks, unions });
+  }, [myId, filter, ancestors, people, parentLinks, unions, data.relationships]);
+  const found = findByName(shown.people, search);
+  const ancestorList = view === "focus" && filter === "ancestors";
+  const openPerson = people.find((person) => person.id === personId);
+  const chosenFocus = shown.people.find((person) => person.id === focusId);
   const focused = chosenFocus ?? me ?? bestConnected(people, graph);
   const editPerson = (person: Person) => onOpen({ mode: "person", person });
   return (
@@ -176,6 +206,16 @@ export function TreeSection({
           Have a MyHeritage GEDCOM file? Import it after creating your space.
         </p>
       )}
+      {people.length > 1 && !me && data.roles && (
+        <Button
+          variant="ghost"
+          className="mb-5 h-auto min-h-12 w-full justify-start whitespace-normal rounded-xl border border-dashed border-primary/40 px-4 py-2.5 text-left font-normal leading-6 sm:w-auto"
+          onClick={() => onOpen({ mode: "find-myself" })}
+        >
+          <LocateFixed className="text-primary" /> Find yourself on the tree to see how everyone is
+          related to you
+        </Button>
+      )}
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
         <div className="relative max-w-md">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -188,6 +228,7 @@ export function TreeSection({
           />
         </div>
         <div className="text-xs text-muted-foreground">
+          {filter === "everyone" ? "" : `${shown.people.length} of `}
           {people.length} {people.length === 1 ? "person" : "people"} · {generations}{" "}
           {generations === 1 ? "generation" : "generations"}
         </div>
@@ -216,15 +257,41 @@ export function TreeSection({
           ))}
         </ToggleGroup>
       )}
+      {me && (
+        <div
+          role="group"
+          aria-label="Who to show on the tree"
+          className="mb-5 flex flex-wrap gap-2"
+        >
+          {treeFilters.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={filter === id}
+              onClick={() => onTreeChange({ filter: id })}
+              className={cn(
+                "min-h-11 cursor-pointer rounded-full border px-3.5 text-sm font-medium outline-hidden transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                filter === id
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card hover:bg-secondary/60",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <p role="status" className={search ? "mb-3 text-sm text-foreground" : "sr-only"}>
         {search &&
           (found.length === 0
-            ? `Nobody in the tree is called “${search}”.`
-            : view === "focus"
+            ? filter === "everyone"
+              ? `Nobody in the tree is called “${search}”.`
+              : `Nobody shown here is called “${search}”. Choose Everyone to search the whole tree.`
+            : view === "focus" && !ancestorList
               ? "Choose who you were looking for:"
               : `${found.length} ${found.length === 1 ? "relative" : "relatives"} found and highlighted.`)}
       </p>
-      {view === "focus" && found.length > 0 && (
+      {view === "focus" && !ancestorList && found.length > 0 && (
         <ul aria-label="People found" className="mb-6 grid max-w-xl gap-2">
           {found.slice(0, 8).map((person) => (
             <li key={person.id}>
@@ -252,7 +319,7 @@ export function TreeSection({
           )}
         </ul>
       )}
-      {me && view === "focus" && focused?.id !== me.id && (
+      {me && view === "focus" && !ancestorList && focused?.id !== me.id && (
         <div className="mx-auto mb-4 max-w-xl">
           <Button
             variant="outline"
@@ -263,7 +330,16 @@ export function TreeSection({
           </Button>
         </div>
       )}
-      {focused && view === "focus" ? (
+      {me && ancestorList ? (
+        <AncestorLine
+          me={me}
+          people={search ? found : shown.people}
+          searching={Boolean(search)}
+          generations={ancestors}
+          photoPaths={data.personPhotos}
+          onOpenPerson={onOpenPerson}
+        />
+      ) : focused && view === "focus" ? (
         <FamilyFocusView
           person={focused}
           people={people}
@@ -284,13 +360,15 @@ export function TreeSection({
         <ClientOnly fallback={<TreeFallback />}>
           <Suspense fallback={<TreeFallback />}>
             <FamilyTreeIsland
-              people={people}
-              parentLinks={parentLinks}
-              unions={unions}
+              key={filter}
+              people={shown.people}
+              parentLinks={shown.parentLinks}
+              unions={shown.unions}
               photoPaths={data.personPhotos}
               {...(openPerson ? { selectedPersonId: openPerson.id } : {})}
               foundIds={found.map((person) => person.id)}
-              openOnId={(chosenFocus ?? me)?.id}
+              // A line of ancestors is shown whole, so where it begins is easy to see.
+              openOnId={filter === "ancestors" ? undefined : (chosenFocus ?? me)?.id}
               myPersonId={me?.id}
               editable={permissions.canEdit}
               onOpenPerson={(person) => onOpenPerson(person.id)}
@@ -312,9 +390,11 @@ export function TreeSection({
       )}
       {people.length > 0 && (
         <p className="mt-4 text-center text-sm leading-6 text-muted-foreground">
-          {view === "focus"
-            ? "Tap a parent, partner or child to move to them."
-            : "Tap a person to see their photo, dates and family · drag to move around, pinch to zoom"}
+          {ancestorList
+            ? "Tap someone to see their photo, dates and family."
+            : view === "focus"
+              ? "Tap a parent, partner or child to move to them."
+              : "Tap a person to see their photo, dates and family · drag to move around, pinch to zoom"}
         </p>
       )}
     </section>

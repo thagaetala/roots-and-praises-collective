@@ -46,6 +46,8 @@ export type DialogRequest =
   | { mode: "clan"; clan?: Clan }
   /** Who a collaborator is on the tree. */
   | { mode: "collaborator-person"; memberId: string }
+  /** Who the signed-in person is on the tree. */
+  | { mode: "find-myself" }
   | { mode: "upload"; files: File[] }
   | { mode: "praise"; praise?: Praise }
   | { mode: "history"; history: OralHistory }
@@ -84,8 +86,9 @@ export function WorkspaceDialog({
   const { refresh, update } = useFamilyUpdates(familyId);
   const linkedMember =
     request?.mode === "collaborator-person"
-      ? data.roles.find((member) => member.id === request.memberId)
-      : undefined;
+      ? permissionsFor(data.role).canManageCollaborators &&
+        data.roles.find((member) => member.id === request.memberId)
+      : request?.mode === "find-myself" && data.roles.find((member) => member.user_id === userId);
   // Each form names what it changed, so nothing else is loaded again.
   const saved =
     (message: string, ...changed: FamilyResource[]) =>
@@ -254,7 +257,7 @@ export function WorkspaceDialog({
           {request?.mode === "invite" && (
             <InviteForm data={data} userId={userId} onCreated={shareInvite} />
           )}
-          {linkedMember && permissionsFor(data.role).canManageCollaborators && (
+          {linkedMember && (
             <CollaboratorPersonForm
               key={linkedMember.id}
               data={data}
@@ -268,9 +271,11 @@ export function WorkspaceDialog({
                   ),
                 );
                 toast.success(
-                  personId
-                    ? "Saved. The tree now opens on their card for them."
-                    : "The link to the tree is removed.",
+                  personId && linkedMember.user_id === userId
+                    ? "Saved. Open any relative to see how you are related."
+                    : personId
+                      ? "Saved. The tree now opens on their card for them."
+                      : "The link to the tree is removed.",
                 );
               }}
               onStale={() => refresh("collaborators")}
@@ -368,6 +373,8 @@ function dialogTitle(mode: DialogRequest["mode"] | undefined) {
       return "Welcome a relative";
     case "collaborator-person":
       return "Who are they on the tree?";
+    case "find-myself":
+      return "Find yourself on the tree";
     case "story":
       return "Create a family story";
     case "edit-story":
@@ -413,6 +420,8 @@ function dialogDescription(mode: DialogRequest["mode"] | undefined) {
       return "Choose an Editor or Viewer. Only this family’s Owner can invite relatives.";
     case "collaborator-person":
       return "Their own card gets a “You” badge, and the family tree opens on it when they sign in.";
+    case "find-myself":
+      return "Choose your own name. Every profile then says how that person is related to you.";
     case "story":
       return "Your family chooses what details to share before each story.";
     case "edit-story":

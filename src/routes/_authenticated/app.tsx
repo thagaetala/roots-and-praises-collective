@@ -18,6 +18,7 @@ export const Route = createFileRoute("/_authenticated/app")({
     person: z.string().uuid().optional(),
     treeView: z.string().optional(),
     focus: z.string().uuid().optional(),
+    treeFilter: z.string().optional(),
     clanSearch: z.string().optional(),
   }),
   head: () => ({
@@ -110,7 +111,7 @@ function AppRoute() {
     [navigate],
   );
   const changeTree = useCallback(
-    (change: { view?: string; focus?: string }) => {
+    (change: Parameters<typeof changeTreeSearch>[1]) => {
       void navigate({
         to: ".",
         search: (previous) => changeTreeSearch(previous, change),
@@ -140,6 +141,7 @@ function AppRoute() {
       {...(search.person ? { personId: search.person } : {})}
       {...(search.treeView ? { treeView: search.treeView } : {})}
       {...(search.focus ? { focusId: search.focus } : {})}
+      {...(search.treeFilter ? { treeFilter: search.treeFilter } : {})}
       {...(search.invite ? { inviteToken: search.invite } : {})}
       onSectionChange={changeSection}
       onFamilyChange={changeFamily}

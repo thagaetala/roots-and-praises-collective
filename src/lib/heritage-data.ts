@@ -9,6 +9,7 @@ type FamilySearch = {
   invite?: string | undefined;
   treeView?: string | undefined;
   focus?: string | undefined;
+  treeFilter?: string | undefined;
   clanSearch?: string | undefined;
 };
 
@@ -18,6 +19,7 @@ export function changeFamilySearch(previous: FamilySearch, family: string, secti
     personSearch: _personSearch,
     person: _person,
     focus: _focus,
+    treeFilter: _treeFilter,
     clanSearch: _clanSearch,
     ...rest
   } = previous;
@@ -30,18 +32,26 @@ export type TreeView = "focus" | "canvas";
 export const treeViewFor = (chosen: string | undefined, narrowScreen: boolean): TreeView =>
   chosen === "focus" || chosen === "canvas" ? chosen : narrowScreen ? "focus" : "canvas";
 
-/** Chooses how the tree is shown, or the person the Focus view centres on. */
+/** Whom the tree shows: the whole family, or only those connected to the signed-in person. */
+export type TreeFilter = "everyone" | "related" | "ancestors";
+
+export const treeFilterFor = (chosen: string | undefined): TreeFilter =>
+  chosen === "related" || chosen === "ancestors" ? chosen : "everyone";
+
+/** Chooses how the tree is shown, whom it shows, or the person the Focus view centres on. */
 export function changeTreeSearch(
   previous: FamilySearch,
-  change: { view?: string; focus?: string },
+  change: { view?: string; focus?: string; filter?: TreeFilter },
 ) {
   // Going to someone ends the search that found them.
-  const { personSearch, ...rest } = previous;
+  const { personSearch, treeFilter, ...rest } = previous;
+  const filter = change.filter ?? treeFilter;
   return {
     ...rest,
     ...(personSearch && !change.focus ? { personSearch } : {}),
     ...(change.view ? { treeView: change.view } : {}),
     ...(change.focus ? { focus: change.focus } : {}),
+    ...(filter && filter !== "everyone" ? { treeFilter: filter } : {}),
   };
 }
 
@@ -909,6 +919,345 @@ export function getRelatives<T extends { id: string }>(
     children: pick(childIds),
     siblings: pick(siblingIds),
     siblingKinds,
+  };
+}
+
+/** How one relative on a path is connected to the relative before them. */
+export type KinshipStep = {
+  personId: string;
+  relation: "parent" | "child" | "sibling" | "spouse";
+  /** What a plain word such as "father" or "wife" would leave out; empty when nothing. */
+  kind: "" | "half" | "step" | "foster" | "guardian" | "former" | "unmarried";
+};
+
+/** Connections further apart than this say little about how two people are related. */
+export const MAX_KINSHIP_STEPS = 12;
+
+const raisedBy = (code: string | undefined): KinshipStep["kind"] =>
+  code === "step" || code === "foster" || code === "guardian" ? code : "";
+
+/** Parent links and partnerships between people on the tree, whichever way they were saved. */
+function readKinLinks(relationships: GenealogyLink[], known?: Set<string>) {
+  const parentsOf = new Map<string, Map<string, KinshipStep["kind"]>>();
+  const childrenOf = new Map<string, Map<string, KinshipStep["kind"]>>();
+  const partnersOf = new Map<string, Map<string, KinshipStep["kind"]>>();
+  const biologicalParentsOf = new Map<string, Set<string>>();
+  const note = (
+    lists: Map<string, Map<string, KinshipStep["kind"]>>,
+    from: string,
+    to: string,
+    kind: KinshipStep["kind"],
+  ) => {
+    const list = lists.get(from) ?? new Map<string, KinshipStep["kind"]>();
+    // Of two links between the same people, the plain one says most: a couple who married again
+    // are husband and wife, not former partners.
+    if (list.get(to) !== "") list.set(to, kind);
+    lists.set(from, list);
+  };
+  for (const link of relationships) {
+    const isParentLink = "parent_person_id" in link;
+    const from = isParentLink ? link.parent_person_id : link.person_id;
+    const to = isParentLink ? link.child_person_id : link.related_person_id;
+    if (from === to || (known && !(known.has(from) && known.has(to)))) continue;
+    if (isParentLink || link.relationship_type === "parent") {
+      const code = isParentLink
+        ? link.parentage_type_code
+        : (link as LinkEnds & Partial<FamilyLink>).subtype;
+      note(childrenOf, from, to, raisedBy(code));
+      note(parentsOf, to, from, raisedBy(code));
+      if (!code || code === "biological")
+        biologicalParentsOf.set(to, (biologicalParentsOf.get(to) ?? new Set()).add(from));
+    } else if (link.relationship_type === "spouse") {
+      const { status, subtype } = link as LinkEnds & Partial<FamilyLink>;
+      const kind =
+        status === "former" ? "former" : subtype === "unmarried_partner" ? "unmarried" : "";
+      note(partnersOf, from, to, kind);
+      note(partnersOf, to, from, kind);
+    }
+  }
+  return { parentsOf, childrenOf, partnersOf, biologicalParentsOf };
+}
+type KinLinks = ReturnType<typeof readKinLinks>;
+
+/** Everyone who shares a parent, called half only when both people's parents show it. */
+function siblingsWithKind({ parentsOf, childrenOf, biologicalParentsOf }: KinLinks, id: string) {
+  const siblings = new Map<string, KinshipStep["kind"]>();
+  for (const [parent, ownKind] of parentsOf.get(id) ?? [])
+    for (const [sibling, theirKind] of childrenOf.get(parent) ?? [])
+      if (sibling !== id && siblings.get(sibling) !== "")
+        siblings.set(sibling, ownKind || theirKind);
+  const own = biologicalParentsOf.get(id) ?? new Set<string>();
+  for (const [sibling, kind] of siblings) {
+    const other = biologicalParentsOf.get(sibling) ?? new Set<string>();
+    const shared = [...own].filter((parent) => other.has(parent)).length;
+    if (!kind && shared === 1 && own.size >= 2 && other.size >= 2) siblings.set(sibling, "half");
+  }
+  return siblings;
+}
+
+/**
+ * The fewest steps from one person to another through parents, children, siblings and partners, or
+ * null when there is no way within `MAX_KINSHIP_STEPS`. Between equally short ways it takes the one
+ * through blood relatives before one through a marriage. Someone's path to themselves is empty.
+ */
+export function findRelationshipPath(
+  fromPersonId: string,
+  toPersonId: string,
+  people: { id: string }[],
+  relationships: GenealogyLink[],
+): KinshipStep[] | null {
+  const known = new Set(people.map((person) => person.id));
+  if (!known.has(fromPersonId) || !known.has(toPersonId)) return null;
+  const links = readKinLinks(relationships, known);
+  type Reached = { step: KinshipStep | null; from: string; cost: number };
+  const reached = new Map<string, Reached>([[fromPersonId, { step: null, from: "", cost: 0 }]]);
+  let edge = [fromPersonId];
+  for (let steps = 0; edge.length && !reached.has(toPersonId); steps++) {
+    if (steps === MAX_KINSHIP_STEPS) return null;
+    const next = new Map<string, Reached>();
+    for (const from of edge) {
+      const cost = reached.get(from)?.cost ?? 0;
+      const cameBy = reached.get(from)?.step?.relation;
+      for (const [relation, relatives] of [
+        ["parent", links.parentsOf.get(from)],
+        ["sibling", siblingsWithKind(links, from)],
+        ["child", links.childrenOf.get(from)],
+        ["spouse", links.partnersOf.get(from)],
+      ] as const)
+        for (const [personId, kind] of relatives ?? []) {
+          if (reached.has(personId)) continue;
+          // Someone's brother's mother or child's sister is only as close as a marriage would say.
+          const turnsBack =
+            (relation === "parent" && (cameBy === "sibling" || cameBy === "child")) ||
+            (relation === "sibling" && (cameBy === "sibling" || cameBy === "child"));
+          const total =
+            cost +
+            (turnsBack ? 4 : relation === "spouse" ? 2 : 0) +
+            (kind && kind !== "half" ? 1 : 0);
+          if (total < (next.get(personId)?.cost ?? Infinity))
+            next.set(personId, { step: { personId, relation, kind }, from, cost: total });
+        }
+    }
+    for (const [personId, way] of next) reached.set(personId, way);
+    edge = [...next.keys()];
+  }
+  const path: KinshipStep[] = [];
+  for (let at = reached.get(toPersonId); at?.step; at = reached.get(at.from)) path.unshift(at.step);
+  return reached.has(toPersonId) ? path : null;
+}
+
+const byGender = (gender: string, male: string, female: string, neutral: string) =>
+  gender === "male" ? male : gender === "female" ? female : neutral;
+
+/** The word for one step, such as "father", "stepdaughter", "half-brother" or "former wife". */
+export function kinshipStepWord({ relation, kind }: KinshipStep, gender: string) {
+  if (relation === "spouse") {
+    if (kind === "unmarried") return "partner";
+    const word = byGender(gender, "husband", "wife", "partner");
+    return kind === "former" ? `former ${word}` : word;
+  }
+  if (relation === "parent" && kind === "guardian") return "guardian";
+  const word = relationWord(
+    relation === "parent" ? "parents" : relation === "child" ? "children" : "siblings",
+    gender,
+  ).toLowerCase();
+  if (kind === "step") return `step${word}`;
+  if (kind === "foster") return `foster ${word}`;
+  if (kind === "guardian") return relation === "child" ? "ward" : `foster ${word}`;
+  return kind === "half" ? `half-${word}` : word;
+}
+
+/** "great-", "great-great-" and so on; past three, counting is easier to read than repeating. */
+const greats = (count: number) => (count > 3 ? `${count}× great-` : "great-".repeat(count));
+const ordinal = (count: number) =>
+  ["first", "second", "third", "fourth", "fifth", "sixth"][count - 1] ?? `${count}th`;
+
+/** What a blood relative is called, from how far up and then down the family they are. */
+function bloodWord(pattern: string, gender: string) {
+  const [, up = "", sideways = "", down = ""] = pattern.match(/^(P*)(B?)(C*)$/) ?? [];
+  if (!up && !sideways && !down) return "";
+  if (!sideways) {
+    if (up && down) return "";
+    const generations = up.length + down.length;
+    const [male, female, neutral] = up
+      ? ["father", "mother", "parent"]
+      : ["son", "daughter", "child"];
+    const word = byGender(gender, male, female, neutral);
+    return generations === 1 ? word : `${greats(generations - 2)}grand${word}`;
+  }
+  if (!up && !down) return byGender(gender, "brother", "sister", "sibling");
+  if (!down) return greats(up.length - 1) + byGender(gender, "uncle", "aunt", "uncle or aunt");
+  if (!up) return greats(down.length - 1) + byGender(gender, "nephew", "niece", "nephew or niece");
+  const removed = Math.abs(up.length - down.length);
+  return `${ordinal(Math.min(up.length, down.length))} cousin${
+    removed ? ` ${["once", "twice"][removed - 1] ?? `${removed} times`} removed` : ""
+  }`;
+}
+
+/** Relatives by marriage who have a name of their own; the marriages must be plain ones. */
+function marriageWord(pattern: string, gender: string) {
+  const inLaw = /^SP{1,2}$/.test(pattern)
+    ? bloodWord(pattern.slice(1), gender)
+    : pattern === "CS"
+      ? byGender(gender, "son", "daughter", "child")
+      : /^(SB|BS|SBS)$/.test(pattern)
+        ? byGender(gender, "brother", "sister", "sibling")
+        : "";
+  if (inLaw) return `${inLaw}-in-law`;
+  if (pattern === "PBS") return bloodWord("PB", gender);
+  return pattern === "SBC" ? bloodWord("BC", gender) : "";
+}
+
+type KinshipPerson = { id: string; gender: string };
+
+/**
+ * How someone is related to `fromPersonId`, in words addressed to that person, with the relatives
+ * who connect them. Null when the tree does not connect them closely enough to say.
+ */
+export function describeKinship(
+  fromPersonId: string,
+  toPersonId: string,
+  people: KinshipPerson[],
+  relationships: GenealogyLink[],
+): { label: string; path: KinshipStep[]; distant: boolean } | null {
+  const path = findRelationshipPath(fromPersonId, toPersonId, people, relationships);
+  if (!path) return null;
+  const genders = new Map(people.map((person) => [person.id, person.gender]));
+  const genderOf = (step: KinshipStep | undefined) => genders.get(step?.personId ?? "") ?? "";
+  const wordOf = (step: KinshipStep) => kinshipStepWord(step, genderOf(step));
+  const [first] = path;
+  const last = path.at(-1);
+  if (!first || !last) return { label: "You", path, distant: false };
+  const called = (words: string) => ({ label: `Your ${words}`, path, distant: false });
+  if (path.length === 1) return called(wordOf(first));
+
+  const letters = { parent: "P", child: "C", sibling: "B", spouse: "S" };
+  const patternOf = (steps: KinshipStep[]) => steps.map((step) => letters[step.relation]).join("");
+  const pattern = patternOf(path);
+  // A longer relation through a step, foster or guardian link says so instead of claiming blood.
+  const through = path.find((step) => ["step", "foster", "guardian"].includes(step.kind))?.kind;
+  const note = !through
+    ? ""
+    : through === "guardian"
+      ? " (through a guardian)"
+      : ` (${through} family)`;
+  const blood = bloodWord(pattern, genderOf(last));
+  if (blood) {
+    const side =
+      pattern === "PP" ? grandparentSide(fromPersonId, toPersonId, relationships, genders) : "";
+    return called(side + blood + note);
+  }
+  const plainMarriages = path.every((step) => step.relation !== "spouse" || !step.kind);
+  const byMarriage = plainMarriages ? marriageWord(pattern, genderOf(last)) : "";
+  if (byMarriage) return called(byMarriage + note);
+  if (path.length === 2) return called(`${wordOf(first)}’s ${wordOf(last)}`);
+  // One marriage at either end of a blood relation: "your aunt’s former husband".
+  const beforeLast = bloodWord(patternOf(path.slice(0, -1)), genderOf(path.at(-2)));
+  if (last.relation === "spouse" && beforeLast) {
+    const partner = wordOf(last);
+    // "Your first cousin once removed’s wife" is hard to follow.
+    return beforeLast.endsWith("removed")
+      ? {
+          ...called(""),
+          label: `${partner[0]?.toUpperCase()}${partner.slice(1)} of your ${beforeLast}${note}`,
+        }
+      : called(`${beforeLast}’s ${partner}${note}`);
+  }
+  const afterFirst = bloodWord(patternOf(path.slice(1)), genderOf(last));
+  if (first.relation === "spouse" && afterFirst)
+    return called(`${wordOf(first)}’s ${afterFirst}${note}`);
+  return { label: `Relative (${path.length} steps away)`, path, distant: true };
+}
+
+/** "paternal " or "maternal ", unless the grandparent is on both sides or the parent's gender is not known. */
+function grandparentSide(
+  personId: string,
+  grandparentId: string,
+  relationships: GenealogyLink[],
+  genders: Map<string, string>,
+) {
+  const { parentsOf, childrenOf } = readKinLinks(relationships);
+  const children = childrenOf.get(grandparentId);
+  const between = [...(parentsOf.get(personId)?.keys() ?? [])].filter((id) => children?.has(id));
+  const sides = new Set(between.map((id) => genders.get(id)));
+  if (sides.size !== 1) return "";
+  return sides.has("male") ? "paternal " : sides.has("female") ? "maternal " : "";
+}
+
+/**
+ * Someone's parents, grandparents and so on, with how many generations up each one is. Adoptive
+ * parents are family like any other; step, foster and guardian links are not a line of descent.
+ */
+export function ancestorGenerations(personId: string, relationships: GenealogyLink[]) {
+  const { parentsOf } = readKinLinks(relationships);
+  const generations = new Map<string, number>();
+  let children = [personId];
+  for (let generation = 1; children.length; generation++) {
+    const parents = new Set<string>();
+    for (const child of children)
+      for (const [parent, kind] of parentsOf.get(child) ?? [])
+        if (!kind && parent !== personId && !generations.has(parent)) parents.add(parent);
+    for (const parent of parents) generations.set(parent, generation);
+    children = [...parents];
+  }
+  return generations;
+}
+
+/** Everyone someone descends from, without the person themselves. */
+export const getAncestorIds = (personId: string, relationships: GenealogyLink[]) =>
+  new Set(ancestorGenerations(personId, relationships).keys());
+
+/** Everyone any chain of family links reaches from someone, by blood or marriage, and themselves. */
+export function getRelatedComponentIds(personId: string, relationships: GenealogyLink[]) {
+  const { parentsOf, childrenOf, partnersOf } = readKinLinks(relationships);
+  const related = new Set([personId]);
+  // A set visits what is added while it is being read.
+  for (const id of related)
+    for (const lists of [parentsOf, childrenOf, partnersOf])
+      for (const [other] of lists.get(id) ?? []) related.add(other);
+  return related;
+}
+
+export type Kinship = {
+  label: string;
+  /** Everyone between the signed-in person and this one, who comes last. */
+  path: KinshipStep[];
+  fromId: string;
+  /** The label alone says little, so the path is shown straight away. */
+  distant: boolean;
+};
+
+/** How someone is related to the signed-in person; nothing for themselves or before they are linked. */
+export function findKinship(
+  myPersonId: string | null,
+  personId: string,
+  people: Person[],
+  relationships: FamilyLink[],
+): Kinship | undefined {
+  if (!myPersonId || myPersonId === personId || !people.some((person) => person.id === myPersonId))
+    return undefined;
+  const found = describeKinship(myPersonId, personId, people, relationships);
+  if (found) return { ...found, fromId: myPersonId };
+  const label = getRelatedComponentIds(myPersonId, relationships).has(personId)
+    ? "A very distant relative"
+    : "Not connected to you on the tree yet";
+  return { label, path: [], fromId: myPersonId, distant: false };
+}
+
+/** The part of a family that holds only the people given, for a tree that leaves the others out. */
+export function familyOf<P extends { id: string }, L extends ParentLink, U extends TreeUnion>(
+  ids: ReadonlySet<string>,
+  family: { people: P[]; parentLinks: L[]; unions: U[] },
+) {
+  return {
+    people: family.people.filter((person) => ids.has(person.id)),
+    parentLinks: family.parentLinks.filter(
+      (link) => ids.has(link.parent_person_id) && ids.has(link.child_person_id),
+    ),
+    // Someone's partnership with a person who is left out would look like an unnamed partner.
+    unions: family.unions.filter((union) =>
+      union.union_partners.every((partner) => ids.has(partner.person_id)),
+    ),
   };
 }
 
