@@ -1,5 +1,7 @@
 # Setlogo roadmap
 
+- [x] Link each collaborator to their own person on the tree: This is me, pre-linked invitations, Owner assignment, You badge and Centre on me; verified as Owner and invited Viewer at 320, 375, 643 and 1280px.
+
 - [x] Keep married as well as birth surnames out of first and middle names in saved records, the person form, merging and GEDCOM import; verified on Jane's record through save and reload.
 
 - [x] Separate given, birth and married names; cleaned 144 matching suffixes, verified new/edit saves and reload, tree/merge search, timeline, imported-record editing and 320/375px forms; 473 tests pass.

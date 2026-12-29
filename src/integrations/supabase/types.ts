@@ -400,6 +400,7 @@ export type Database = {
           family_id: string
           id: string
           invited_email: string | null
+          person_id: string | null
           role: string
           token: string
         }
@@ -413,6 +414,7 @@ export type Database = {
           family_id: string
           id?: string
           invited_email?: string | null
+          person_id?: string | null
           role?: string
           token?: string
         }
@@ -425,6 +427,7 @@ export type Database = {
           family_id?: string
           id?: string
           invited_email?: string | null
+          person_id?: string | null
           role?: string
           token?: string
         }
@@ -450,6 +453,13 @@ export type Database = {
             referencedRelation: "families"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "family_invites_person_fkey"
+            columns: ["family_id", "person_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["family_id", "id"]
+          },
         ]
       }
       family_roles: {
@@ -457,6 +467,7 @@ export type Database = {
           created_at: string
           family_id: string
           id: string
+          person_id: string | null
           role: string
           user_id: string
         }
@@ -465,6 +476,7 @@ export type Database = {
           created_at?: string
           family_id: string
           id?: string
+          person_id?: string | null
           role: string
           user_id: string
         }
@@ -472,6 +484,7 @@ export type Database = {
           created_at?: string
           family_id?: string
           id?: string
+          person_id?: string | null
           role?: string
           user_id?: string
         }
@@ -482,6 +495,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "families"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "family_roles_person_fkey"
+            columns: ["family_id", "person_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["family_id", "id"]
           },
           {
             foreignKeyName: "family_roles_user_id_fkey"
@@ -2152,6 +2172,10 @@ export type Database = {
           p_family_id: string
           p_person_id: string
         }
+        Returns: undefined
+      }
+      set_my_family_person: {
+        Args: { p_family_id: string; p_person_id: string }
         Returns: undefined
       }
       set_person_affiliations: {

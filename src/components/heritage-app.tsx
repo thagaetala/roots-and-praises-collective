@@ -344,6 +344,7 @@ export function HeritageApp({
           person={openPerson}
           data={data}
           permissions={permissions}
+          userId={userId}
           onPersonChange={onPersonChange}
           onOpen={setDialog}
         />

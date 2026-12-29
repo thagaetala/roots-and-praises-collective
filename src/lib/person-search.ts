@@ -77,7 +77,10 @@ function matchesSearch(person: Person, words: string[]) {
   return words.every((word) => text.includes(word));
 }
 
-/** The relatives a filter and a search leave to choose from, never the person they are for. */
+/**
+ * The relatives a filter and a search leave to choose from, never the person they are for. The
+ * filters compare with `primary`, so without one everybody the search finds is offered.
+ */
 export function filterPeople({
   people,
   primary,
@@ -88,7 +91,7 @@ export function filterPeople({
   dismissedPairs = [],
 }: {
   people: Person[];
-  primary: Person;
+  primary?: Person | undefined;
   filter: PersonFilter;
   search?: string;
   parentLinks?: ParentLink[];
@@ -97,13 +100,13 @@ export function filterPeople({
 }): Person[] {
   const words = foldText(search).split(/\s+/).filter(Boolean);
   const byName = people
-    .filter((person) => person.id !== primary.id && matchesSearch(person, words))
+    .filter((person) => person.id !== primary?.id && matchesSearch(person, words))
     .sort(
       (one, other) =>
         one.full_name.localeCompare(other.full_name) ||
         (one.birth_year ?? 9999) - (other.birth_year ?? 9999),
     );
-  if (filter === "all") return byName;
+  if (filter === "all" || !primary) return byName;
   if (filter === "surname") return byName.filter((person) => sharesSurname(primary, person));
   // Someone's own parent, child or partner is never the same person, whatever they are called.
   const close = getRelatives(primary.id, people, parentLinks, unions);
@@ -142,4 +145,20 @@ export function familyHint(
     partners.length ? `Partner of ${names(partners)}` : "",
   ].filter(Boolean);
   return known.length ? known.join(" · ") : children.length ? `Parent of ${names(children)}` : "";
+}
+
+/**
+ * People an account can still be linked to: living, and nobody else's account. `exceptMemberId`
+ * keeps that collaborator's own person among them.
+ */
+export function unclaimedPeople(
+  people: Person[],
+  members: { id: string; person_id: string | null }[],
+  exceptMemberId?: string,
+) {
+  const own = members.find((member) => member.id === exceptMemberId)?.person_id;
+  const claimed = new Set(members.map((member) => member.person_id));
+  return people.filter(
+    (person) => person.id === own || (person.is_living && !claimed.has(person.id)),
+  );
 }

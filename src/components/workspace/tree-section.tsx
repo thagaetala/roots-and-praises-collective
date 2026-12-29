@@ -5,6 +5,7 @@ import {
   Download,
   GitBranch,
   LoaderCircle,
+  LocateFixed,
   Plus,
   Search,
   UserRound,
@@ -92,7 +93,8 @@ export function TreeSection({
   const found = findByName(people, search);
   const openPerson = people.find((person) => person.id === personId);
   const chosenFocus = people.find((person) => person.id === focusId);
-  const focused = chosenFocus ?? bestConnected(people, graph);
+  const me = people.find((person) => person.id === data.myPersonId);
+  const focused = chosenFocus ?? me ?? bestConnected(people, graph);
   const editPerson = (person: Person) => onOpen({ mode: "person", person });
   return (
     <section>
@@ -250,6 +252,17 @@ export function TreeSection({
           )}
         </ul>
       )}
+      {me && view === "focus" && focused?.id !== me.id && (
+        <div className="mx-auto mb-4 max-w-xl">
+          <Button
+            variant="outline"
+            className="h-12 w-full rounded-xl bg-card text-base"
+            onClick={() => onTreeChange({ focus: me.id })}
+          >
+            <LocateFixed /> Centre on me
+          </Button>
+        </div>
+      )}
       {focused && view === "focus" ? (
         <FamilyFocusView
           person={focused}
@@ -259,6 +272,7 @@ export function TreeSection({
           photoPaths={data.personPhotos}
           generation={`Generation ${(levels.get(focused.id) ?? 0) + 1} of ${generations}`}
           editable={permissions.canEdit}
+          myPersonId={me?.id}
           onFocus={(id) => onTreeChange({ focus: id })}
           onOpenPerson={(person) => onOpenPerson(person.id)}
           onEditPerson={editPerson}
@@ -276,7 +290,8 @@ export function TreeSection({
               photoPaths={data.personPhotos}
               {...(openPerson ? { selectedPersonId: openPerson.id } : {})}
               foundIds={found.map((person) => person.id)}
-              openOnId={chosenFocus?.id}
+              openOnId={(chosenFocus ?? me)?.id}
+              myPersonId={me?.id}
               editable={permissions.canEdit}
               onOpenPerson={(person) => onOpenPerson(person.id)}
               onEditPerson={editPerson}

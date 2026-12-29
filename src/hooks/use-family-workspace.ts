@@ -298,6 +298,8 @@ export function useAccount(userId: string) {
 export type FamilyWorkspace = {
   family: Family;
   role: FamilyRole;
+  /** Who the signed-in person is on the tree, once they or an Owner have said so. */
+  myPersonId: string | null;
   people: Person[];
   /** Where each person's photo is stored, by person. */
   personPhotos: Record<string, string>;
@@ -366,10 +368,12 @@ export function useFamilyWorkspace(family: Family | undefined, userId: string) {
     invites.data &&
     duplicateDismissals.data
   ) {
-    const ownRole = collaborators.data.find((member) => member.user_id === userId)?.role;
+    const own = collaborators.data.find((member) => member.user_id === userId);
+    const ownRole = own?.role;
     data = {
       family,
       role: ownRole === "owner" || ownRole === "editor" ? ownRole : "viewer",
+      myPersonId: own?.person_id ?? null,
       people: people.data,
       personPhotos: Object.fromEntries(
         people.data.flatMap((person) =>

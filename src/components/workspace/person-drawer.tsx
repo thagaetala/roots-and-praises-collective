@@ -22,16 +22,18 @@ export function PersonDrawer({
   person,
   data,
   permissions,
+  userId,
   onPersonChange,
   onOpen,
 }: {
   person: Person;
   data: FamilyWorkspace;
   permissions: FamilyPermissions;
+  userId: string;
   onPersonChange: (personId: string, section?: string) => void;
   onOpen: (dialog: DialogRequest) => void;
 }) {
-  const { refresh } = useFamilyUpdates(data.family.id);
+  const { refresh, update } = useFamilyUpdates(data.family.id);
   return (
     <PersonProfile
       person={person}
@@ -49,7 +51,7 @@ export function PersonDrawer({
       }}
       onPersonDeleted={() => {
         onPersonChange("");
-        refresh(...personResources);
+        refresh(...personResources, "collaborators", "invites");
         toast.success("Person deleted. Family memories have been kept.");
       }}
       onOpenPerson={(id) => onPersonChange(id)}
@@ -61,6 +63,17 @@ export function PersonDrawer({
       }}
       onEdit={() => onOpen({ mode: "person", person })}
       onAddConnection={() => onOpen({ mode: "relationship", from: person.id })}
+      account={{
+        roles: data.roles,
+        userId,
+        onChanged: (personId) =>
+          update("collaborators", (members) =>
+            members.map((member) =>
+              member.user_id === userId ? { ...member, person_id: personId } : member,
+            ),
+          ),
+        onStale: () => refresh("collaborators"),
+      }}
       onPhotoSaved={(file, bytesSent) => {
         refresh("people");
         toast.success(

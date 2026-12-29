@@ -1,6 +1,7 @@
 import { getPersonDisplayName } from "@/lib/heritage-data";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, ChevronRight, MapPin, PencilLine, Plus, UserRound } from "lucide-react";
+import { YouBadge } from "@/components/my-place";
 import { PersonPortrait } from "@/components/person-portrait";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -33,6 +34,7 @@ export function FamilyFocusView({
   photoPaths,
   generation,
   editable,
+  myPersonId,
   onFocus,
   onOpenPerson,
   onEditPerson,
@@ -46,6 +48,8 @@ export function FamilyFocusView({
   /** Which generation this person belongs to, such as "Generation 2 of 4". */
   generation: string;
   editable: boolean;
+  /** The signed-in person's own place on the tree. */
+  myPersonId?: string | undefined;
   onFocus: (personId: string) => void;
   onOpenPerson: (person: Person) => void;
   onEditPerson: (person: Person) => void;
@@ -100,6 +104,7 @@ export function FamilyFocusView({
       person={relative}
       relation={relation}
       photoPath={photoPaths[relative.id] ?? null}
+      isMe={relative.id === myPersonId}
       onSelect={() => move(relative.id)}
     />
   );
@@ -166,6 +171,7 @@ export function FamilyFocusView({
               >
                 {getPersonDisplayName(person)}
               </h2>
+              {person.id === myPersonId && <YouBadge className="mt-1.5 text-sm" />}
               {person.clans.length > 0 && <p className="mt-1 text-base">{clanNamesOf(person)}</p>}
             </div>
           </div>
@@ -289,11 +295,13 @@ function RelativeCard({
   person,
   relation,
   photoPath,
+  isMe,
   onSelect,
 }: {
   person: Person;
   relation: string;
   photoPath: string | null;
+  isMe: boolean;
   onSelect: () => void;
 }) {
   const lifeDates = describeLifeDates(person);
@@ -310,7 +318,9 @@ function RelativeCard({
           className="size-14 text-base"
         />
         <span className="min-w-0">
-          <span className="block text-sm">{relation}</span>
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            {relation} {isMe && <YouBadge />}
+          </span>
           <span className="block text-lg font-semibold leading-tight">
             {getPersonDisplayName(person)}
           </span>

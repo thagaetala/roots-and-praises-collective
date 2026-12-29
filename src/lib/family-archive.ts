@@ -59,7 +59,7 @@ export const archiveResources: { table: Table; columns: string; order: string[] 
   {
     table: "family_invites",
     columns:
-      "id,family_id,invited_email,role,created_by,expires_at,accepted_at,accepted_by,created_at",
+      "id,family_id,invited_email,role,person_id,created_by,expires_at,accepted_at,accepted_by,created_at",
     order: ["id"],
   },
   { table: "audit_logs", columns: "*", order: ["id"] },

@@ -44,17 +44,22 @@ function PersonSummary({ person, hint }: { person: Person; hint: string }) {
   );
 }
 
-/** Finds one relative who may be the same person as `primary`, by typing or by a quick filter. */
+/**
+ * Finds one relative by typing. With `primary`, it looks for the same person entered twice and
+ * offers quick filters; without, it offers `choices`, or else everybody on the tree.
+ */
 export function PersonSearchPicker({
   label,
   data,
   primary,
+  choices,
   chosen,
   onChange,
 }: {
   label: string;
   data: Pick<FamilyWorkspace, "people" | "parentLinks" | "unions" | "duplicateDismissals">;
-  primary: Person;
+  primary?: Person;
+  choices?: Person[];
   chosen: Person | undefined;
   /** An empty id when the choice is given up to pick someone else. */
   onChange: (personId: string) => void;
@@ -71,7 +76,7 @@ export function PersonSearchPicker({
       chosen
         ? []
         : filterPeople({
-            people,
+            people: choices ?? people,
             primary,
             filter,
             search,
@@ -79,7 +84,7 @@ export function PersonSearchPicker({
             unions,
             dismissedPairs: duplicateDismissals,
           }),
-    [chosen, people, primary, filter, search, parentLinks, unions, duplicateDismissals],
+    [chosen, choices, people, primary, filter, search, parentLinks, unions, duplicateDismissals],
   );
   const rows = useMemo(
     () =>
@@ -118,7 +123,7 @@ export function PersonSearchPicker({
           <Button
             type="button"
             variant="outline"
-            aria-label={`Change ${label.toLowerCase()}`}
+            aria-label={primary ? `Change ${label.toLowerCase()}` : "Change chosen person"}
             className="min-h-12 shrink-0 rounded-xl px-3"
             onClick={() => choose("")}
           >
@@ -137,6 +142,10 @@ export function PersonSearchPicker({
               aria-label="Search relatives by name, clan, village or year"
               value={search}
               onChange={(event) => narrow({ search: event.target.value })}
+              onKeyDown={(event) => {
+                // Enter would save the form this is part of.
+                if (event.key === "Enter") event.preventDefault();
+              }}
               placeholder="Search by name, clan, village, or year…"
               className="h-12 rounded-xl bg-card pl-10 pr-12 text-ellipsis"
             />
@@ -154,24 +163,26 @@ export function PersonSearchPicker({
               </button>
             )}
           </div>
-          <div role="group" aria-label="Quick filters" className="flex flex-wrap gap-2">
-            {filters.map(({ id, label: name }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={filter === id}
-                onClick={() => narrow({ filter: id })}
-                className={cn(
-                  "min-h-11 cursor-pointer rounded-full border px-3.5 text-sm font-medium outline-hidden transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                  filter === id
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card hover:bg-secondary/60",
-                )}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
+          {primary && (
+            <div role="group" aria-label="Quick filters" className="flex flex-wrap gap-2">
+              {filters.map(({ id, label: name }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={filter === id}
+                  onClick={() => narrow({ filter: id })}
+                  className={cn(
+                    "min-h-11 cursor-pointer rounded-full border px-3.5 text-sm font-medium outline-hidden transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                    filter === id
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card hover:bg-secondary/60",
+                  )}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
           <p role="status" className="text-xs text-muted-foreground">
             {found.length > rows.length
               ? `Showing ${rows.length} of ${found.length} relatives`
@@ -183,8 +194,12 @@ export function PersonSearchPicker({
           >
             {found.length === 0 ? (
               <div className="space-y-3 p-4 text-sm leading-6 text-muted-foreground">
-                <p>No matching relatives found — try clearing the filter</p>
-                {filter !== "all" && (
+                <p>
+                  {primary
+                    ? "No matching relatives found — try clearing the filter"
+                    : "No matching relatives found."}
+                </p>
+                {primary && filter !== "all" && (
                   <Button
                     type="button"
                     variant="outline"

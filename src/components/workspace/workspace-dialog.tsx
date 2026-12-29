@@ -5,6 +5,7 @@ import { TreeImportDialog } from "@/components/tree-import-dialog";
 import { findReplacementBlockers } from "@/lib/tree-import";
 import { permissionsFor } from "@/lib/heritage-permissions";
 import { WhoIsWho } from "@/components/who-is-who";
+import { CollaboratorPersonForm } from "@/components/my-place";
 import { AddRelative } from "@/components/workspace/add-relative";
 import { OralHistoryForm, type OralHistory } from "@/components/oral-history-form";
 import { PraiseForm, type Praise } from "@/components/praise-form";
@@ -43,6 +44,8 @@ export type DialogRequest =
   | { mode: "relative"; from: Person; unionId?: string }
   | { mode: "relationship"; link?: FamilyLink; from?: string }
   | { mode: "clan"; clan?: Clan }
+  /** Who a collaborator is on the tree. */
+  | { mode: "collaborator-person"; memberId: string }
   | { mode: "upload"; files: File[] }
   | { mode: "praise"; praise?: Praise }
   | { mode: "history"; history: OralHistory }
@@ -78,7 +81,11 @@ export function WorkspaceDialog({
   onProfileSaved: () => void;
 }) {
   const familyId = data.family.id;
-  const { refresh } = useFamilyUpdates(familyId);
+  const { refresh, update } = useFamilyUpdates(familyId);
+  const linkedMember =
+    request?.mode === "collaborator-person"
+      ? data.roles.find((member) => member.id === request.memberId)
+      : undefined;
   // Each form names what it changed, so nothing else is loaded again.
   const saved =
     (message: string, ...changed: FamilyResource[]) =>
@@ -146,6 +153,8 @@ export function WorkspaceDialog({
                 "events",
                 "poetry",
                 "duplicateDismissals",
+                "collaborators",
+                "invites",
               )}
             />
           )}
@@ -157,7 +166,7 @@ export function WorkspaceDialog({
               parentLinks={data.parentLinks}
               canReplace={permissionsFor(data.role).canDelete}
               replacementBlockers={findReplacementBlockers(data)}
-              onSaved={() => refresh("people", "parentLinks", "unions")}
+              onSaved={() => refresh("people", "parentLinks", "unions", "collaborators", "invites")}
               onClose={onClose}
             />
           )}
@@ -243,7 +252,29 @@ export function WorkspaceDialog({
             />
           )}
           {request?.mode === "invite" && (
-            <InviteForm familyId={familyId} userId={userId} onCreated={shareInvite} />
+            <InviteForm data={data} userId={userId} onCreated={shareInvite} />
+          )}
+          {linkedMember && permissionsFor(data.role).canManageCollaborators && (
+            <CollaboratorPersonForm
+              key={linkedMember.id}
+              data={data}
+              member={linkedMember}
+              userId={userId}
+              onSaved={(personId) => {
+                onClose();
+                update("collaborators", (members) =>
+                  members.map((member) =>
+                    member.id === linkedMember.id ? { ...member, person_id: personId } : member,
+                  ),
+                );
+                toast.success(
+                  personId
+                    ? "Saved. The tree now opens on their card for them."
+                    : "The link to the tree is removed.",
+                );
+              }}
+              onStale={() => refresh("collaborators")}
+            />
           )}
           {request?.mode === "story" && (
             <StoryForm
@@ -335,6 +366,8 @@ function dialogTitle(mode: DialogRequest["mode"] | undefined) {
       return "A new family album";
     case "invite":
       return "Welcome a relative";
+    case "collaborator-person":
+      return "Who are they on the tree?";
     case "story":
       return "Create a family story";
     case "edit-story":
@@ -378,6 +411,8 @@ function dialogDescription(mode: DialogRequest["mode"] | undefined) {
       return "Create a place to gather related family photographs.";
     case "invite":
       return "Choose an Editor or Viewer. Only this family’s Owner can invite relatives.";
+    case "collaborator-person":
+      return "Their own card gets a “You” badge, and the family tree opens on it when they sign in.";
     case "story":
       return "Your family chooses what details to share before each story.";
     case "edit-story":

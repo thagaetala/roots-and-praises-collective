@@ -46,6 +46,7 @@ describe("managing a collaborator", () => {
           family_id: "family",
           user_id: "relative",
           role: "editor",
+          person_id: null,
           created_at: "2026-12-24T00:00:00Z",
         }}
         name="Lerato"
@@ -94,6 +95,7 @@ describe("revoking an invitation", () => {
           token: "token",
           invited_email: "lerato@example.com",
           role: "viewer",
+          person_id: null,
           created_by: "owner",
           expires_at: "2027-01-07T00:00:00Z",
           accepted_at: null,

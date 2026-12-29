@@ -1,6 +1,6 @@
 import { getPersonDisplayName } from "@/lib/heritage-data";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import {
   CalendarDays,
   Camera,
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import type { MemoryData } from "@/components/memory-media";
 import { PersonMemories } from "@/components/person-memories";
+import { MyPlace, YouBadge } from "@/components/my-place";
 import { PersonPortrait } from "@/components/person-portrait";
 import { RecordRemoval } from "@/components/record-removal";
 import {
@@ -86,6 +87,7 @@ export function PersonProfile({
   onAddConnection,
   onPhotoSaved,
   onMerge,
+  account,
 }: {
   person: Person;
   data: MemoryData;
@@ -103,6 +105,8 @@ export function PersonProfile({
   onAddConnection: () => void;
   onPhotoSaved: (file: File, bytesSent: number) => void;
   onMerge?: () => void;
+  /** Who has access, so someone can say which person on the tree they are. */
+  account?: Omit<ComponentProps<typeof MyPlace>, "person">;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -216,6 +220,9 @@ export function PersonProfile({
               >
                 {getPersonDisplayName(person)}
               </SheetTitle>
+              {account?.roles.some(
+                (member) => member.user_id === account.userId && member.person_id === person.id,
+              ) && <YouBadge className="mt-1.5" />}
               {person.married_surname?.trim() &&
                 person.married_surname.trim().toLowerCase() !==
                   (person.surname ?? "").trim().toLowerCase() && (
@@ -264,6 +271,7 @@ export function PersonProfile({
               </Button>
             </div>
           )}
+          {account && <MyPlace key={person.id} person={person} {...account} />}
         </div>
 
         <div className="space-y-7 px-5 py-6 sm:px-7">

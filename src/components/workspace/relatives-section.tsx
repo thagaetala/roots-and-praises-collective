@@ -1,6 +1,7 @@
 import {
   Copy,
   Crown,
+  GitBranch,
   LockKeyhole,
   MailPlus,
   PencilLine,
@@ -20,7 +21,7 @@ import {
   useFamilyUpdates,
   type FamilyWorkspace,
 } from "@/hooks/use-family-workspace";
-import { formatDate } from "@/lib/heritage-data";
+import { formatDate, getPersonDisplayName } from "@/lib/heritage-data";
 import type { FamilyPermissions } from "@/lib/heritage-permissions";
 
 export function RelativesSection({
@@ -38,6 +39,10 @@ export function RelativesSection({
 }) {
   // A collaborator change shows at once and is then confirmed against the saved records.
   const { refresh, update } = useFamilyUpdates(data.family.id);
+  const nameOnTree = (personId: string | null) => {
+    const person = personId && data.people.find((item) => item.id === personId);
+    return person ? getPersonDisplayName(person) : "";
+  };
   const roleOptions = [
     {
       key: "owner",
@@ -107,6 +112,7 @@ export function RelativesSection({
             {data.roles.map((member) => {
               const memberProfile = data.memberProfiles.find((item) => item.id === member.user_id);
               const memberName = memberProfile?.display_name || "Family relative";
+              const treeName = nameOnTree(member.person_id);
               return (
                 <div key={member.id} className="py-4">
                   <div className="flex items-center gap-3">
@@ -132,6 +138,9 @@ export function RelativesSection({
                         )}
                       </p>
                       <p className="text-xs capitalize text-muted-foreground">{member.role}</p>
+                      <p className="mt-0.5 wrap-anywhere text-xs text-muted-foreground">
+                        {treeName ? `On the tree: ${treeName}` : "Not linked to the tree yet"}
+                      </p>
                     </div>
                     {member.role === "owner" ? (
                       <Crown className="size-4 shrink-0 text-accent-foreground" />
@@ -141,6 +150,18 @@ export function RelativesSection({
                       <ShieldCheck className="size-4 shrink-0 text-muted-foreground" />
                     )}
                   </div>
+                  {permissions.canManageCollaborators && (
+                    <div className="mt-3 sm:pl-[52px]">
+                      <Button
+                        variant="outline"
+                        className="h-11 rounded-xl shadow-none"
+                        aria-label={`${treeName ? "Change" : "Choose"} who ${memberName} is on the tree`}
+                        onClick={() => onOpen({ mode: "collaborator-person", memberId: member.id })}
+                      >
+                        <GitBranch /> {treeName ? "Change tree person" : "Link to the tree"}
+                      </Button>
+                    </div>
+                  )}
                   {permissions.canManageCollaborators &&
                     member.user_id !== userId &&
                     member.role !== "owner" && (
@@ -196,6 +217,7 @@ export function RelativesSection({
                   <InviteCard
                     key={invite.id}
                     invite={invite}
+                    nameOnTree={nameOnTree(invite.person_id)}
                     senderIsOwner={data.roles.some(
                       (member) => member.user_id === invite.created_by && member.role === "owner",
                     )}
@@ -304,12 +326,15 @@ function ChangeHistory({ data }: { data: FamilyWorkspace }) {
 
 function InviteCard({
   invite,
+  nameOnTree,
   senderIsOwner,
   canManage,
   onRevoked,
   onStale,
 }: {
   invite: FamilyWorkspace["invites"][number];
+  /** Who the relative will be on the tree, when the Owner has said so. */
+  nameOnTree: string;
   /** An invitation stops working once the person who made it is no longer an Owner. */
   senderIsOwner: boolean;
   canManage: boolean;
@@ -349,6 +374,11 @@ function InviteCard({
       <p className="mt-1 text-xs text-muted-foreground">
         {status} · expires {formatDate(invite.expires_at.slice(0, 10))}
       </p>
+      {nameOnTree && (
+        <p className="mt-1 wrap-anywhere text-xs text-muted-foreground">
+          On the tree: {nameOnTree}
+        </p>
+      )}
       {!invite.accepted_at && !expired && (
         <div className="mt-3 flex flex-wrap gap-2">
           {senderIsOwner && (

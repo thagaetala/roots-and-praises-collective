@@ -2231,3 +2231,187 @@ describe("separate person name persistence", () => {
     ).toEqual([{ full_name: "Jane Meja Updated", surname: "Mabulana", married_surname: "Dube" }]);
   });
 });
+
+describe("whose account each person on the tree is", () => {
+  const taken = "This person is already linked to another collaborator's account.";
+  async function family(...names: string[]) {
+    await signInAs(owner);
+    const created = await db.query<{ id: string }>(
+      "SELECT create_family_space(p_surname=>'Link Test',p_self_name=>'Creator',p_country_code=>'ZA') AS id",
+    );
+    const id = created.rows[0]?.id ?? "";
+    await db.query(
+      "INSERT INTO family_roles(family_id,user_id,role) VALUES($1,$2,'editor'),($1,$3,'viewer')",
+      [id, editor, viewer],
+    );
+    return { id, people: await addPeople(id, ...names) };
+  }
+  const claim = (familyId: string, personId: string | null | undefined) =>
+    db.query("SELECT set_my_family_person($1,$2)", [familyId, personId]);
+  const personOf = async (familyId: string, userId: string) => {
+    await db.exec("RESET ROLE");
+    const { rows } = await db.query<{ full_name: string | null }>(
+      `SELECT p.full_name FROM family_roles r LEFT JOIN persons p ON p.id = r.person_id
+        WHERE r.family_id = $1 AND r.user_id = $2`,
+      [familyId, userId],
+    );
+    return rows[0] ? rows[0].full_name : "no access";
+  };
+  const invite = async (familyId: string, personId: string | undefined) => {
+    await signInAs(owner);
+    const { rows } = await db.query<{ token: string }>(
+      "INSERT INTO family_invites(family_id,created_by,role,person_id) VALUES($1,$2,'viewer',$3) RETURNING token",
+      [familyId, owner, personId],
+    );
+    return rows[0]?.token;
+  };
+
+  it("links a new family's creator to their own person", async () => {
+    const { id } = await family();
+    expect(await personOf(id, owner)).toBe("Creator");
+    // The way the previously published app creates a family.
+    await signInAs(owner);
+    const { rows } = await db.query<{ id: string }>(
+      "SELECT create_family_space('Older App','','','Earlier creator',NULL::date,'') AS id",
+    );
+    expect(await personOf(rows[0]?.id ?? "", owner)).toBe("Earlier creator");
+  });
+
+  it("lets every role claim, switch and unlink only themselves", async () => {
+    const { id, people } = await family("Sipho", "Thandi");
+    for (const user of [editor, viewer]) {
+      await signInAs(user);
+      await claim(id, people[0]);
+      expect(await personOf(id, user)).toBe("Sipho");
+      await signInAs(user);
+      await claim(id, people[1]);
+      expect(await personOf(id, user)).toBe("Thandi");
+      await signInAs(user);
+      await claim(id, null);
+      expect(await personOf(id, user)).toBeNull();
+    }
+    expect(await personOf(id, owner)).toBe("Creator");
+  });
+
+  it("never gives one person to two accounts", async () => {
+    const { id, people } = await family("Sipho");
+    await signInAs(editor);
+    await claim(id, people[0]);
+    await signInAs(viewer);
+    await expect(claim(id, people[0])).rejects.toThrow(taken);
+    await signInAs(owner);
+    await expect(
+      db.query("UPDATE family_roles SET person_id=$1 WHERE family_id=$2 AND user_id=$3", [
+        people[0],
+        id,
+        viewer,
+      ]),
+    ).rejects.toThrow(/duplicate key/);
+    expect(await personOf(id, viewer)).toBeNull();
+  });
+
+  it("refuses outsiders, signed-out callers and people of another family", async () => {
+    const { id, people } = await family("Sipho");
+    const other = await family("Elsewhere");
+    await signInAs(outsider);
+    await expect(claim(id, people[0])).rejects.toThrow(/Only people in this family/);
+    await signInAs(viewer);
+    await expect(claim(id, other.people[0])).rejects.toThrow(/not on this family's tree/);
+    await signInAs(owner);
+    await expect(invite(id, other.people[0])).rejects.toThrow(/foreign key/);
+    await db.exec("RESET ROLE; SET ROLE anon");
+    await expect(claim(id, people[0])).rejects.toThrow(/permission denied/);
+    await db.exec("RESET ROLE");
+  });
+
+  it("lets only Owners say who another collaborator is", async () => {
+    const { id, people } = await family("Sipho");
+    const assign = () =>
+      db.query("UPDATE family_roles SET person_id=$1 WHERE family_id=$2 AND user_id=$3", [
+        people[0],
+        id,
+        viewer,
+      ]);
+    await signInAs(editor);
+    await assign();
+    expect(await personOf(id, viewer)).toBeNull();
+    await signInAs(owner);
+    await assign();
+    expect(await personOf(id, viewer)).toBe("Sipho");
+  });
+
+  it("links an invited relative on joining, and still lets them in when the person was claimed", async () => {
+    const { id, people } = await family("Sipho", "Thandi");
+    const free = await invite(id, people[0]);
+    const claimed = await invite(id, people[1]);
+    await signInAs(editor);
+    await claim(id, people[1]);
+    await signInAs(outsider);
+    await db.query("SELECT * FROM accept_family_invite($1)", [claimed]);
+    expect(await personOf(id, outsider)).toBeNull();
+    // Someone who already has access gets the link too, and keeps their role.
+    await signInAs(outsider);
+    await db.query("SELECT * FROM accept_family_invite($1)", [free]);
+    expect(await personOf(id, outsider)).toBe("Sipho");
+    // A person they chose themselves is never replaced by an invitation.
+    const another = await invite(id, (await addPeople(id, "Lerato"))[0]);
+    await signInAs(outsider);
+    await db.query("SELECT * FROM accept_family_invite($1)", [another]);
+    expect(await personOf(id, outsider)).toBe("Sipho");
+  });
+
+  it("moves links to the kept person when duplicates are merged, unless that person is taken", async () => {
+    const { id, people } = await family("Kept", "Duplicate", "Second duplicate");
+    const merge = (removed: string | undefined) =>
+      db.query("SELECT merge_duplicate_person($1,$2,$3,'{}'::jsonb)", [id, people[0], removed]);
+    const token = await invite(id, people[1]);
+    await signInAs(viewer);
+    await claim(id, people[1]);
+    await signInAs(editor);
+    await claim(id, people[2]);
+    await signInAs(owner);
+    await merge(people[1]);
+    expect(await personOf(id, viewer)).toBe("Kept");
+    expect(
+      (await db.query("SELECT person_id FROM family_invites WHERE token=$1", [token])).rows,
+    ).toEqual([{ person_id: people[0] }]);
+    await signInAs(owner);
+    await merge(people[2]);
+    expect(await personOf(id, viewer)).toBe("Kept");
+    expect(await personOf(id, editor)).toBeNull();
+  });
+
+  it("only clears the link when a person is deleted, and still deletes a whole family", async () => {
+    const { id, people } = await family("Sipho");
+    const token = await invite(id, people[0]);
+    await signInAs(viewer);
+    await claim(id, people[0]);
+    await signInAs(owner);
+    await db.query("DELETE FROM persons WHERE id=$1", [people[0]]);
+    expect(await personOf(id, viewer)).toBeNull();
+    expect(
+      (await db.query("SELECT person_id FROM family_invites WHERE token=$1", [token])).rows,
+    ).toEqual([{ person_id: null }]);
+    await db.query("SELECT finish_family_deletion($1,$2,'Link Test')", [id, owner]);
+    expect(await personOf(id, owner)).toBe("no access");
+  });
+
+  it("logs a changed place on the tree apart from a changed role, without names", async () => {
+    const { id, people } = await family("Sipho");
+    await signInAs(viewer);
+    await claim(id, people[0]);
+    await signInAs(owner);
+    await db.query("UPDATE family_roles SET role='editor' WHERE family_id=$1 AND user_id=$2", [
+      id,
+      viewer,
+    ]);
+    const { rows } = await db.query<{ summary: string }>(
+      "SELECT summary FROM audit_logs WHERE family_id=$1 AND table_name='family_roles' AND action='update' ORDER BY created_at",
+      [id],
+    );
+    expect(rows.map((row) => row.summary)).toEqual([
+      "Changed collaborator's place on the tree",
+      "Changed collaborator role",
+    ]);
+  });
+});

@@ -16,8 +16,9 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { memo, useEffect, useMemo, useState } from "react";
-import { Maximize2, Minus, Plus } from "lucide-react";
+import { LocateFixed, Maximize2, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { YouBadge } from "@/components/my-place";
 import { PersonPortrait } from "@/components/person-portrait";
 import {
   describeUnion,
@@ -49,6 +50,8 @@ type MemberNode = Node<
     person: Person;
     photoPath: string | null;
     selected: boolean;
+    /** Whether this is the signed-in person's own card. */
+    isMe: boolean;
     /** Whether a search found this person. */
     found: boolean;
     /** Fades someone who is neither found nor close family of anyone found. */
@@ -96,22 +99,27 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<MemberNode>) {
   return (
     <article
       className={cn(
-        "pointer-events-auto flex rounded-2xl border bg-card shadow-lg shadow-primary/5 transition",
+        "pointer-events-auto relative flex rounded-2xl border bg-card shadow-lg shadow-primary/5 transition",
         data.found
           ? "border-primary bg-accent ring-4 ring-primary"
           : data.selected
             ? "border-primary ring-2 ring-primary"
-            : "border-border",
+            : data.isMe
+              ? "border-2 border-accent-foreground/70"
+              : "border-border",
         data.faded && "opacity-50",
       )}
       style={{ width: TREE_CARD_WIDTH, height: TREE_CARD_HEIGHT }}
       data-found={data.found || undefined}
     >
       <HiddenHandles />
+      {data.isMe && (
+        <YouBadge className="pointer-events-none absolute -top-2.5 right-2 z-10 border border-card" />
+      )}
       <button
         type="button"
         onClick={() => data.onOpen(person)}
-        aria-label={`Open ${getPersonDisplayName(person)}'s profile`}
+        aria-label={`Open ${getPersonDisplayName(person)}'s profile${data.isMe ? " (you)" : ""}`}
         aria-pressed={data.selected}
         className="flex min-h-0 w-full cursor-pointer items-center gap-2 rounded-2xl p-2.5 text-left outline-hidden transition hover:bg-secondary/50 focus-visible:ring-2 focus-visible:ring-ring"
       >
@@ -199,6 +207,9 @@ const lineStyles: Record<TreeLine["kind"], React.CSSProperties> = {
 // Never shrink the cards below half size: on a phone a large family is explored by dragging.
 const fitOptions = { padding: 0.18, minZoom: 0.5 };
 
+// Close enough to read the names around the person in the middle.
+const aroundPerson = { padding: 0.2, minZoom: 0.35, maxZoom: 0.68 };
+
 const glide = (duration: number) =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : duration;
 
@@ -225,9 +236,7 @@ function KeepInView({
       people
         ? {
             nodes: people.split(",").map((id) => ({ id })),
-            padding: 0.2,
-            minZoom: 0.35,
-            maxZoom: 0.68,
+            ...aroundPerson,
             duration: glide(found ? 400 : 0),
           }
         : fitOptions,
@@ -239,7 +248,7 @@ function KeepInView({
 const controlClass = "size-9 rounded-xl bg-card shadow-md sm:size-11";
 
 /** Compact phone controls, with full labels and larger buttons on wider screens. */
-function TreeControls() {
+function TreeControls({ myPersonId }: { myPersonId: string | undefined }) {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
   return (
     <Panel position="bottom-right" className="flex items-center gap-1 sm:gap-2">
@@ -261,6 +270,20 @@ function TreeControls() {
       >
         <Plus />
       </Button>
+      {myPersonId && (
+        <Button
+          variant="outline"
+          className="h-9 w-9 gap-2 rounded-xl bg-card px-0 shadow-md sm:h-11 sm:w-11 lg:w-auto lg:px-3"
+          aria-label="Centre on me"
+          title="Centre on me"
+          onClick={() =>
+            void fitView({ nodes: [{ id: myPersonId }], ...aroundPerson, duration: glide(400) })
+          }
+        >
+          <LocateFixed />
+          <span className="hidden lg:inline">Centre on me</span>
+        </Button>
+      )}
       <Button
         aria-label="Show whole tree"
         className="h-9 gap-1.5 rounded-xl px-2.5 text-xs shadow-md sm:h-11 sm:gap-2 sm:px-3 sm:text-sm"
@@ -316,6 +339,7 @@ export function FamilyTree({
   selectedPersonId,
   foundIds,
   openOnId,
+  myPersonId,
   onOpenPerson,
 }: {
   people: Person[];
@@ -327,6 +351,8 @@ export function FamilyTree({
   foundIds: string[];
   /** Whom to show first, instead of the whole family. */
   openOnId?: string | undefined;
+  /** The signed-in person's own card, when they are on the tree. */
+  myPersonId?: string | undefined;
   editable: boolean;
   onOpenPerson: (person: Person) => void;
   onEditPerson: (person: Person) => void;
@@ -379,6 +405,7 @@ export function FamilyTree({
       person,
       photoPath: photoPaths[person.id] ?? null,
       selected: person.id === selectedPersonId,
+      isMe: person.id === myPersonId,
       found: found.has(person.id),
       faded: found.size > 0 && !near.has(person.id),
       onOpen: onOpenPerson,
@@ -407,7 +434,7 @@ export function FamilyTree({
         <KeepInView shape={tree.shape} found={foundIds.join(",")} openOn={openOnId} />
         <Background color="var(--color-border)" gap={24} size={1} />
         <TreeLegend />
-        <TreeControls />
+        <TreeControls myPersonId={myPersonId} />
         <MiniMap
           pannable
           zoomable

@@ -18,6 +18,9 @@ import {
 import { noHistoryDetails, OralHistoryFields } from "@/components/oral-history-form";
 import { PeoplePicker } from "@/components/people-picker";
 import { useWhoIsWho } from "@/components/who-is-who";
+import { unclaimedPeople } from "@/lib/person-search";
+import { PersonSearchPicker } from "@/components/person-search-picker";
+import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
 import { PhotoSavings } from "@/components/photo-savings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1299,23 +1302,25 @@ export function AlbumForm({
 }
 
 export function InviteForm({
-  familyId,
+  data,
   userId,
   onCreated,
 }: {
-  familyId: string;
+  data: FamilyWorkspace;
   userId: string;
   onCreated: (token: string) => void;
 }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("viewer");
+  const [personId, setPersonId] = useState("");
   const [error, setError] = useState("");
   const mutation = useMutation({
     mutationFn: async () => {
-      const { data, error: saveError } = await supabase
+      const { data: invite, error: saveError } = await supabase
         .from("family_invites")
         .insert({
-          family_id: familyId,
+          family_id: data.family.id,
+          person_id: personId || null,
           created_by: userId,
           role,
           invited_email: email.trim() ? email.trim().toLowerCase() : null,
@@ -1323,7 +1328,7 @@ export function InviteForm({
         .select("token")
         .single();
       if (saveError) throw saveError;
-      return data.token;
+      return invite.token;
     },
     onSuccess: onCreated,
     onError: () =>
@@ -1362,6 +1367,20 @@ export function InviteForm({
           <option value="editor">Editor — can add and update stories</option>
         </select>
       </Field>
+      {data.people.length > 0 && (
+        <div className="space-y-2">
+          <PersonSearchPicker
+            label="Which person on the tree are they? (optional)"
+            data={data}
+            choices={unclaimedPeople(data.people, data.roles)}
+            chosen={data.people.find((person) => person.id === personId)}
+            onChange={setPersonId}
+          />
+          <p className="text-xs leading-5 text-muted-foreground">
+            When they accept, the family tree opens on this person for them. They can change it.
+          </p>
+        </div>
+      )}
       <p className="text-xs leading-5 text-muted-foreground">
         The invitation is private and expires after 14 days.
       </p>
