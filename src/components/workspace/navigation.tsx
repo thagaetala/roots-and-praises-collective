@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ChevronDown, LockKeyhole, LogOut, MailPlus, Menu, Plus } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
+import { FeedbackLink } from "@/components/feedback-link";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { sections, type SectionId } from "@/components/workspace/sections";
@@ -307,6 +308,10 @@ export function PhoneNavigation({
             >
               <Plus className="size-[18px] shrink-0" /> Add another family
             </button>
+            <FeedbackLink
+              onClick={() => setMoreOpen(false)}
+              className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-left text-sm text-foreground outline-hidden transition hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
+            />
             <button
               type="button"
               onClick={() => {

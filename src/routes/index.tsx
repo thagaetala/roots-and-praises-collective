@@ -96,8 +96,9 @@ function Index() {
 
       <section className="relative mx-auto grid max-w-7xl items-center gap-12 px-6 pb-24 pt-12 lg:grid-cols-[1.05fr_0.95fr] lg:px-10 lg:pb-32 lg:pt-20">
         <div className="relative z-10 max-w-2xl">
-          <p className="mb-7 inline-flex items-center gap-2 rounded-full border border-border bg-card/80 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-            <span className="size-2 rounded-full bg-accent" /> A living home for your heritage
+          <p className="mb-7 inline-flex items-center gap-2 rounded-full border border-border bg-card/80 px-4 py-2 text-xs font-semibold tracking-[0.03em] text-primary sm:text-sm">
+            <span className="size-2 shrink-0 rounded-full bg-accent" /> Early Access · Founding
+            Families
           </p>
           <h1 className="heritage-display max-w-[12ch] text-6xl leading-[0.98] text-foreground sm:text-7xl lg:text-[5.6rem]">
             Our stories belong <span className="text-primary">together.</span>

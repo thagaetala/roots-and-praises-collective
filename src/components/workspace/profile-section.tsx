@@ -1,8 +1,9 @@
 import { CircleUserRound, LockKeyhole, LogOut, PencilLine } from "lucide-react";
+import { FeedbackLink } from "@/components/feedback-link";
 import { DeleteAccountControl } from "@/components/privacy-controls";
 import { LegalLinks } from "@/components/legal-page";
 import { PrivateImage } from "@/components/private-file";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { PageHeading } from "@/components/workspace/shared";
 import type { FamilyWorkspace, Profile } from "@/hooks/use-family-workspace";
 
@@ -66,6 +67,18 @@ export function ProfileSection({
                 {data.family.surname || "Our family"}
               </p>
             </div>
+          </div>
+          <div className="mt-7 border-t border-border pt-6">
+            <h3 className="font-semibold">Early Access feedback</h3>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">
+              Was anything confusing, or not working as you expected? Tell us on WhatsApp.
+            </p>
+            <FeedbackLink
+              className={buttonVariants({
+                variant: "outline",
+                className: "mt-4 h-12 rounded-xl max-sm:w-full",
+              })}
+            />
           </div>
         </section>
         <section className="rounded-3xl border border-border bg-card p-6 sm:p-8">
