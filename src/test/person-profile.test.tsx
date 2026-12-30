@@ -154,4 +154,25 @@ describe("family connections on a profile", () => {
     expect(card("Dineo").getByText("adoptive")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^(Edit|Remove|Delete)/ })).not.toBeInTheDocument();
   });
+
+  it("rings or opens WhatsApp for someone living, even for a Viewer", () => {
+    show({ canEdit: false, canDelete: false }, { phone_number: "071 370 4395" });
+    expect(screen.getByRole("link", { name: "Call Lerato" })).toHaveAttribute(
+      "href",
+      "tel:+27713704395",
+    );
+    const chat = screen.getByRole("link", { name: /^WhatsApp Lerato/ });
+    expect(chat).toHaveAttribute("href", "https://wa.me/27713704395");
+    expect(chat).toHaveAttribute("target", "_blank");
+    expect(chat).toHaveAttribute("rel", "noreferrer");
+  });
+
+  it("never shows the number of someone who has passed away", () => {
+    show(
+      { canEdit: true, canDelete: false },
+      { phone_number: "071 370 4395", is_living: false, death_precision_code: "unknown" },
+    );
+    expect(screen.queryByText("071 370 4395")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Call/ })).not.toBeInTheDocument();
+  });
 });

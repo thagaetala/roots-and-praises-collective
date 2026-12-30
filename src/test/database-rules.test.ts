@@ -2232,6 +2232,55 @@ describe("separate person name persistence", () => {
   });
 });
 
+describe("a relative's private phone number", () => {
+  it("is saved, kept by an edit that leaves it out, imported and merged, and read only by the family", async () => {
+    await signInAs(owner);
+    const space = (
+      await db.query<{ id: string }>(
+        "SELECT create_family_space(p_surname=>'Phone Test',p_self_name=>'Owner',p_country_code=>'ZA') AS id",
+      )
+    ).rows[0]?.id;
+    const save = async (details: object, id: string | null = null) =>
+      (
+        await db.query<{ id: string }>(
+          "SELECT save_person($1,$2::jsonb,$3,p_clans=>'[]'::jsonb,p_cultures=>'[]'::jsonb) AS id",
+          [space, JSON.stringify(details), id],
+        )
+      ).rows[0]?.id ?? "";
+    const phoneOf = async (id: string) =>
+      (await db.query("SELECT phone_number FROM persons WHERE id=$1", [id])).rows;
+    const unknown = { birth_precision_code: "unknown", death_precision_code: "unknown" };
+    const first = await save({ full_name: "Lerato", phone_number: "071 000 0000", ...unknown });
+    await save({ full_name: "Lerato Updated" }, first);
+    expect(await phoneOf(first)).toEqual([{ phone_number: "071 000 0000" }]);
+    // Setlogo's earlier version saves people without naming the number at all.
+    const second = await save({ full_name: "Lerato Again", ...unknown });
+    expect(await phoneOf(second)).toEqual([{ phone_number: "" }]);
+    await db.query("SELECT import_family_tree($1,$2::jsonb,'[]'::jsonb,false)", [
+      space,
+      JSON.stringify([
+        { ref: "n", gedcom_uid: "N", full_name: "Neo", phone_number: "+267 71 000 000" },
+      ]),
+    ]);
+    expect(
+      (
+        await db.query("SELECT phone_number FROM persons WHERE family_id=$1 AND gedcom_uid='N'", [
+          space,
+        ])
+      ).rows,
+    ).toEqual([{ phone_number: "+267 71 000 000" }]);
+    await db.query("SELECT merge_duplicate_person($1,$2,$3,$4)", [
+      space,
+      second,
+      first,
+      JSON.stringify({ phone_number: "071 000 0000" }),
+    ]);
+    expect(await phoneOf(second)).toEqual([{ phone_number: "071 000 0000" }]);
+    await signInAs(outsider);
+    expect(await phoneOf(second)).toEqual([]);
+  });
+});
+
 describe("whose account each person on the tree is", () => {
   const taken = "This person is already linked to another collaborator's account.";
   async function family(...names: string[]) {

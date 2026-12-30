@@ -258,3 +258,33 @@ describe("person name fields", () => {
     );
   });
 });
+
+describe("a relative's cellphone number", () => {
+  const phone = () => screen.queryByLabelText("Cellphone / WhatsApp number (optional)");
+  const savedPhone = () => rpc.mock.calls[0]?.[1].p_person.phone_number;
+  const save = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  it("saves the number of someone living", async () => {
+    const saved = showPerson();
+    fireEvent.change(phone() as HTMLElement, { target: { value: " 071 370 4395 " } });
+    save("Add family member");
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    expect(savedPhone()).toBe("071 370 4395");
+  });
+  it("hides the number of someone who has passed away and says it will be removed", async () => {
+    const saved = showPerson([], { ...other, is_living: true, phone_number: "071 370 4395" });
+    expect(phone()).toHaveValue("071 370 4395");
+    fireEvent.click(screen.getByLabelText("This person has passed away"));
+    expect(phone()).not.toBeInTheDocument();
+    expect(screen.getByText(/number will be removed when you save/)).toBeVisible();
+    save("Save family member");
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    expect(savedPhone()).toBe("");
+  });
+  it("asks for a full number instead of saving one that can't be rung", () => {
+    showPerson();
+    fireEvent.change(phone() as HTMLElement, { target: { value: "071 370" } });
+    save("Add family member");
+    expect(screen.getByRole("alert")).toHaveTextContent(/Check the cellphone number/);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});

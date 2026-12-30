@@ -1,5 +1,7 @@
 # Setlogo roadmap
 
+- [x] Add private cellphone numbers for living relatives with Call and WhatsApp, kept out of AI stories, GEDCOM files and tree cards; verified save, reload, exports and passing at 320px.
+
 - [x] Build the Are Tsebaneng screens: gatherings list, form, details, RSVPs and contributions board, plus the next-gathering card on Our home; verified as Owner, Viewer and Viewer host through save and reload at 320 and 1280px.
 
 - [x] Add the three private Are Tsebaneng gathering, RSVP and contribution tables without changing existing records; verified live RLS, family isolation, self-service, confirmation and profile-deletion rules; all 575 tests pass.

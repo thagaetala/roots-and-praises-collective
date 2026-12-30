@@ -309,6 +309,13 @@
       "when": 1798660617910,
       "tag": "0043_gathering_hosts_record_rsvps_and_albums",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798661754229,
+      "tag": "0044_private_phone_number_for_living_relatives",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,7 @@ export function TreeExportDialog({ data }: { data: FamilyWorkspace }) {
   const [problem, setProblem] = useState("");
   // The paper version is added only when it is asked for, and stays until the dialog closes.
   const [printing, setPrinting] = useState(false);
+  const [phoneNumbers, setPhoneNumbers] = useState(false);
   const { family, people, relationships } = data;
 
   const save = (extension: "ged" | "csv") => {
@@ -27,7 +28,7 @@ export function TreeExportDialog({ data }: { data: FamilyWorkspace }) {
           filename,
           "application/x-gedcom",
         );
-      else downloadText(exportToCsv(people, relationships), filename, "text/csv");
+      else downloadText(exportToCsv(people, relationships, { phoneNumbers }), filename, "text/csv");
       setSaved(filename);
     } catch {
       setProblem("The file couldn’t be prepared. Nothing in your family tree has changed.");
@@ -57,13 +58,27 @@ export function TreeExportDialog({ data }: { data: FamilyWorkspace }) {
         onAction={() => save("ged")}
       >
         Compatible with MyHeritage, FamilySearch and Ancestry. This keeps the most detail about how
-        relatives are connected.
+        relatives are connected. Cellphone numbers are never included.
       </ExportCard>
       <ExportCard
         icon={<FileSpreadsheet />}
         title="Excel / Spreadsheet (.csv)"
         action="Download spreadsheet"
         onAction={() => save("csv")}
+        option={
+          <label className="col-span-2 flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-border px-3 py-2 text-sm leading-6">
+            <input
+              type="checkbox"
+              checked={phoneNumbers}
+              onChange={(event) => {
+                setPhoneNumbers(event.target.checked);
+                setSaved("");
+              }}
+              className="size-5 shrink-0 accent-primary"
+            />
+            <span className="min-w-0">Include living relatives’ cellphone numbers</span>
+          </label>
+        }
       >
         Opens in Microsoft Excel and Google Sheets, with clan, village and province columns. If
         Excel puts everything in one column, use Data → From Text/CSV instead.
@@ -98,12 +113,14 @@ function ExportCard({
   title,
   action,
   onAction,
+  option,
   children,
 }: {
   icon: ReactNode;
   title: string;
   action: string;
   onAction: () => void;
+  option?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -118,6 +135,7 @@ function ExportCard({
         <h3 className="font-semibold">{title}</h3>
         <p className="mt-1 text-sm leading-6 text-muted-foreground">{children}</p>
       </div>
+      {option}
       <Button className="col-span-2 h-12 rounded-xl shadow-none" onClick={onAction}>
         {action}
       </Button>

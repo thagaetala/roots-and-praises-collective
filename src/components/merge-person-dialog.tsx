@@ -21,6 +21,7 @@ import {
   combinedBiography,
   mergeCounts,
   mergedPersonFields,
+  emptyMergeValue,
   mergeGroups,
   mergeValue,
 } from "@/lib/person-merge";
@@ -186,8 +187,13 @@ export function MergePersonDialog({
               preserved. Birth and death details stay together.
             </p>
             {mergeGroups
-              .filter((group) =>
-                group.keys.some((key) => (keep[key] ?? null) !== (remove[key] ?? null)),
+              .filter(
+                (group) =>
+                  (group.label !== "Cellphone number" || fields["is_living"] !== false) &&
+                  group.keys.some(
+                    (key) =>
+                      (keep[key] ?? emptyMergeValue(key)) !== (remove[key] ?? emptyMergeValue(key)),
+                  ),
               )
               .map((group) => (
                 <fieldset key={group.label} className="min-w-0 rounded-xl border border-border p-3">
@@ -207,14 +213,14 @@ export function MergePersonDialog({
                           aria-label={`${group.label}: ${label}`}
                           checked={
                             group.keys.every(
-                              (key) =>
-                                fields[key] ===
-                                (person[key] ?? (key === "married_surname" ? "" : null)),
+                              (key) => fields[key] === (person[key] ?? emptyMergeValue(key)),
                             ) &&
                             (choices[group.label]
                               ? choices[group.label] === side
                               : side === "keep" ||
-                                group.keys.some((key) => fields[key] !== (keep[key] ?? null)))
+                                group.keys.some(
+                                  (key) => fields[key] !== (keep[key] ?? emptyMergeValue(key)),
+                                ))
                           }
                           onChange={() => {
                             setChoices({ ...choices, [group.label]: side });

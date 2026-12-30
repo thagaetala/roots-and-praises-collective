@@ -51,6 +51,7 @@ import {
   deathOf,
   describeLifeDates,
   findSimilarPeople,
+  toWhatsAppUrl,
   formatHeritageDate,
   isMinor,
   noDate,
@@ -290,6 +291,7 @@ export function PersonForm({
   const [minor, setMinor] = useState<MinorAnswer>(
     person?.minor_override == null ? "auto" : person.minor_override ? "minor" : "adult",
   );
+  const [phone, setPhone] = useState(person?.phone_number ?? "");
   const [birthPlace, setBirthPlace] = useState(person?.birth_place ?? "");
   const [biography, setBiography] = useState(person?.biography ?? "");
   const [clanLinks, setClanLinks] = useState(() => toClanLinks(person?.clans ?? []));
@@ -333,6 +335,7 @@ export function PersonForm({
         birth_place: birthPlace.trim(),
         biography: biography.trim(),
         praise_name: praiseName.trim(),
+        phone_number: passedAway ? "" : phone.trim(),
         minor_override: canChooseMinor && minor !== "auto" ? minor === "minor" : null,
         birth_year: dates.birth.year,
         birth_month: dates.birth.month,
@@ -362,14 +365,17 @@ export function PersonForm({
     const born = readDateDraft(birth);
     // Someone living never keeps a date of passing.
     const died = readDateDraft(passedAway ? death : noDate);
+    const badPhone = !passedAway && phone.trim() !== "" && !toWhatsAppUrl(phone);
     setError(
       born.problem
         ? `Birth date: ${born.problem}`
         : died.problem
           ? `Date of passing: ${died.problem}`
-          : "",
+          : badPhone
+            ? "Check the cellphone number. Write it as 071 000 0000, or start with + and the country code."
+            : "",
     );
-    if (!born.date || !died.date) return;
+    if (!born.date || !died.date || badPhone) return;
     if (similar.length && !asking) setAskedAboutSimilar(true);
     else mutation.mutate({ birth: born.date, death: died.date });
   };
@@ -506,6 +512,30 @@ export function PersonForm({
             </p>
           )}
         </>
+      )}
+      {passedAway ? (
+        person?.phone_number && (
+          <p role="status" className="rounded-xl bg-secondary px-4 py-3 text-sm leading-6">
+            Their saved cellphone number will be removed when you save.
+          </p>
+        )
+      ) : (
+        <Field
+          label="Cellphone / WhatsApp number (optional)"
+          htmlFor="person-phone"
+          hint="Kept private to your family collaborators (never sent to AI). Only add living adults' numbers with their permission, and avoid adding numbers for children under 18."
+        >
+          <Input
+            id="person-phone"
+            type="tel"
+            // The browser would otherwise offer the number of whoever is filling this in.
+            autoComplete="off"
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            placeholder="+27 71 000 0000 or 071 000 0000"
+            className="h-12 rounded-xl"
+          />
+        </Field>
       )}
       <Field label="Birthplace or home village" htmlFor="person-place">
         <Input

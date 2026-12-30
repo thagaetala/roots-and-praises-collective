@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -334,7 +335,7 @@ it("tells the family what is shared and what is held back, and waits for their a
   expect(screen.getByText(/timeline events with their dates/)).toBeInTheDocument();
   expect(screen.getByText(/birth date and birthplace are left out/)).toBeInTheDocument();
   expect(
-    screen.getByText(/never send biographies, photos, audio or documents/),
+    screen.getByText(/never send phone numbers, biographies, photos, audio or documents/),
   ).toBeInTheDocument();
   expect(screen.getByRole("checkbox")).not.toBeChecked();
   expect(screen.getByRole("button", { name: "Generate our family story" })).toBeDisabled();
@@ -368,4 +369,20 @@ it("shares complete adult birth names and married surnames but not children's su
     marriedSurname: "Thobejane",
   });
   expect(shared.relatives[1]).toEqual({ name: "Neo", ageGroup: "child under 18" });
+});
+
+describe("relatives' phone numbers", () => {
+  it("never reach the story service, even when a record holds one", () => {
+    const withPhone = { ...sipho, phone_number: "071 370 4395" };
+    const { instructions, input } = buildStoryRequest(family({ people: [withPhone] }), today);
+    expect(input).toContain("Sipho");
+    expect(instructions + input).not.toMatch(/phone|370 4395/i);
+  });
+  it("are never read for a story", () => {
+    const source = readFileSync("src/lib/family-stories.functions.ts", "utf8");
+    const people = source.match(/\.from\("persons"\)\s*\.select\(\s*`([^`]*)`/)?.[1] ?? "";
+    expect(people).toContain("full_name");
+    expect(people).not.toMatch(/phone_number|\*/);
+    expect(source).not.toContain("phone_number");
+  });
 });

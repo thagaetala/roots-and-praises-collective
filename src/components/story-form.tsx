@@ -144,9 +144,9 @@ export function StoryForm({ familyId, onSaved }: { familyId: string; onSaved: ()
           birthplace are left out.
         </p>
         <p>
-          We never send biographies, photos, audio or documents. Your motto, description, clan
-          notes, praises and event titles are shared in your own words, so please check they don’t
-          say where a child lives.
+          We never send phone numbers, biographies, photos, audio or documents. Your motto,
+          description, clan notes, praises and event titles are shared in your own words, so please
+          check they don’t say where a child lives.
         </p>
       </div>
       <div className="space-y-2">

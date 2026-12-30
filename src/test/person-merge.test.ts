@@ -102,4 +102,12 @@ describe("field selection", () => {
     });
     expect(fields).not.toHaveProperty("family_id");
   });
+  it("keeps the only number recorded, unless the merged relative has passed away", () => {
+    const [a, b] = [
+      person("a", "A", null, { phone_number: "" }),
+      person("b", "B", null, { phone_number: "071 370 4395" }),
+    ];
+    expect(mergedPersonFields(a, b, {}, "")["phone_number"]).toBe("071 370 4395");
+    expect(mergedPersonFields({ ...a, is_living: false }, b, {}, "")["phone_number"]).toBe("");
+  });
 });

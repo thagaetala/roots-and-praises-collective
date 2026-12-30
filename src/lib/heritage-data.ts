@@ -153,13 +153,37 @@ export type PersonCulture = Pick<
 /** A person together with every clan and cultural identity they have, in the order added. */
 export type Person = Omit<
   Tables["persons"]["Row"],
-  "clan_name" | "clan_description" | "ethnic_group" | "gedcom_uid" | "married_surname"
+  | "clan_name"
+  | "clan_description"
+  | "ethnic_group"
+  | "gedcom_uid"
+  | "married_surname"
+  | "phone_number"
 > & {
   clans: PersonClan[];
   cultures: PersonCulture[];
   gedcom_uid?: string | null;
   married_surname?: string;
+  phone_number?: string;
 };
+
+/**
+ * The WhatsApp chat for a phone number, or null when it is not a full number. A South African
+ * number written from its 0 gets the country code; any other country's needs its own.
+ */
+export function toWhatsAppUrl(phone: string) {
+  let digits = phone.trim().replace(/[\s().\-\u2010-\u2015]/g, "");
+  if (/^0\d{9}$/.test(digits)) digits = `27${digits.slice(1)}`;
+  // "+27 (0)71 000 0000" keeps the local 0 beside the country code.
+  digits = digits.replace(/^\+/, "").replace(/^270(?=\d{9}$)/, "27");
+  return /^[1-9]\d{9,14}$/.test(digits) ? `https://wa.me/${digits}` : null;
+}
+
+/** The link that rings a number, in the same international form as its WhatsApp chat. */
+export function toCallUrl(phone: string) {
+  const chat = toWhatsAppUrl(phone);
+  return chat && chat.replace("https://wa.me/", "tel:+");
+}
 
 type NameParts = {
   full_name: string;

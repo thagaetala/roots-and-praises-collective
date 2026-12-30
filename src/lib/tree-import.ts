@@ -3,6 +3,7 @@ import {
   getPersonGivenNames,
   getPersonDisplayName,
   similarPeopleFinder,
+  toWhatsAppUrl,
   type HeritageDate,
   type Person,
 } from "@/lib/heritage-data";
@@ -19,6 +20,7 @@ export type ImportPerson = {
   biography: string;
   birth_place: string;
   resting_place: string;
+  phone_number: string;
   is_living: boolean;
   birth_year: number | null;
   birth_month: number | null;
@@ -125,6 +127,7 @@ const person = (ref: string): ImportPerson => ({
   biography: "",
   birth_place: "",
   resting_place: "",
+  phone_number: "",
   is_living: true,
   birth_year: null,
   birth_month: null,
@@ -556,6 +559,8 @@ export const extraSpreadsheetColumns = [
   "other_parent_types",
   "gedcom_uid",
 ];
+/** Added to an export only when its Owner chooses to include phone numbers. */
+export const phoneColumn = "phone_number";
 /** Spreadsheet columns kept as labelled notes, because imports never create clan profiles. */
 export const culturalColumns = [
   ["clan_name", "Clan"],
@@ -752,6 +757,12 @@ export function parseSpreadsheetRows(
       throw new Error(
         `Spreadsheet row ${index + 2} marks someone living but gives a passing date.`,
       );
+    const phone = unguardFormula(read(row, phoneColumn));
+    // Kept only for someone living, and only when it can be rung.
+    if (phone && draft.is_living) {
+      if (toWhatsAppUrl(phone)) draft.phone_number = phone;
+      else warnings.push(`${draft.full_name}: the phone number could not be read and is left out.`);
+    }
     draft.biography = [
       row["biography"] ?? "",
       ...culturalColumns.map(([key, label]) =>

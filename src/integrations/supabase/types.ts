@@ -1542,6 +1542,7 @@ export type Database = {
           maiden_surname: string
           married_surname: string
           minor_override: boolean | null
+          phone_number: string
           praise_name: string
           profile_photo_url: string | null
           province: string
@@ -1582,6 +1583,7 @@ export type Database = {
           maiden_surname?: string
           married_surname?: string
           minor_override?: boolean | null
+          phone_number?: string
           praise_name?: string
           profile_photo_url?: string | null
           province?: string
@@ -1621,6 +1623,7 @@ export type Database = {
           maiden_surname?: string
           married_surname?: string
           minor_override?: boolean | null
+          phone_number?: string
           praise_name?: string
           profile_photo_url?: string | null
           province?: string

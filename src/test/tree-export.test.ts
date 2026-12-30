@@ -305,3 +305,30 @@ it("names the file after the family and the day", () => {
     "ntshebele-dube-family-tree-2026-01-05.ged",
   );
 });
+
+describe("phone numbers in exported files", () => {
+  it("holds phone numbers only when the Owner asks, and only of living relatives", () => {
+    const [local, abroad, gone] = [
+      person("a", "Lerato", { phone_number: "0713704395" }),
+      person("b", "Neo", { phone_number: "+267 71 234 567" }),
+      person("c", "Gogo", { phone_number: "0820000000", is_living: false }),
+    ];
+    const everyone = [local, abroad, gone] as Person[];
+    expect(exportToCsv(everyone, [])).not.toMatch(/phone|370|234 567|0820/);
+    const file = exportToCsv(everyone, [], { phoneNumbers: true });
+    expect(parseCsv(file).persons.map((back) => back.phone_number)).toEqual([
+      "071 370 4395",
+      "+267 71 234 567",
+      "",
+    ]);
+  });
+
+  it("never puts a phone number in a GEDCOM file", () => {
+    const file = exportToGedcom(
+      { surname: "Mokoena" },
+      [person("a", "Lerato", { phone_number: "0713704395" })],
+      [],
+    );
+    expect(file).not.toMatch(/PHON|3704395/);
+  });
+});

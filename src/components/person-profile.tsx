@@ -9,7 +9,9 @@ import {
   Link2,
   LoaderCircle,
   MapPin,
+  MessageCircle,
   PencilLine,
+  Phone,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PrivateImage } from "@/components/private-file";
@@ -37,6 +39,8 @@ import {
   describeLifeDates,
   formatHeritageDate,
   relationWord,
+  toCallUrl,
+  toWhatsAppUrl,
   yearsBetween,
   type FamilyLink,
   type Kinship,
@@ -285,7 +289,7 @@ export function PersonProfile({
               </Button>
             </div>
           )}
-          {account && <MyPlace key={person.id} person={person} {...account} />}
+          {account && <MyPlace key={`place-${person.id}`} person={person} {...account} />}
         </div>
 
         <div className="space-y-7 px-5 py-6 sm:px-7">
@@ -335,6 +339,10 @@ export function PersonProfile({
               </p>
             )}
           </section>
+
+          {person.is_living && person.phone_number && (
+            <PersonContact name={getPersonDisplayName(person)} phone={person.phone_number} />
+          )}
 
           <section aria-labelledby="person-family">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
@@ -458,6 +466,44 @@ export function PersonProfile({
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** Ways to reach a living relative, for the family's own collaborators. */
+function PersonContact({ name, phone }: { name: string; phone: string }) {
+  const [callUrl, chatUrl] = [toCallUrl(phone), toWhatsAppUrl(phone)];
+  return (
+    <section aria-labelledby="person-contact">
+      <h3
+        id="person-contact"
+        className="text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground"
+      >
+        Contact
+      </h3>
+      <p className="mt-3 text-lg font-semibold">{phone}</p>
+      {callUrl && chatUrl && (
+        <div className="mt-3 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
+          <Button asChild className="h-12 min-w-0 rounded-xl px-2 shadow-none">
+            <a href={callUrl} aria-label={`Call ${name}`}>
+              <Phone /> Call
+            </a>
+          </Button>
+          <Button asChild variant="outline" className="h-12 min-w-0 rounded-xl px-2">
+            <a
+              href={chatUrl}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`WhatsApp ${name} (opens in a new tab)`}
+            >
+              <MessageCircle /> WhatsApp
+            </a>
+          </Button>
+        </div>
+      )}
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">
+        Only your family collaborators can see this number.
+      </p>
+    </section>
   );
 }
 

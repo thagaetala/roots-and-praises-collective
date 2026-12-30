@@ -119,7 +119,7 @@ export async function prepareFamilyArchive(familyId: string) {
       version: 1,
       exported_at: new Date().toISOString(),
       notice:
-        "Private structured records. Files are referenced by storage path, not included. Invitation access tokens are excluded. Records may change while the archive is prepared.",
+        "Private structured records. Files are referenced by storage path, not included. Relatives' phone numbers and invitation access tokens are excluded. Records may change while the archive is prepared.",
       family: family.data,
       records,
     },

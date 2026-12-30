@@ -21,6 +21,7 @@ export const mergeGroups = [
     label: "Living / passed away and death date",
     keys: ["is_living", "death_year", "death_month", "death_day", "death_precision_code"],
   },
+  { label: "Cellphone number", keys: ["phone_number"] },
   { label: "Birthplace", keys: ["birth_place"] },
   { label: "Resting place", keys: ["resting_place"] },
   { label: "Praise name", keys: ["praise_name"] },
@@ -29,6 +30,9 @@ export const mergeGroups = [
   { label: "Portrait photo", keys: ["avatar_storage_path"] },
   { label: "Import identifier", keys: ["gedcom_uid"] },
 ] as const;
+/** What a field holds when nothing was recorded, as the database keeps it. */
+export const emptyMergeValue = (key: string) =>
+  key === "married_surname" || key === "phone_number" ? "" : null;
 export function mergeValue(person: Person, label: string) {
   if (label === "Birth date / year") return formatHeritageDate(birthOf(person)) || "Not recorded";
   if (label === "Living / passed away and death date")
@@ -64,9 +68,10 @@ export function mergedPersonFields(
       (!choices[group.label] && !useful(keep) && useful(remove))
         ? remove
         : keep;
-    for (const key of group.keys)
-      result[key] = source[key] ?? (key === "married_surname" ? "" : null);
+    for (const key of group.keys) result[key] = source[key] ?? emptyMergeValue(key);
   }
+  // A number is kept only to reach someone living.
+  if (result["is_living"] === false) result["phone_number"] = "";
   result["full_name"] = getPersonGivenNames({
     full_name: String(result["full_name"] ?? ""),
     surname: String(result["surname"] ?? ""),

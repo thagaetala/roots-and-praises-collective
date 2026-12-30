@@ -37,6 +37,30 @@ import {
   type HeritageDate,
   type FamilyUnion,
 } from "@/lib/heritage-data";
+import { toCallUrl, toWhatsAppUrl } from "@/lib/heritage-data";
+
+describe("phone number links", () => {
+  it.each([
+    ["071 370 4395", "https://wa.me/27713704395"],
+    ["(071) 370-4395", "https://wa.me/27713704395"],
+    ["+27713704395", "https://wa.me/27713704395"],
+    ["27713704395", "https://wa.me/27713704395"],
+    ["+27 (0)71 370 4395", "https://wa.me/27713704395"],
+    ["+267 71 234 567", "https://wa.me/26771234567"],
+    ["", null],
+    ["   ", null],
+    ["071 370", null],
+    ["0713 704 3951", null],
+    ["call Gogo", null],
+    ["071 370 4395 / 082 000 0000", null],
+  ])("turns %j into a WhatsApp chat", (phone, url) => {
+    expect(toWhatsAppUrl(phone)).toBe(url);
+  });
+  it("rings the same number in international form, and never a partial one", () => {
+    expect(toCallUrl("071 370 4395")).toBe("tel:+27713704395");
+    expect(toCallUrl("071 370")).toBeNull();
+  });
+});
 
 const dateFieldParts = (value: string) => {
   const [year = null, month = null, day = null] = value ? value.split("-").map(Number) : [];

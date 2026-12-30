@@ -14,6 +14,7 @@ import {
   extraSpreadsheetColumns,
   guardFormula,
   parseGedcomDate,
+  phoneColumn,
   spreadsheetColumns,
 } from "@/lib/tree-import";
 
@@ -302,7 +303,10 @@ function unionLines(union: FamilyLink) {
 
 const sexes: Record<string, string> = { male: "M", female: "F", other: "X" };
 
-/** The whole tree as GEDCOM 5.5.1, which other genealogy programs and Setlogo itself can read. */
+/**
+ * The whole tree as GEDCOM 5.5.1, which other genealogy programs and Setlogo itself can read.
+ * Phone numbers stay out, because these files are made to be uploaded to other companies.
+ */
 export function exportToGedcom(
   family: { surname: string },
   people: Person[],
@@ -408,8 +412,18 @@ export function exportToGedcom(
   return `${lines.filter(Boolean).join("\r\n")}\r\n`;
 }
 
-/** The whole tree as a spreadsheet: the template's columns first, then what those cannot hold. */
-export function exportToCsv(people: Person[], relationships: FamilyLink[]) {
+// Excel turns a cell of digits alone into a number and drops its first 0; spaces keep it as text.
+const phoneCell = (phone: string) => phone.trim().replace(/^(\d{3})(\d{3})(\d+)$/, "$1 $2 $3");
+
+/**
+ * The whole tree as a spreadsheet: the template's columns first, then what those cannot hold.
+ * Living relatives' phone numbers are added only when the Owner asks for them.
+ */
+export function exportToCsv(
+  people: Person[],
+  relationships: FamilyLink[],
+  { phoneNumbers = false }: { phoneNumbers?: boolean } = {},
+) {
   const personOf = new Map(people.map((person) => [person.id, person]));
   const rowId = new Map(people.map((person, index) => [person.id, `P${index + 1}`]));
   const parentsOf = new Map<string, FamilyLink[]>();
@@ -432,7 +446,11 @@ export function exportToCsv(people: Person[], relationships: FamilyLink[]) {
     }
   }
   const several = (values: string[]) => (values.some(Boolean) ? values.join("; ") : "");
-  const columns = [...spreadsheetColumns, ...extraSpreadsheetColumns];
+  const columns = [
+    ...spreadsheetColumns,
+    ...extraSpreadsheetColumns,
+    ...(phoneNumbers ? [phoneColumn] : []),
+  ];
   const rows = people.map((person) => {
     // Birth parents take the two parent columns first, and only when their gender is recorded.
     const parents = [...(parentsOf.get(person.id) ?? [])].sort(
@@ -481,6 +499,7 @@ export function exportToCsv(people: Person[], relationships: FamilyLink[]) {
       other_parents: others.map((link) => rowId.get(link.person_id)).join("; "),
       other_parent_types: others.map((link) => link.subtype).join("; "),
       gedcom_uid: person.gedcom_uid || person.id,
+      [phoneColumn]: person.is_living ? phoneCell(person.phone_number ?? "") : "",
     };
     return columns.map((column) => csvCell(guardFormula(row[column] ?? ""))).join(",");
   });
