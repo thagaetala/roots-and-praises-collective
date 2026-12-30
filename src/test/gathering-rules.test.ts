@@ -351,9 +351,43 @@ describe("Are Tsebaneng database access", () => {
     await expect(
       db.query("UPDATE gathering_contributions SET amount=-1 WHERE id=$1", [id]),
     ).rejects.toThrow(/check constraint/);
+    // The Viewer policy rejects an unsupported state before constraints run.
+    // Use an Editor to exercise the status constraint itself.
+    await signIn(editor);
     await expect(
       db.query("UPDATE gathering_contributions SET status='invented' WHERE id=$1", [id]),
     ).rejects.toThrow(/check constraint/);
+  });
+
+  it("preserves shared gatherings and confirmed contributions when a profile is deleted", async () => {
+    await db.exec("RESET ROLE");
+    const id =
+      (
+        await db.query<{ id: string }>(
+          "INSERT INTO family_gatherings(family_id,title,created_by) VALUES ($1,'Deleted creator sample',$2) RETURNING id",
+          [a, outsider],
+        )
+      ).rows[0]?.id ?? "";
+    const contribution =
+      (
+        await db.query<{ id: string }>(
+          `INSERT INTO gathering_contributions(family_id,gathering_id,contributor_user_id,contributor_name,status,confirmed_by,confirmed_at)
+         VALUES ($1,$2,$3,'Deleted contributor sample','confirmed',$3,now()) RETURNING id`,
+          [a, id, outsider],
+        )
+      ).rows[0]?.id ?? "";
+    await db.query("DELETE FROM profiles WHERE id=$1", [outsider]);
+    expect(
+      (await db.query("SELECT created_by FROM family_gatherings WHERE id=$1", [id])).rows,
+    ).toEqual([{ created_by: null }]);
+    expect(
+      (
+        await db.query(
+          "SELECT contributor_user_id,confirmed_by,status FROM gathering_contributions WHERE id=$1",
+          [contribution],
+        )
+      ).rows,
+    ).toEqual([{ contributor_user_id: null, confirmed_by: null, status: "confirmed" }]);
   });
 
   it("removing the host's role ends all access and clears the host assignment", async () => {

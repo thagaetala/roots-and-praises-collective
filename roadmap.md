@@ -1,6 +1,6 @@
 # Setlogo roadmap
 
-- [ ] Add the three private Are Tsebaneng gathering, RSVP and contribution tables without changing existing records; verify family isolation, self-service and confirmation permissions.
+- [x] Add the three private Are Tsebaneng gathering, RSVP and contribution tables without changing existing records; verified live RLS, family isolation, self-service, confirmation and profile-deletion rules; all 575 tests pass.
 
 - [x] Say how every relative is related to the signed-in person, with a tappable path, and filter the tree to related people or direct ancestors; checked on the real tree at 320, 375 and 1280px without saving.
 
