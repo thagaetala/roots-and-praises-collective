@@ -4,6 +4,7 @@ import { TreeExportDialog } from "@/components/tree-export-dialog";
 import { TreeImportDialog } from "@/components/tree-import-dialog";
 import { findReplacementBlockers } from "@/lib/tree-import";
 import { permissionsFor } from "@/lib/heritage-permissions";
+import { GatheringForm, PledgeForm, RsvpForm } from "@/components/gathering-forms";
 import { WhoIsWho } from "@/components/who-is-who";
 import { CollaboratorPersonForm } from "@/components/my-place";
 import { AddRelative } from "@/components/workspace/add-relative";
@@ -34,6 +35,7 @@ import {
   type FamilyWorkspace,
   type Profile,
 } from "@/hooks/use-family-workspace";
+import { gatheringRights, type ContributionKind, type Rsvp } from "@/lib/gatherings";
 import type { Clan, FamilyLink, Person } from "@/lib/heritage-data";
 
 /** The form to open, with the record it starts from. */
@@ -48,6 +50,11 @@ export type DialogRequest =
   | { mode: "collaborator-person"; memberId: string }
   /** Who the signed-in person is on the tree. */
   | { mode: "find-myself" }
+  /** A new gathering, or the one to change. */
+  | { mode: "gathering"; gatheringId?: string }
+  /** An answer an organiser records for a relative, or changes. */
+  | { mode: "gathering-rsvp"; gatheringId: string; rsvp?: Rsvp }
+  | { mode: "pledge"; gatheringId: string; kind: ContributionKind }
   | { mode: "upload"; files: File[] }
   | { mode: "praise"; praise?: Praise }
   | { mode: "history"; history: OralHistory }
@@ -70,6 +77,7 @@ export function WorkspaceDialog({
   data,
   userId,
   profile,
+  onGatheringSaved,
   onClose,
   onFamilyCreated,
   onProfileSaved,
@@ -78,6 +86,8 @@ export function WorkspaceDialog({
   data: FamilyWorkspace;
   userId: string;
   profile: Profile | null;
+  /** Shows a gathering that was just planned. */
+  onGatheringSaved: (gatheringId: string) => void;
   onClose: () => void;
   onFamilyCreated: (familyId: string) => Promise<void>;
   onProfileSaved: () => void;
@@ -89,6 +99,13 @@ export function WorkspaceDialog({
       ? permissionsFor(data.role).canManageCollaborators &&
         data.roles.find((member) => member.id === request.memberId)
       : request?.mode === "find-myself" && data.roles.find((member) => member.user_id === userId);
+  const requestedGathering =
+    request && "gatheringId" in request
+      ? data.gatherings.find((item) => item.id === request.gatheringId)
+      : undefined;
+  const { canEdit } = permissionsFor(data.role);
+  const canOrganise =
+    requestedGathering && gatheringRights(requestedGathering, userId, canEdit).canOrganise;
   // Each form names what it changed, so nothing else is loaded again.
   const saved =
     (message: string, ...changed: FamilyResource[]) =>
@@ -99,7 +116,8 @@ export function WorkspaceDialog({
     };
 
   const keepRecording = (event: Event) => {
-    if (request?.mode === "praise" || request?.mode === "record") event.preventDefault();
+    if (request?.mode === "praise" || request?.mode === "record" || request?.mode === "gathering")
+      event.preventDefault();
   };
 
   const shareInvite = async (token: string) => {
@@ -122,7 +140,7 @@ export function WorkspaceDialog({
       }}
     >
       <DialogContent
-        // A tap beside the form or a stray key must not throw away an elder's recording.
+        // A tap beside the form or a stray key must not throw away a recording or a long form.
         onInteractOutside={keepRecording}
         onEscapeKeyDown={keepRecording}
         className="min-w-0 max-h-[90vh] [&>button:last-child]:size-12 wrap-anywhere overflow-y-auto rounded-2xl p-5 sm:max-w-xl sm:p-7"
@@ -158,6 +176,9 @@ export function WorkspaceDialog({
                 "duplicateDismissals",
                 "collaborators",
                 "invites",
+                "gatherings",
+                "rsvps",
+                "contributions",
               )}
             />
           )}
@@ -169,7 +190,18 @@ export function WorkspaceDialog({
               parentLinks={data.parentLinks}
               canReplace={permissionsFor(data.role).canDelete}
               replacementBlockers={findReplacementBlockers(data)}
-              onSaved={() => refresh("people", "parentLinks", "unions", "collaborators", "invites")}
+              onSaved={() =>
+                refresh(
+                  "people",
+                  "parentLinks",
+                  "unions",
+                  "collaborators",
+                  "invites",
+                  "gatherings",
+                  "rsvps",
+                  "contributions",
+                )
+              }
               onClose={onClose}
             />
           )}
@@ -281,6 +313,57 @@ export function WorkspaceDialog({
               onStale={() => refresh("collaborators")}
             />
           )}
+          {request?.mode === "gathering" &&
+            (request.gatheringId ? requestedGathering && canOrganise : canEdit) && (
+              <GatheringForm
+                key={request.gatheringId ?? "new-gathering"}
+                data={data}
+                userId={userId}
+                {...(requestedGathering ? { gathering: requestedGathering } : {})}
+                onSaved={(saved, albumProblem) => {
+                  onClose();
+                  update("gatherings", (gatherings) => putRow(gatherings, saved));
+                  refresh("albums");
+                  toast.success(
+                    requestedGathering ? "Your changes are saved." : "Your gathering is ready.",
+                  );
+                  if (albumProblem)
+                    toast.error(
+                      "The photo album couldn't be created. Try again from the gathering.",
+                    );
+                  if (!requestedGathering) onGatheringSaved(saved.id);
+                }}
+              />
+            )}
+          {request?.mode === "gathering-rsvp" && requestedGathering && canOrganise && (
+            <RsvpForm
+              key={request.rsvp?.id ?? "new-rsvp"}
+              data={data}
+              gathering={requestedGathering}
+              {...(request.rsvp ? { rsvp: request.rsvp } : {})}
+              onSaved={(saved) => {
+                onClose();
+                update("rsvps", (rsvps) => putRow(rsvps, saved));
+                toast.success(`The answer for ${saved.attendee_name} is saved.`);
+              }}
+            />
+          )}
+          {request?.mode === "pledge" && requestedGathering && (
+            <PledgeForm
+              key={request.gatheringId}
+              data={data}
+              gathering={requestedGathering}
+              userId={userId}
+              displayName={profile?.display_name.trim() || "Family relative"}
+              initialKind={request.kind}
+              canRecordForOthers={canEdit}
+              onSaved={(saved) => {
+                onClose();
+                update("contributions", (contributions) => putRow(contributions, saved));
+                toast.success("Thank you. This is now on the family's list.");
+              }}
+            />
+          )}
           {request?.mode === "story" && (
             <StoryForm
               familyId={familyId}
@@ -345,6 +428,12 @@ export function WorkspaceDialog({
   );
 }
 
+/** Replaces a saved record in a list, or adds it at the end. */
+const putRow = <Row extends { id: string }>(rows: Row[], saved: Row) =>
+  rows.some((row) => row.id === saved.id)
+    ? rows.map((row) => (row.id === saved.id ? saved : row))
+    : [...rows, saved];
+
 function dialogTitle(mode: DialogRequest["mode"] | undefined) {
   switch (mode) {
     case "merge-person":
@@ -375,6 +464,12 @@ function dialogTitle(mode: DialogRequest["mode"] | undefined) {
       return "Who are they on the tree?";
     case "find-myself":
       return "Find yourself on the tree";
+    case "gathering":
+      return "Are Tsebaneng";
+    case "gathering-rsvp":
+      return "Record an answer";
+    case "pledge":
+      return "Pledge your part";
     case "story":
       return "Create a family story";
     case "edit-story":
@@ -422,6 +517,12 @@ function dialogDescription(mode: DialogRequest["mode"] | undefined) {
       return "Their own card gets a “You” badge, and the family tree opens on it when they sign in.";
     case "find-myself":
       return "Choose your own name. Every profile then says how that person is related to you.";
+    case "gathering":
+      return "Only the name is needed now. You can come back and fill in the rest.";
+    case "gathering-rsvp":
+      return "For a relative who can't answer on their own phone.";
+    case "pledge":
+      return "Promise money, bring something, or take on a task.";
     case "story":
       return "Your family chooses what details to share before each story.";
     case "edit-story":

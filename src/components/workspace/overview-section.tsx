@@ -2,14 +2,18 @@ import { getPersonDisplayName } from "@/lib/heritage-data";
 import type { ReactNode } from "react";
 import {
   ArrowRight,
+  CalendarDays,
+  CalendarHeart,
   AudioLines,
   BookHeart,
   Camera,
   Check,
   GitBranch,
   Heart,
+  House,
   LockKeyhole,
   MailPlus,
+  MapPin,
   Plus,
   UsersRound,
 } from "lucide-react";
@@ -18,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import type { DialogRequest } from "@/components/workspace/workspace-dialog";
 import type { FamilyWorkspace } from "@/hooks/use-family-workspace";
 import { buildTimeline, getGenerationDepth } from "@/lib/heritage-data";
+import { describeWhen, sortGatherings, type Gathering } from "@/lib/gatherings";
 import type { FamilyPermissions } from "@/lib/heritage-permissions";
 
 export function OverviewSection({
@@ -25,12 +30,14 @@ export function OverviewSection({
   permissions,
   displayName,
   onSectionChange,
+  onOpenGathering,
   onOpen,
 }: {
   data: FamilyWorkspace;
   permissions: FamilyPermissions;
   displayName: string;
   onSectionChange: (section: string) => void;
+  onOpenGathering: (gatheringId: string) => void;
   onOpen: (dialog: DialogRequest) => void;
 }) {
   const firstName = displayName.split(/\s+/)[0] || "Friend";
@@ -74,6 +81,7 @@ export function OverviewSection({
   ];
   const completed = checkItems.filter((item) => item.done).length;
 
+  const nextGathering = sortGatherings(data.gatherings).upcoming[0];
   const recentEvents = buildTimeline(data).slice(0, 3);
   const ringStyle = {
     background: `conic-gradient(var(--color-primary) ${(completed / checkItems.length) * 360}deg, var(--color-secondary) 0deg)`,
@@ -135,6 +143,10 @@ export function OverviewSection({
           )}
         </div>
       </div>
+
+      {nextGathering && (
+        <NextGathering gathering={nextGathering} onView={() => onOpenGathering(nextGathering.id)} />
+      )}
 
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
@@ -329,6 +341,46 @@ export function OverviewSection({
         <LockKeyhole className="size-3.5" /> Your family details are private to the people you
         invite.
       </p>
+    </section>
+  );
+}
+
+/** The family's next get-together, where everyone sees it first. */
+function NextGathering({ gathering, onView }: { gathering: Gathering; onView: () => void }) {
+  return (
+    <section
+      aria-labelledby="next-gathering"
+      className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-5 rounded-3xl bg-accent p-5 text-accent-foreground sm:p-7 md:grid-cols-[minmax(0,1fr)_auto] md:items-center"
+    >
+      <div className="min-w-0">
+        <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.13em]">
+          <CalendarHeart className="size-4 shrink-0" /> Next Are Tsebaneng
+        </p>
+        <h2 id="next-gathering" className="heritage-display mt-2 text-3xl">
+          {gathering.title}
+        </h2>
+        <ul className="mt-3 space-y-2 text-sm leading-6">
+          <li className="flex gap-2">
+            <CalendarDays className="mt-1 size-4 shrink-0" />
+            <span className="min-w-0">{describeWhen(gathering)}</span>
+          </li>
+          {gathering.venue_name && (
+            <li className="flex gap-2">
+              <MapPin className="mt-1 size-4 shrink-0" />
+              <span className="min-w-0">{gathering.venue_name}</span>
+            </li>
+          )}
+          {gathering.host_family_label && (
+            <li className="flex gap-2">
+              <House className="mt-1 size-4 shrink-0" />
+              <span className="min-w-0">Hosted by {gathering.host_family_label}</span>
+            </li>
+          )}
+        </ul>
+      </div>
+      <Button className="h-12 w-full rounded-xl shadow-none md:w-auto" onClick={onView}>
+        View gathering & RSVP <ArrowRight />
+      </Button>
     </section>
   );
 }

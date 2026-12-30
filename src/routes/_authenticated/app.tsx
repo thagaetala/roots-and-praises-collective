@@ -7,6 +7,7 @@ import {
   changePersonSearch as openPersonSearch,
   changeTreeSearch,
 } from "@/lib/heritage-data";
+import type { GatheringTab } from "@/lib/gatherings";
 
 export const Route = createFileRoute("/_authenticated/app")({
   validateSearch: z.object({
@@ -20,6 +21,8 @@ export const Route = createFileRoute("/_authenticated/app")({
     focus: z.string().uuid().optional(),
     treeFilter: z.string().optional(),
     clanSearch: z.string().optional(),
+    gathering: z.string().uuid().optional(),
+    gatheringTab: z.string().optional(),
   }),
   head: () => ({
     meta: [
@@ -46,7 +49,12 @@ function AppRoute() {
       void navigate({
         to: ".",
         search: (previous) => {
-          const { person: _person, ...rest } = previous;
+          const {
+            person: _person,
+            gathering: _gathering,
+            gatheringTab: _gatheringTab,
+            ...rest
+          } = previous;
           return { ...rest, section };
         },
       });
@@ -63,12 +71,12 @@ function AppRoute() {
     [navigate],
   );
   const changeAlbum = useCallback(
-    (album: string) => {
+    (album: string, section?: string) => {
       void navigate({
         to: ".",
         search: (previous) => {
           const { album: _oldAlbum, ...rest } = previous;
-          return album ? { ...rest, album } : rest;
+          return { ...rest, ...(album ? { album } : {}), ...(section ? { section } : {}) };
         },
       });
     },
@@ -120,6 +128,25 @@ function AppRoute() {
     },
     [navigate],
   );
+  const changeGathering = useCallback(
+    (gathering: string, tab?: GatheringTab) => {
+      void navigate({
+        to: ".",
+        search: (previous) => {
+          const { person: _person, gathering: _gathering, gatheringTab: _tab, ...rest } = previous;
+          return {
+            ...rest,
+            section: "gatherings",
+            ...(gathering ? { gathering } : {}),
+            ...(gathering && tab && tab !== "details" ? { gatheringTab: tab } : {}),
+          };
+        },
+        // Only another gathering starts at the top; its tabs stay where they are.
+        resetScroll: gathering !== search.gathering,
+      });
+    },
+    [navigate, search.gathering],
+  );
   const clearInvite = useCallback(() => {
     void navigate({
       to: ".",
@@ -142,6 +169,8 @@ function AppRoute() {
       {...(search.treeView ? { treeView: search.treeView } : {})}
       {...(search.focus ? { focusId: search.focus } : {})}
       {...(search.treeFilter ? { treeFilter: search.treeFilter } : {})}
+      {...(search.gathering ? { gatheringId: search.gathering } : {})}
+      {...(search.gatheringTab ? { gatheringTab: search.gatheringTab } : {})}
       {...(search.invite ? { inviteToken: search.invite } : {})}
       onSectionChange={changeSection}
       onFamilyChange={changeFamily}
@@ -150,6 +179,7 @@ function AppRoute() {
       onClanSearchChange={changeClanSearch}
       onPersonChange={changePerson}
       onTreeChange={changeTree}
+      onGatheringChange={changeGathering}
       onInviteHandled={clearInvite}
     />
   );

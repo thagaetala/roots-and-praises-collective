@@ -1,5 +1,7 @@
 # Setlogo roadmap
 
+- [x] Build the Are Tsebaneng screens: gatherings list, form, details, RSVPs and contributions board, plus the next-gathering card on Our home; verified as Owner, Viewer and Viewer host through save and reload at 320 and 1280px.
+
 - [x] Add the three private Are Tsebaneng gathering, RSVP and contribution tables without changing existing records; verified live RLS, family isolation, self-service, confirmation and profile-deletion rules; all 575 tests pass.
 
 - [x] Say how every relative is related to the signed-in person, with a tappable path, and filter the tree to related people or direct ancestors; checked on the real tree at 320, 375 and 1280px without saving.

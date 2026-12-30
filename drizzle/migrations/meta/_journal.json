@@ -302,6 +302,13 @@
       "when": 1798568956747,
       "tag": "0042_preserve_gatherings_when_profiles_deleted",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798660617910,
+      "tag": "0043_gathering_hosts_record_rsvps_and_albums",
+      "breakpoints": true
     }
   ]
 }

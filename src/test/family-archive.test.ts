@@ -24,6 +24,9 @@ describe("structured family archive", () => {
         "media_person_tags",
         "oral_history_persons",
         "timeline_event_persons",
+        "family_gatherings",
+        "gathering_rsvps",
+        "gathering_contributions",
       ]),
     );
     expect(archiveResources.map((r) => r.table)).not.toContain("relationships");

@@ -176,11 +176,13 @@ export function RelativesSection({
                               ),
                             )
                           }
-                          onRemoved={() =>
+                          onRemoved={() => {
                             update("collaborators", (members) =>
                               members.filter((item) => item.id !== member.id),
-                            )
-                          }
+                            );
+                            // They no longer host any gathering either.
+                            refresh("gatherings");
+                          }}
                           onStale={() => refresh("collaborators")}
                         />
                         <div className="mt-2">

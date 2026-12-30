@@ -11,6 +11,8 @@ type FamilySearch = {
   focus?: string | undefined;
   treeFilter?: string | undefined;
   clanSearch?: string | undefined;
+  gathering?: string | undefined;
+  gatheringTab?: string | undefined;
 };
 
 export function changeFamilySearch(previous: FamilySearch, family: string, section?: string) {
@@ -21,6 +23,8 @@ export function changeFamilySearch(previous: FamilySearch, family: string, secti
     focus: _focus,
     treeFilter: _treeFilter,
     clanSearch: _clanSearch,
+    gathering: _gathering,
+    gatheringTab: _gatheringTab,
     ...rest
   } = previous;
   return { ...rest, family, ...(section ? { section } : {}) };

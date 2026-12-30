@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
+import { GatheringsSection } from "@/components/gatherings-section";
 import { Button } from "@/components/ui/button";
 import { HeritageSection } from "@/components/workspace/heritage-section";
 import { MemoriesSection } from "@/components/workspace/memories-section";
@@ -23,6 +24,7 @@ import { useAccount, useFamilyWorkspace } from "@/hooks/use-family-workspace";
 import { useHeritageLookups } from "@/hooks/use-heritage-lookups";
 import { supabase } from "@/integrations/supabase/client";
 import { acceptFamilyInvite } from "@/lib/family-invites.functions";
+import { gatheringTabFor, type GatheringTab } from "@/lib/gatherings";
 import { treeFilterFor, type TreeFilter } from "@/lib/heritage-data";
 import { permissionsFor } from "@/lib/heritage-permissions";
 
@@ -37,6 +39,8 @@ export function HeritageApp({
   treeView,
   focusId,
   treeFilter,
+  gatheringId,
+  gatheringTab,
   inviteToken,
   onSectionChange,
   onFamilyChange,
@@ -45,6 +49,7 @@ export function HeritageApp({
   onClanSearchChange,
   onPersonChange,
   onTreeChange,
+  onGatheringChange,
   onInviteHandled,
 }: {
   userId: string;
@@ -57,14 +62,18 @@ export function HeritageApp({
   treeView?: string;
   focusId?: string;
   treeFilter?: string;
+  gatheringId?: string;
+  gatheringTab?: string;
   inviteToken?: string;
   onSectionChange: (section: string) => void;
   onFamilyChange: (familyId: string, section?: string) => void;
-  onAlbumChange: (albumId: string) => void;
+  onAlbumChange: (albumId: string, section?: string) => void;
   onPersonSearchChange: (search: string) => void;
   onClanSearchChange: (search: string) => void;
   onPersonChange: (personId: string, section?: string) => void;
   onTreeChange: (change: { view?: string; focus?: string; filter?: TreeFilter }) => void;
+  /** Opens a gathering, or the list of them when the id is empty. */
+  onGatheringChange: (gatheringId: string, tab?: GatheringTab) => void;
   onInviteHandled: () => void;
 }) {
   const account = useAccount(userId);
@@ -262,6 +271,7 @@ export function HeritageApp({
               permissions={permissions}
               displayName={displayName}
               onSectionChange={onSectionChange}
+              onOpenGathering={(id) => onGatheringChange(id, "rsvps")}
               onOpen={setDialog}
             />
           )}
@@ -305,6 +315,20 @@ export function HeritageApp({
               data={data}
               editable={permissions.canEdit}
               onAdd={() => setDialog({ mode: "timeline" })}
+              onOpenPerson={onPersonChange}
+            />
+          )}
+          {data && currentSection === "gatherings" && (
+            <GatheringsSection
+              data={data}
+              permissions={permissions}
+              userId={userId}
+              displayName={displayName}
+              gatheringId={gatheringId}
+              tab={gatheringTabFor(gatheringTab)}
+              onGatheringChange={onGatheringChange}
+              onAlbumChange={(id) => onAlbumChange(id, "memories")}
+              onOpen={setDialog}
               onOpenPerson={onPersonChange}
             />
           )}
@@ -359,6 +383,7 @@ export function HeritageApp({
           data={data}
           userId={userId}
           profile={profile}
+          onGatheringSaved={onGatheringChange}
           onClose={() => setDialog(null)}
           onFamilyCreated={createFamily}
           onProfileSaved={() => void account.profile.refetch()}

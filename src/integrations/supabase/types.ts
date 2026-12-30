@@ -2289,6 +2289,10 @@ export type Database = {
             }
             Returns: string
           }
+      create_gathering_album: {
+        Args: { p_family_id: string; p_gathering_id: string }
+        Returns: string
+      }
       create_union: {
         Args: {
           p_certainty?: string

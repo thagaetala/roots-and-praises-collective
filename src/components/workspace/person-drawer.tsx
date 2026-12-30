@@ -58,7 +58,14 @@ export function PersonDrawer({
       }}
       onPersonDeleted={() => {
         onPersonChange("");
-        refresh(...personResources, "collaborators", "invites");
+        refresh(
+          ...personResources,
+          "collaborators",
+          "invites",
+          "gatherings",
+          "rsvps",
+          "contributions",
+        );
         toast.success("Person deleted. Family memories have been kept.");
       }}
       onOpenPerson={(id) => onPersonChange(id)}

@@ -266,6 +266,74 @@ describe("Are Tsebaneng database access", () => {
     ).rejects.toThrow(/attribution/);
   });
 
+  it("lets a Viewer host record and change answers for relatives without an account only", async () => {
+    const record = (user: string | null, into = gathering, family = a) =>
+      db.query<{ id: string }>(
+        `INSERT INTO gathering_rsvps(family_id,gathering_id,user_id,attendee_name)
+         VALUES ($1,$2,$3,'Sample elder') RETURNING id`,
+        [family, into, user],
+      );
+    const change = (id: string) =>
+      db.query("UPDATE gathering_rsvps SET guest_count=3 WHERE id=$1 RETURNING id", [id]);
+    await signIn(host);
+    const elder = (await record(null)).rows[0]?.id ?? "";
+    expect((await change(elder)).rows).toHaveLength(1);
+    await expect(record(viewer)).rejects.toThrow(/row-level security/);
+    await expect(record(null, otherGathering, b)).rejects.toThrow(/row-level security/);
+    // Another Viewer, who hosts nothing, can do neither.
+    await signIn(viewer);
+    await expect(record(null)).rejects.toThrow(/row-level security/);
+    expect((await change(elder)).rows).toEqual([]);
+    const own = (await record(viewer)).rows[0]?.id ?? "";
+    await signIn(host);
+    expect((await change(own)).rows).toEqual([]);
+  });
+
+  it("creates a gathering's album once, and only for Editors", async () => {
+    const create = () =>
+      db.query<{ id: string }>("SELECT create_gathering_album($1,$2) AS id", [a, gathering]);
+    await signIn(host);
+    await expect(create()).rejects.toThrow(/Owner or Editor/);
+    await signIn(editor);
+    const first = (await create()).rows[0]?.id;
+    expect((await create()).rows[0]?.id).toBe(first);
+    expect(
+      (await db.query("SELECT album_id FROM family_gatherings WHERE id=$1", [gathering])).rows,
+    ).toEqual([{ album_id: first }]);
+  });
+
+  it("moves gathering links to the person who is kept when duplicates are merged", async () => {
+    await signIn(owner);
+    const person = async () =>
+      (
+        await db.query<{ id: string }>(
+          "INSERT INTO persons(family_id,full_name) VALUES ($1,'Sample twin') RETURNING id",
+          [a],
+        )
+      ).rows[0]?.id ?? "";
+    const [keep, remove] = [await person(), await person()];
+    await db.query("UPDATE family_gatherings SET host_person_id=$2 WHERE id=$1", [
+      gathering,
+      remove,
+    ]);
+    await db.query(
+      "INSERT INTO gathering_rsvps(family_id,gathering_id,person_id,attendee_name) VALUES ($1,$2,$3,'Twin')",
+      [a, gathering, remove],
+    );
+    await db.query(
+      "INSERT INTO gathering_contributions(family_id,gathering_id,contributor_person_id,contributor_name) VALUES ($1,$2,$3,'Twin')",
+      [a, gathering, remove],
+    );
+    await db.query("SELECT merge_duplicate_person($1,$2,$3,'{}')", [a, keep, remove]);
+    const { rows } = await db.query(
+      `SELECT (SELECT host_person_id FROM family_gatherings WHERE id=$1) AS host,
+        (SELECT person_id FROM gathering_rsvps WHERE gathering_id=$1 AND attendee_name='Twin') AS rsvp,
+        (SELECT contributor_person_id FROM gathering_contributions WHERE gathering_id=$1 AND contributor_name='Twin') AS gift`,
+      [gathering],
+    );
+    expect(rows).toEqual([{ host: keep, rsvp: keep, gift: keep }]);
+  });
+
   it("keeps creator and saved timestamps unchanged on gathering edits", async () => {
     await signIn(editor);
     const before = (

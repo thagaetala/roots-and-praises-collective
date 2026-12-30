@@ -55,6 +55,9 @@ export const archiveResources: { table: Table; columns: string; order: string[] 
   },
   { table: "timeline_event_persons", columns: "*", order: ["timeline_event_id", "person_id"] },
   { table: "family_stories", columns: "*", order: ["id"] },
+  { table: "family_gatherings", columns: "*", order: ["id"] },
+  { table: "gathering_rsvps", columns: "*", order: ["id"] },
+  { table: "gathering_contributions", columns: "*", order: ["id"] },
   { table: "family_roles", columns: "*", order: ["id"] },
   {
     table: "family_invites",

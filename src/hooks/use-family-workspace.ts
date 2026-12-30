@@ -1,7 +1,9 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { toFamilyLinks, type Clan, type FamilyLink, type Person } from "@/lib/heritage-data";
+import type { Contribution, Gathering, Rsvp } from "@/lib/gatherings";
 import type { FamilyRole } from "@/lib/heritage-permissions";
 
 type Tables = Database["public"]["Tables"];
@@ -27,6 +29,9 @@ type FamilyRecords = {
   stories: Row<"family_stories">[];
   invites: Row<"family_invites">[];
   duplicateDismissals: Row<"person_duplicate_dismissals">[];
+  gatherings: Gathering[];
+  rsvps: Rsvp[];
+  contributions: Contribution[];
 };
 export type FamilyResource = keyof FamilyRecords;
 
@@ -195,6 +200,36 @@ const loaders: {
         .order("id")
         .range(from, to),
     ),
+  gatherings: async (familyId) =>
+    rowsOf(
+      await supabase
+        .from("family_gatherings")
+        .select("*")
+        .eq("family_id", familyId)
+        .order("start_date", { ascending: false })
+        .order("id"),
+    ),
+  // Years of gatherings in a large family can hold more than one answer's worth of rows.
+  rsvps: async (familyId) =>
+    allRowsOf((from, to) =>
+      supabase
+        .from("gathering_rsvps")
+        .select("*", { count: "exact" })
+        .eq("family_id", familyId)
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to),
+    ),
+  contributions: async (familyId) =>
+    allRowsOf((from, to) =>
+      supabase
+        .from("gathering_contributions")
+        .select("*", { count: "exact" })
+        .eq("family_id", familyId)
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to),
+    ),
   invites: async (familyId) =>
     rowsOf(
       await supabase
@@ -268,6 +303,23 @@ export function useFamilyUpdates(familyId: string) {
   };
 }
 
+const GATHERING_RELOAD_MS = 30_000;
+
+/** Keeps answers and contributions current while gatherings are being looked at. */
+export function useLiveGatherings(familyId: string) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const reload = () => {
+      if (document.visibilityState !== "visible") return;
+      for (const resource of ["gatherings", "rsvps", "contributions"] as const)
+        void queryClient.invalidateQueries({ queryKey: recordsKey(familyId, resource) });
+    };
+    reload();
+    const timer = setInterval(reload, GATHERING_RELOAD_MS);
+    return () => clearInterval(timer);
+  }, [familyId, queryClient]);
+}
+
 /** The families someone can open, oldest first, and their own profile. */
 export function useAccount(userId: string) {
   const families = useQuery({
@@ -316,6 +368,9 @@ export type FamilyWorkspace = {
   stories: FamilyRecords["stories"];
   invites: FamilyRecords["invites"];
   duplicateDismissals: FamilyRecords["duplicateDismissals"];
+  gatherings: FamilyRecords["gatherings"];
+  rsvps: FamilyRecords["rsvps"];
+  contributions: FamilyRecords["contributions"];
   memberProfiles: Profile[];
 };
 
@@ -335,6 +390,9 @@ export function useFamilyWorkspace(family: Family | undefined, userId: string) {
   const stories = useFamilyResource(familyId, "stories");
   const invites = useFamilyResource(familyId, "invites");
   const duplicateDismissals = useFamilyResource(familyId, "duplicateDismissals");
+  const gatherings = useFamilyResource(familyId, "gatherings");
+  const rsvps = useFamilyResource(familyId, "rsvps");
+  const contributions = useFamilyResource(familyId, "contributions");
   const parts = [
     people,
     collaborators,
@@ -349,6 +407,9 @@ export function useFamilyWorkspace(family: Family | undefined, userId: string) {
     stories,
     invites,
     duplicateDismissals,
+    gatherings,
+    rsvps,
+    contributions,
   ];
 
   let data: FamilyWorkspace | null = null;
@@ -366,7 +427,10 @@ export function useFamilyWorkspace(family: Family | undefined, userId: string) {
     events.data &&
     stories.data &&
     invites.data &&
-    duplicateDismissals.data
+    duplicateDismissals.data &&
+    gatherings.data &&
+    rsvps.data &&
+    contributions.data
   ) {
     const own = collaborators.data.find((member) => member.user_id === userId);
     const ownRole = own?.role;
@@ -393,6 +457,9 @@ export function useFamilyWorkspace(family: Family | undefined, userId: string) {
       stories: stories.data,
       invites: invites.data,
       duplicateDismissals: duplicateDismissals.data,
+      gatherings: gatherings.data,
+      rsvps: rsvps.data,
+      contributions: contributions.data,
       memberProfiles: collaborators.data.flatMap(({ profiles }) => profiles ?? []),
     };
   }
