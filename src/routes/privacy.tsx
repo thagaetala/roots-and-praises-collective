@@ -24,11 +24,9 @@ function PrivacyPage() {
       <LegalSection title="1. Who We Are (Responsible Party)">
         <p>
           Setlogo (Origin / Ancestry / Lineage), currently accessible at{" "}
-          <a href="https://roots-and-praises-collective.lovable.app">
-            https://roots-and-praises-collective.lovable.app
-          </a>
-          , is operated by THAGA E TALA CONSULTING (Enterprise Number: 2026/010743/07), located at
-          615 Verbena Street, Marble Hall, 0450, Republic of South Africa (“we”, “us”, “our”).
+          <a href="https://setlogo.thagaetala.co.za">https://setlogo.thagaetala.co.za</a>, is
+          operated by THAGA E TALA CONSULTING (Enterprise Number: 2026/010743/07), located at 615
+          Verbena Street, Marble Hall, 0450, Republic of South Africa (“we”, “us”, “our”).
         </p>
         <p>
           For any privacy questions, access or deletion requests, or to exercise your rights under
