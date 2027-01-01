@@ -21,7 +21,7 @@ export const acceptFamilyInvite = createServerFn({ method: "POST" })
     // The database accepts each invitation once, so a repeated click never gets this far.
     // Setlogo keeps families private from each other and this inbox is outside them all, so the
     // email names nobody; the link shows who joined only to that family's collaborators.
-    const page = new URL("/app", "https://roots-and-praises-collective.lovable.app");
+    const page = new URL("/app", "https://setlogo.thagaetala.co.za");
     page.search = new URLSearchParams({
       family: family.family_id,
       section: "relatives",

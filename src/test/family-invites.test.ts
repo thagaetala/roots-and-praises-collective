@@ -31,6 +31,14 @@ it("emails the owner once when an invitation is accepted", async () => {
     problem: null,
   });
   expect(notifyOwner).toHaveBeenCalledTimes(1);
+  expect(notifyOwner).toHaveBeenCalledWith(
+    expect.objectContaining({
+      text: expect.stringContaining(
+        "https://setlogo.thagaetala.co.za/app?family=family-1&section=relatives",
+      ),
+    }),
+    expect.anything(),
+  );
 });
 
 it.each([
