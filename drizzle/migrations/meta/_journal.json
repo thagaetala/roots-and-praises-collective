@@ -316,6 +316,20 @@
       "when": 1798661754229,
       "tag": "0044_private_phone_number_for_living_relatives",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798795896681,
+      "tag": "0045_optional_family_starter_person",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798796021495,
+      "tag": "0046_fix_optional_family_starter_lookup",
+      "breakpoints": true
     }
   ]
 }

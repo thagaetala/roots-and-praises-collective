@@ -2278,6 +2278,23 @@ export type Database = {
           }
         | {
             Args: {
+              p_birth_day?: number
+              p_birth_month?: number
+              p_birth_place?: string
+              p_birth_precision?: string
+              p_birth_year?: number
+              p_country_code?: string
+              p_create_self: boolean
+              p_description?: string
+              p_motto?: string
+              p_self_details?: Json
+              p_self_name: string
+              p_surname: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
               p_birth_date?: string
               p_birth_day?: number
               p_birth_month?: number

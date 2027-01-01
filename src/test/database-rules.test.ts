@@ -2464,3 +2464,66 @@ describe("whose account each person on the tree is", () => {
     ]);
   });
 });
+
+describe("optional starter people in new family spaces", () => {
+  it("creates an empty tree with full Owner access, even when a name was supplied", async () => {
+    await signInAs(owner);
+    const { rows } = await db.query<{ id: string }>(
+      "SELECT create_family_space(p_surname=>'Demo Family',p_self_name=>'Ignored',p_create_self=>false) AS id",
+    );
+    const id = rows[0]?.id;
+    expect((await db.query("SELECT id FROM persons WHERE family_id=$1", [id])).rows).toEqual([]);
+    expect(
+      (await db.query("SELECT role,person_id FROM family_roles WHERE family_id=$1", [id])).rows,
+    ).toEqual([{ role: "owner", person_id: null }]);
+    expect(
+      (
+        await db.query("UPDATE families SET motto='Owner can edit' WHERE id=$1 RETURNING motto", [
+          id,
+        ])
+      ).rows,
+    ).toEqual([{ motto: "Owner can edit" }]);
+    await signInAs(outsider);
+    expect((await db.query("SELECT id FROM families WHERE id=$1", [id])).rows).toEqual([]);
+  });
+  it("accepts blank and null starter names through the existing signature", async () => {
+    await signInAs(owner);
+    for (const name of [null, "   "]) {
+      const { rows } = await db.query<{ id: string }>(
+        "SELECT create_family_space(p_surname=>'Empty',p_self_name=>$1,p_country_code=>'ZA') AS id",
+        [name],
+      );
+      expect(
+        (await db.query("SELECT id FROM persons WHERE family_id=$1", [rows[0]?.id])).rows,
+      ).toEqual([]);
+    }
+  });
+  it("copies selected details into one linked starter with a normalized clan", async () => {
+    await signInAs(owner);
+    const { rows } = await db.query<{ id: string }>(
+      `SELECT create_family_space(p_surname=>'New Family',p_self_name=>'Lerato',p_create_self=>true,p_birth_year=>1980::smallint,p_birth_precision=>'circa',p_birth_place=>'Matlala',p_self_details=>'${JSON.stringify({ surname: "Mokoena", married_surname: "Molefe", gender: "female", phone_number: "071 000 0000", clan_name: "Bakwena" })}'::jsonb) AS id`,
+    );
+    const id = rows[0]?.id;
+    expect(
+      (
+        await db.query(
+          "SELECT p.full_name,p.surname,p.married_surname,p.gender,p.phone_number,p.birth_year,p.birth_place FROM persons p JOIN family_roles r ON r.person_id=p.id AND r.family_id=p.family_id WHERE p.family_id=$1",
+          [id],
+        )
+      ).rows,
+    ).toEqual([
+      {
+        full_name: "Lerato",
+        surname: "Mokoena",
+        married_surname: "Molefe",
+        gender: "female",
+        phone_number: "071 000 0000",
+        birth_year: 1980,
+        birth_place: "Matlala",
+      },
+    ]);
+    expect(
+      (await db.query("SELECT clan_name FROM clan_profiles WHERE family_id=$1", [id])).rows,
+    ).toEqual([{ clan_name: "Bakwena" }]);
+  });
+});

@@ -104,11 +104,21 @@ async function saveCover(familyId: string, file: File): Promise<string | null> {
 
 export function NewFamilyForm({
   profileName,
+  isAdditionalFamily = false,
+  existingSelfPerson = null,
   onCreated,
 }: {
   profileName: string;
+  isAdditionalFamily?: boolean;
+  existingSelfPerson?: Person | null;
   onCreated: (familyId: string) => Promise<void>;
 }) {
+  const [starter, setStarter] = useState<"skip" | "copy" | "manual">(
+    isAdditionalFamily ? "skip" : "manual",
+  );
+  const [selfSurname, setSelfSurname] = useState("");
+  const [phone, setPhone] = useState("");
+  const [clan, setClan] = useState("");
   const [surname, setSurname] = useState("");
   const [motto, setMotto] = useState("");
   const [description, setDescription] = useState("");
@@ -126,12 +136,40 @@ export function NewFamilyForm({
         p_surname: surname.trim(),
         p_motto: motto.trim(),
         p_description: description.trim(),
-        p_self_name: getPersonGivenNames({ full_name: fullName, surname }),
+        p_self_name:
+          starter === "skip"
+            ? ""
+            : getPersonGivenNames({
+                full_name: fullName,
+                surname: isAdditionalFamily ? selfSurname : surname,
+                married_surname:
+                  starter === "copy" ? (existingSelfPerson?.married_surname ?? "") : "",
+              }),
+        ...(isAdditionalFamily
+          ? {
+              p_create_self: starter !== "skip",
+              p_self_details:
+                starter === "skip"
+                  ? {}
+                  : {
+                      surname: selfSurname.trim() || surname.trim(),
+                      phone_number: phone.trim(),
+                      clan_name: clan.trim(),
+                      ...(starter === "copy" && existingSelfPerson
+                        ? {
+                            married_surname: existingSelfPerson.married_surname ?? "",
+                            gender: existingSelfPerson.gender,
+                            minor_override: existingSelfPerson.minor_override,
+                          }
+                        : {}),
+                    },
+            }
+          : {}),
         ...(birthDate.year === null ? {} : { p_birth_year: birthDate.year }),
         ...(birthDate.month === null ? {} : { p_birth_month: birthDate.month }),
         ...(birthDate.day === null ? {} : { p_birth_day: birthDate.day }),
         p_birth_precision: birthDate.precision,
-        p_birth_place: birthPlace.trim(),
+        p_birth_place: starter === "skip" ? "" : birthPlace.trim(),
         p_country_code: country,
       });
       if (createError || !familyId) throw createError ?? new Error("No family was returned");
@@ -151,9 +189,25 @@ export function NewFamilyForm({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const { date, problem } = readDateDraft(birth);
+    const { date, problem } = readDateDraft(starter === "skip" ? noDate : birth);
     setError(problem ? `Your birth date: ${problem}` : "");
+    if (starter !== "skip" && phone.trim() && !toWhatsAppUrl(phone)) {
+      setError("Please enter a full cellphone number, including its area or country code.");
+      return;
+    }
     if (date) mutation.mutate(date);
+  };
+  const chooseStarter = (choice: "skip" | "copy" | "manual") => {
+    setStarter(choice);
+    setError("");
+    if (choice === "copy" && existingSelfPerson) {
+      setFullName(getPersonGivenNames(existingSelfPerson));
+      setSelfSurname(existingSelfPerson.surname);
+      setBirth(toDateDraft(birthOf(existingSelfPerson)));
+      setBirthPlace(existingSelfPerson.birth_place);
+      setPhone(existingSelfPerson.phone_number ?? "");
+      setClan(existingSelfPerson.clans[0]?.clan_name ?? "");
+    }
   };
   return (
     <form onSubmit={submit} className="space-y-4">
@@ -167,41 +221,107 @@ export function NewFamilyForm({
           className="h-12 rounded-xl"
         />
       </Field>
-      <Field label="Your name in the family story" htmlFor="family-self">
-        <Input
-          id="family-self"
-          value={fullName}
-          onChange={(event) => setFullName(event.target.value)}
-          placeholder="The name your family knows you by"
-          required
-          className="h-12 rounded-xl"
-        />
-      </Field>
-      <ApproximateDatePicker
-        id="family-self-birth"
-        label="Your birth date"
-        value={birth}
-        onChange={setBirth}
-      />
-      <Field label="Your birthplace or home village" htmlFor="family-village">
-        <Input
-          id="family-village"
-          value={birthPlace}
-          onChange={(event) => setBirthPlace(event.target.value)}
-          placeholder="Optional"
-          className="h-12 rounded-xl"
-        />
-      </Field>
-      <Field label="Your family’s country" htmlFor="family-country">
-        <select
-          id="family-country"
-          value={country}
-          onChange={(event) => setCountry(event.target.value)}
-          className={controlClass}
-        >
-          <ChoiceOptions choices={lookups.jurisdictions} selected={country} />
-        </select>
-      </Field>
+      {isAdditionalFamily && (
+        <fieldset className="min-w-0 space-y-2">
+          <legend className="mb-2 text-sm font-medium">Your place in this family</legend>
+          <ChoiceCards
+            name="family-starter"
+            value={starter}
+            onChange={chooseStarter}
+            className="grid-cols-[minmax(0,1fr)]"
+            options={[
+              { value: "skip", label: "Skip for now" },
+              ...(existingSelfPerson?.is_living
+                ? [{ value: "copy" as const, label: "Copy my details" }]
+                : []),
+              { value: "manual", label: "Enter manually" },
+            ]}
+          />
+          <p className="text-sm text-muted-foreground">
+            {starter === "skip"
+              ? "Best if you're importing a tree or setting this up for someone else. You can add yourself later."
+              : starter === "copy"
+                ? "Your linked profile is copied into this new family only. Your original profile stays unchanged."
+                : "Add yourself as the first person on this tree."}
+          </p>
+        </fieldset>
+      )}
+      {starter !== "skip" && (
+        <>
+          <Field label="Your name in the family story" htmlFor="family-self">
+            <Input
+              id="family-self"
+              value={fullName}
+              onChange={(event) => setFullName(event.target.value)}
+              placeholder="The name your family knows you by"
+              required
+              className="h-12 rounded-xl"
+            />
+          </Field>
+          <ApproximateDatePicker
+            id="family-self-birth"
+            label="Your birth date"
+            value={birth}
+            onChange={setBirth}
+          />
+          <Field label="Your birthplace or home village" htmlFor="family-village">
+            <Input
+              id="family-village"
+              value={birthPlace}
+              onChange={(event) => setBirthPlace(event.target.value)}
+              placeholder="Optional"
+              className="h-12 rounded-xl"
+            />
+          </Field>
+          {isAdditionalFamily && (
+            <>
+              <Field label="Your birth surname" htmlFor="family-self-surname">
+                <Input
+                  id="family-self-surname"
+                  value={selfSurname}
+                  onChange={(event) => setSelfSurname(event.target.value)}
+                  placeholder="Defaults to the family surname"
+                  className="h-12 rounded-xl"
+                />
+              </Field>
+              <Field label="Your clan (optional)" htmlFor="family-self-clan">
+                <Input
+                  id="family-self-clan"
+                  value={clan}
+                  onChange={(event) => setClan(event.target.value)}
+                  className="h-12 rounded-xl"
+                />
+              </Field>
+              <Field
+                label="Cellphone / WhatsApp number (optional)"
+                htmlFor="family-self-phone"
+                hint="Kept private to your family collaborators (never sent to AI). Only add living adults' numbers with their permission, and avoid adding numbers for children under 18."
+              >
+                <Input
+                  id="family-self-phone"
+                  type="tel"
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                  placeholder="+27 71 000 0000 or 071 000 0000"
+                  className="h-12 rounded-xl"
+                />
+              </Field>
+            </>
+          )}
+        </>
+      )}
+      {(!isAdditionalFamily || starter !== "skip") && (
+        <Field label="Your family’s country" htmlFor="family-country">
+          <select
+            id="family-country"
+            value={country}
+            onChange={(event) => setCountry(event.target.value)}
+            className={controlClass}
+          >
+            <ChoiceOptions choices={lookups.jurisdictions} selected={country} />
+          </select>
+        </Field>
+      )}
       <Field label="A family saying or motto" htmlFor="family-motto">
         <Input
           id="family-motto"

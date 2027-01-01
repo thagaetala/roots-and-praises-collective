@@ -380,6 +380,7 @@ export function HeritageApp({
       {data && (
         <WorkspaceDialog
           request={dialog}
+          existingSelfPerson={data.people.find((person) => person.id === data.myPersonId) ?? null}
           data={data}
           userId={userId}
           profile={profile}

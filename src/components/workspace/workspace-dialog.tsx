@@ -77,6 +77,7 @@ export function WorkspaceDialog({
   data,
   userId,
   profile,
+  existingSelfPerson = null,
   onGatheringSaved,
   onClose,
   onFamilyCreated,
@@ -86,6 +87,7 @@ export function WorkspaceDialog({
   data: FamilyWorkspace;
   userId: string;
   profile: Profile | null;
+  existingSelfPerson?: Person | null;
   /** Shows a gathering that was just planned. */
   onGatheringSaved: (gatheringId: string) => void;
   onClose: () => void;
@@ -420,7 +422,12 @@ export function WorkspaceDialog({
             />
           )}
           {request?.mode === "new-family" && (
-            <NewFamilyForm profileName={profile?.display_name ?? ""} onCreated={onFamilyCreated} />
+            <NewFamilyForm
+              isAdditionalFamily
+              existingSelfPerson={existingSelfPerson}
+              profileName={profile?.display_name ?? ""}
+              onCreated={onFamilyCreated}
+            />
           )}
         </WhoIsWho>
       </DialogContent>

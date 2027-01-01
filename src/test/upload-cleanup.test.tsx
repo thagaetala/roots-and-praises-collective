@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryUploadForm, NewFamilyForm, ProfileForm } from "@/components/workspace-forms";
+import type { Person } from "@/lib/heritage-data";
 import { phonePhoto, stubCanvas } from "@/test/fake-canvas";
 
 const backend = vi.hoisted(() => ({
@@ -203,5 +204,112 @@ describe("creating a family", () => {
     const onCreated = create(photo);
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith("new-id"));
     expect(backend.warning).not.toHaveBeenCalled();
+  });
+});
+
+describe("additional family starter choices", () => {
+  it("keeps first-family setup unchanged and starts with the account name", () => {
+    show(<NewFamilyForm profileName="Lerato" onCreated={vi.fn()} />);
+    expect(screen.getByLabelText("Your name in the family story")).toHaveValue("Lerato");
+    expect(screen.queryByRole("radio", { name: "Skip for now" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Copy my details" })).not.toBeInTheDocument();
+  });
+
+  const linked = {
+    full_name: "Lerato",
+    surname: "Mokoena",
+    married_surname: "Molefe",
+    gender: "female",
+    birth_year: 1980,
+    birth_month: null,
+    birth_day: null,
+    birth_precision_code: "circa",
+    birth_date: null,
+    birth_place: "Matlala",
+    phone_number: "071 000 0000",
+    minor_override: false,
+    is_living: true,
+    clans: [{ clan_name: "Bakwena" }],
+    cultures: [],
+  } as unknown as Person;
+  const open = (copy = true) => {
+    const onCreated = vi.fn();
+    show(
+      <NewFamilyForm
+        isAdditionalFamily
+        existingSelfPerson={copy ? linked : null}
+        profileName="Lerato"
+        onCreated={onCreated}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Family surname or name"), {
+      target: { value: "Demo Family" },
+    });
+    return onCreated;
+  };
+  it("defaults to skipping and sends no personal details", async () => {
+    const saved = open();
+    expect(screen.getByRole("radio", { name: "Skip for now" })).toBeChecked();
+    expect(screen.queryByLabelText("Your name in the family story")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create our family space" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledWith("new-id"));
+    expect(backend.rpc).toHaveBeenCalledWith(
+      "create_family_space",
+      expect.objectContaining({
+        p_create_self: false,
+        p_self_name: "",
+        p_self_details: {},
+        p_birth_precision: "unknown",
+      }),
+    );
+  });
+  it("copies the linked person's details without using the new family surname", async () => {
+    const saved = open();
+    fireEvent.click(screen.getByRole("radio", { name: "Copy my details" }));
+    expect(screen.getByLabelText("Your name in the family story")).toHaveValue("Lerato");
+    expect(screen.getByLabelText("Your birthplace or home village")).toHaveValue("Matlala");
+    fireEvent.click(screen.getByRole("button", { name: "Create our family space" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledWith("new-id"));
+    expect(backend.rpc).toHaveBeenCalledWith(
+      "create_family_space",
+      expect.objectContaining({
+        p_create_self: true,
+        p_self_name: "Lerato",
+        p_birth_year: 1980,
+        p_birth_precision: "circa",
+        p_self_details: {
+          surname: "Mokoena",
+          married_surname: "Molefe",
+          gender: "female",
+          phone_number: "071 000 0000",
+          minor_override: false,
+          clan_name: "Bakwena",
+        },
+      }),
+    );
+  });
+
+  it("discards copied personal details from a skipped starter request", async () => {
+    const saved = open();
+    fireEvent.click(screen.getByRole("radio", { name: "Copy my details" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Skip for now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create our family space" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledWith("new-id"));
+    expect(backend.rpc).toHaveBeenCalledWith(
+      "create_family_space",
+      expect.objectContaining({
+        p_create_self: false,
+        p_self_name: "",
+        p_self_details: {},
+        p_birth_place: "",
+        p_birth_precision: "unknown",
+      }),
+    );
+  });
+  it("offers manual entry without a linked profile", () => {
+    open(false);
+    expect(screen.queryByRole("radio", { name: "Copy my details" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Enter manually" }));
+    expect(screen.getByLabelText("Your name in the family story")).toHaveValue("Lerato");
   });
 });

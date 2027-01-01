@@ -1,5 +1,7 @@
 # Setlogo roadmap
 
+- [x] Let additional family spaces skip the starter person or copy the linked profile; verified ownership, first-family compatibility, creation/reload at 320px, and 636 tests.
+
 - [x] Add private cellphone numbers for living relatives with Call and WhatsApp, kept out of AI stories, GEDCOM files and tree cards; verified save, reload, exports and passing at 320px.
 
 - [x] Build the Are Tsebaneng screens: gatherings list, form, details, RSVPs and contributions board, plus the next-gathering card on Our home; verified as Owner, Viewer and Viewer host through save and reload at 320 and 1280px.
